@@ -27,6 +27,7 @@ public class TraceStore {
     static final int MAX_TRACES = 50;
     static final int MAX_SPANS = 500;
     static final int MAX_TEXT = 4000;
+    static final int MAX_FRAMES = 300;
 
     private final Map<String, Trace> traces = Collections.synchronizedMap(new LinkedHashMap<>() {
         @Override
@@ -49,6 +50,7 @@ public class TraceStore {
         final AtomicInteger ids = new AtomicInteger();
         final List<Span> spans = new CopyOnWriteArrayList<>();
         final List<PromptDto> prompts = new CopyOnWriteArrayList<>();
+        final List<Frame> frames = new CopyOnWriteArrayList<>();
         volatile int status;
         volatile long totalMs = -1;
 
@@ -61,6 +63,14 @@ public class TraceStore {
             return s;
         }
 
+        /** Called by {@link CodeTracer} when one of YOUR methods starts. Returns null when the per-request limit is reached. */
+        Frame startFrame(String type, String method, int depth) {
+            if (frames.size() >= MAX_FRAMES) return null;
+            Frame f = new Frame(type, method, depth, (System.nanoTime() - startNanos) / 1_000_000);
+            frames.add(f);
+            return f;
+        }
+
         void addPrompt(List<SegmentDto> segments) {
             int total = segments.stream().mapToInt(SegmentDto::tokens).sum();
             prompts.add(new PromptDto(prompts.size() + 1, segments, total));
@@ -71,7 +81,9 @@ public class TraceStore {
         TraceDto toDto() {
             List<SpanDto> out = new ArrayList<>();
             for (Span s : spans) out.add(s.toDto());
-            return new TraceDto(id, method, path, status, totalMs, totalMs >= 0, out, new ArrayList<>(prompts));
+            List<FrameDto> calls = new ArrayList<>();
+            for (Frame f : frames) calls.add(f.toDto());
+            return new TraceDto(id, method, path, status, totalMs, totalMs >= 0, out, new ArrayList<>(prompts), calls);
         }
     }
 
@@ -92,12 +104,34 @@ public class TraceStore {
         SpanDto toDto() { return new SpanDto(id, parent, name, depth, startMs, durationMs, error, attrs); }
     }
 
+    /** One call of one of your own methods (controller, service, adapter ...), recorded by {@link CodeTracer}. */
+    public static final class Frame {
+        final String type, method;
+        final int depth;
+        final long startMs;
+        volatile long durationMs = -1;
+        volatile String error;
+        volatile boolean returnedStream;
+
+        Frame(String type, String method, int depth, long startMs) { this.type = type; this.method = method; this.depth = depth; this.startMs = startMs; }
+
+        void stop(long durationMs, boolean returnedStream, String error) { this.durationMs = durationMs; this.returnedStream = returnedStream; this.error = error; }
+        FrameDto toDto() { return new FrameDto(type, method, depth, startMs, durationMs, error, returnedStream); }
+    }
+
     // ---- JSON shapes --------------------------------------------------------------------------
 
     public record SpanDto(int id, int parent, String name, int depth, long startMs, long durationMs, String error, Map<String, String> attrs) {}
     public record SegmentDto(String kind, String label, int chars, int tokens, String text) {}
     public record PromptDto(int round, List<SegmentDto> segments, int totalTokens) {}
+    /** type = full class name, method = name with parameter types, e.g. {@code ask(String,int)}. */
+    public record FrameDto(String type, String method, int depth, long startMs, long durationMs, String error, boolean returnedStream) {}
     public record TraceDto(String id, String method, String path, int status, long totalMs, boolean finished,
-                           List<SpanDto> spans, List<PromptDto> prompts) {}
+                           List<SpanDto> spans, List<PromptDto> prompts, List<FrameDto> calls) {
+        /** Same as before the code-flow feature: no recorded method calls. */
+        public TraceDto(String id, String method, String path, int status, long totalMs, boolean finished, List<SpanDto> spans, List<PromptDto> prompts) {
+            this(id, method, path, status, totalMs, finished, spans, prompts, List.of());
+        }
+    }
 
 }

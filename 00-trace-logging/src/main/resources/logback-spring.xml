@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Logging layout shared by every module (it lives in this library, so modules need no file of their own).
+
+  WHAT : keeps Spring Boot's normal console logging, and adds ONE extra file for the "API journal".
+  WHY  : the console mixes every request together and scrolls away. The journal file keeps one complete entry per API call
+         (what was asked, the steps with timings and tokens, what was answered) so you can read a call end to end afterwards.
+         The file name carries the date, so the lines only need the time of day.
+  WHERE: logs/api-journal-<spring.application.name>.log, relative to the folder the app is started from (git-ignored).
+         Change with lab.journal.file=...  Rolls every day and at 10 MB, keeps 14 days, at most 200 MB in total.
+  WHO  : only the logger "api.journal" (class ApiJournal) writes here. additivity=false keeps it OFF the console.
+  HOW  : <include> pulls in Spring Boot's defaults, so logging.level.* and logging.pattern.* in application.yml still work.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <springProperty scope="context" name="JOURNAL_APP" source="spring.application.name" defaultValue="app"/>
+    <springProperty scope="context" name="JOURNAL_FILE" source="lab.journal.file" defaultValue="logs/api-journal-${JOURNAL_APP}.log"/>
+
+    <appender name="API_JOURNAL" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <!-- the file is created when the app starts and stays empty until the first API call is journaled -->
+        <file>${JOURNAL_FILE}</file>
+        <encoder>
+            <pattern>%d{HH:mm:ss}  %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${JOURNAL_FILE}.%d{yyyy-MM-dd}.%i.gz</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>14</maxHistory>
+            <totalSizeCap>200MB</totalSizeCap>
+        </rollingPolicy>
+    </appender>
+
+    <logger name="api.journal" level="INFO" additivity="false">
+        <appender-ref ref="API_JOURNAL"/>
+    </logger>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>
