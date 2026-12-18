@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>API journal cheat sheet</title>
+<!--
+  One-page cheat sheet for reading logs/api-journal-<module>.log (simple style).
+  Open in a browser; print with "Fit to page" off, A4, margins default or none: it is built to fit exactly one A4 page.
+  The example is a REAL entry from module 01 (GET /chat). Keep this file in sync with ApiJournal.java (00-trace-logging).
+-->
+<style>
+  @page { size: A4; margin: 8mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 8.8pt/1.28 "Noto Sans", "Segoe UI", Arial, sans-serif; color: #1b1b1b; background: #fff; }
+  .page { width: 194mm; margin: 0 auto; }
+  h1 { font-size: 17pt; margin: 0; }
+  .sub { color: #555; margin: 1px 0 6px; font-size: 8.6pt; }
+  h2 { font-size: 10.2pt; margin: 0 0 4px; padding-bottom: 2px; border-bottom: 2px solid #6d5bd0; }
+  .box { border: 1.5px solid #1b1b1b; border-radius: 7px; padding: 5px 8px 5px; margin-bottom: 6px; break-inside: avoid; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .grid .box { margin-bottom: 0; }
+  pre, code { font-family: "JetBrains Mono", "DejaVu Sans Mono", Consolas, monospace; }
+  pre { margin: 0; background: #191a22; color: #e8e8ee; border-radius: 6px; padding: 7px 9px; font-size: 7.3pt; line-height: 1.45; white-space: pre; }
+  code { background: #eeeaf8; border-radius: 3px; padding: 0 3px; font-size: 8.3pt; }
+  .n { display: inline-block; min-width: 14px; height: 14px; border-radius: 7px; background: #ffcc4d; color: #1b1b1b; font: 700 7.5pt/14px "Noto Sans", sans-serif; text-align: center; }
+  .k1 { color: #82aaff; } .k2 { color: #c3e88d; } .k3 { color: #ffcb6b; } .k4 { color: #f78c6c; } .k5 { color: #c792ea; } .dim { color: #8a8da6; }
+  ol.leg { margin: 5px 0 0; padding: 0; list-style: none; columns: 2; column-gap: 14px; }
+  ol.leg li { margin: 0 0 3px; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.2pt; }
+  td { padding: 1.5px 4px; border-bottom: 1px solid #e3e0d8; vertical-align: top; }
+  td:first-child { white-space: nowrap; font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 7.6pt; width: 1%; }
+  ul { margin: 0; padding-left: 15px; } li { margin-bottom: 2px; }
+  .warn { background: #fff4d6; border-radius: 5px; padding: 3px 6px; margin-top: 4px; }
+  footer { color: #666; font-size: 7.8pt; margin-top: 5px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>API journal: how to read one entry</h1>
+<div class="sub">File: <code>logs/api-journal-MODULE.log</code> &nbsp;|&nbsp; one block per API call &nbsp;|&nbsp; a real entry from module 01 is shown</div>
+
+<div class="box">
+<h2>1. Anatomy of an entry</h2>
+<pre><span class="dim">00:06:47</span>  <span class="k1">&gt;&gt; GET /chat</span>   <span class="k2">200 OK</span>   <span class="k3">4.1 s</span>   <span class="k5">trace 40517765</span>                                  <span class="n">1</span>
+   asked    : <span class="k2">q=Explain what a token is in one sentence</span>                          <span class="n">2</span>
+   flow     : <span class="k1">ChatController.chat(String)</span>  <span class="k5">[api]</span>   <span class="k3">4.1 s</span>                              <span class="n">3</span>
+                <span class="k1">ChatService.ask(String)</span>  <span class="k5">[application]</span>   <span class="k3">4.1 s</span>
+                  <span class="k1">SpringAiLlmChat.complete(ChatRequest)</span>  <span class="k5">[infrastructure]</span>   <span class="k3">4.1 s</span>
+                    <span class="k4">Claude claude-sonnet-5-5</span>   <span class="k3">3.9 s</span>   <span class="k2">35 in / 253 out tokens</span>   <span class="k5">end_turn</span>     <span class="n">4</span>
+                      <span class="k4">via api.anthropic.com</span>   <span class="k2">HTTP 200</span>   <span class="k3">3.2 s</span>                     <span class="n">5</span>
+                      <span class="k4">phases</span>   prepare <span class="k3">507 ms</span>  |  network <span class="k3">3.2 s</span>  |  finish <span class="k3">172 ms</span>   <span class="n">6</span>
+   answered : <span class="k2">A token is a small, discrete unit that stands in for something larger, ...</span>   <span class="n">7</span></pre>
+<ol class="leg">
+<li><span class="n">1</span> <b>Header</b>: time it finished, HTTP method and address, result, total time, call ID (same as the <code>X-Trace-Id</code> response header; search the console for it).</li>
+<li><span class="n">2</span> <b>asked</b>: what the caller sent (the text after <code>?</code>, or the request body).</li>
+<li><span class="n">3</span> <b>flow</b>: your Java code that ran, top to bottom: <code>Class.method(ParameterTypes)</code> and its layer. Values are never logged.</li>
+<li><span class="n">4</span> <b>Model call</b>: provider and model, time, tokens you sent (in) and got back (out), and why it stopped.</li>
+<li><span class="n">5</span> <b>Network call</b>: the real HTTPS request under the model line: host, the provider's own status, and its time.</li>
+<li><span class="n">6</span> <b>phases</b>: where the model step's time went: <code>prepare</code> (Java code before the request leaves), <code>network</code> (the call), <code>finish</code> (Java code after the reply; <code>streaming</code> for a stream).</li>
+<li><span class="n">7</span> <b>answered</b>: what came back (a stream is joined into the sentence). On failure this line is <code>failed</code> instead.</li>
+</ol>
+</div>
+
+<div class="grid">
+<div class="box">
+<h2>2. Reading the flow</h2>
+<ul>
+<li><b>Indent = who called whom.</b> A line under another was called by it.</li>
+<li><b>A parent's time includes its children:</b> the controller's 4.1 s is mostly the 3.9 s model call.</li>
+<li><b>phases:</b> the <i>first</i> call after start pays a one-time Java warm-up (here 507 ms prepare); later calls show about 1 to 6 ms. Measured, not a network delay.</li>
+<li><b>Tokens</b> are what you pay for. <i>Out</i> can exceed the visible answer: hidden reasoning counts too (likely why one sentence cost 253 here).</li>
+<li><b>Tool use:</b> a <code>Tool name</code> line, your method, then a second model call. <b>[layer]</b> tags only show in module 01.</li>
+</ul>
+<h2 style="margin-top:6px">Why a model call stopped</h2>
+<table>
+<tr><td>end_turn / STOP</td><td>Finished normally (Claude / OpenAI).</td></tr>
+<tr><td>tool_use</td><td>The model asked for one of your tools.</td></tr>
+<tr><td>max_tokens</td><td>Cut off at the token limit (OpenAI shows its own cut-off word).</td></tr>
+</table>
+</div>
+
+<div class="box">
+<h2>3. Result words in the header</h2>
+<table>
+<tr><td>200 OK</td><td>It worked.</td></tr>
+<tr><td>400 BAD REQUEST</td><td>The caller sent something invalid (bad JSON, empty question).</td></tr>
+<tr><td>401 UNAUTHORIZED</td><td>The access key is missing or wrong (only when <code>LAB_API_KEY</code> is set).</td></tr>
+<tr><td>404 NOT FOUND</td><td>No such address.</td></tr>
+<tr><td>429 TOO MANY REQUESTS</td><td>The rate limit was hit; wait and retry.</td></tr>
+<tr><td>500 SERVER ERROR</td><td>A bug or failure inside the app.</td></tr>
+<tr><td>502 UPSTREAM FAILED</td><td>The model provider did not answer (timeout or error).</td></tr>
+</table>
+<div class="warn"><b>(streamed)</b> after the time: sent in pieces; written when the stream ends. <b>(N instant calls ... hidden)</b>: getter-style calls skipped.</div>
+</div>
+</div>
+
+<div class="box" style="margin-top:6px">
+<h2>4. When something fails</h2>
+<pre><span class="dim">23:41:11</span>  <span class="k1">&gt;&gt; GET /chat</span>   <span class="k4">400 BAD REQUEST</span>   <span class="k3">2 ms</span>   <span class="k5">trace 0344716a</span>
+   asked    : q=
+   flow     : ChatController.chat(String)  [api]   0 ms   <span class="k4">FAILED: IllegalArgumentException: Question must be ...</span>
+                ChatService.ask(String)  [application]   0 ms   <span class="k4">FAILED: IllegalArgumentException: Question must be ...</span>
+              ApiExceptionHandler.badInput(RuntimeException)  [api]   0 ms
+   <span class="k4">failed   </span>: {"error":"Question must be 1 to 20000 characters."}</pre>
+<div style="margin-top:3px"><b>Read from the bottom:</b> <code>ChatService.ask</code> threw; <code>FAILED:</code> repeats on each method the error passed through; <code>ApiExceptionHandler</code> made the clean 400 answer.</div>
+</div>
+
+<div class="grid">
+<div class="box">
+<h2>5. Find a call</h2>
+<ul>
+<li><code>grep -A12 'trace 40517765' logs/api-journal-*.log</code></li>
+<li>Entries start with <code>&gt;&gt;</code> at the line start; caller text is escaped to one line and can never fake an entry.</li>
+</ul>
+</div>
+<div class="box">
+<h2>6. Settings (<code>application.yml</code>)</h2>
+<ul>
+<li><code>lab.journal.style: detailed</code> long form, every attribute.</li>
+<li><code>lab.journal.trace-code: false</code> no class/method lines.</li>
+<li><code>lab.journal.enabled: false</code> no journal file.</li>
+</ul>
+</div>
+</div>
+
+<footer>Safe by default: secrets shown as [REDACTED]; method arguments and return values are never recorded. Entries can still hold personal data typed by a caller: keep the file private. More: README, section "API journal".</footer>
+</div>
+</body>
+</html>

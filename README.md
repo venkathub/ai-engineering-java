@@ -57,6 +57,40 @@ Pages and Bruno files are generated from one spec: edit `tools/playground_spec.p
 | 17 | multi-provider | Claude / OpenAI / Ollama / Bedrock by profile | 8097 |
 | 18 | capstone-support-desk | Everything together + chat UI + Docker/K8s + Testcontainers | 8098 |
 
+## API journal: a short story of every API call
+
+Every module writes a second log file, separate from the console: **`logs/api-journal-<module name>.log`** (relative to the folder you start the app from, git-ignored; one file per day, the lines carry the time). Each API call is a few lines in plain English, including **which of your classes and methods ran**:
+
+```
+23:43:47  >> POST /ask   200 OK   3.3 s   trace 433a6fed
+   asked    : {"q":"What is the status of order ORD-1001?"}
+   flow     : ToolController.ask(AskRequest)   3.3 s
+                ToolChatService.ask(String)   3.3 s
+                  Claude claude-sonnet-5-5   2.0 s   583 in / 58 out tokens   tool_use
+                    via api.anthropic.com   HTTP 200   1.3 s
+                  Tool getOrderStatus   4 ms
+                  OrderTools.getOrderStatus(String)   0 ms
+                    ToolSafetyPolicy.evaluate(String)   0 ms
+                  Claude claude-sonnet-5-5   1.1 s   654 in / 29 out tokens   end_turn
+                    via api.anthropic.com   HTTP 200   1.0 s
+   answered : {"answer":"Order ORD-1001 has shipped. ..."}
+```
+
+In a layered module (01) each class also carries its layer, e.g. `ChatController.chat(String)  [api]`, `ChatService.ask(String)  [application]`, `SpringAiLlmChat.complete(ChatRequest)  [infrastructure]`.
+
+**One-page cheat sheet to print or keep open: [docs/api-journal-cheatsheet.html](docs/api-journal-cheatsheet.html).**
+
+How to read it: **asked** is what the caller sent. **flow** is the path through your code: your methods (class.method(parameter types), time) with the model, embedding, vector-search, tool and HTTP steps they caused, indented by who called whom. **answered** (or **failed**) is what came back; a stream is joined back into the sentence. `trace` is the `X-Trace-Id` response header, so you can match a call to the console lines. When something fails, `FAILED:` appears on every method the exception passed through, then the exception handler.
+
+- **Find a call**: `grep -A12 'trace 433a6fed' logs/api-journal-*.log`. Entries start with `>>` at the beginning of the line; anything a caller typed is escaped onto one line, so it can never fake an entry.
+- **A streamed reply** (`/chat/stream`) is written when the stream really ends, marked `(streamed)`, with the real total time. Methods that return a stream are timed only until they return; the model step that follows is listed at the top level.
+- **Safe by default**: keys, tokens and passwords are replaced by `[REDACTED]`; text is cut (300 characters in this style); request headers are never logged; method arguments and return values are never recorded (class, method name, parameter TYPES and timings only).
+- **Where the time went**: each model step has a `phases` line: `prepare` (Java before the request leaves) | `network` (the HTTP call) | `finish` (Java after the reply; `streaming` for a stream). The first call to each provider is marked, because one-time Java warm-up lands in it (measured: about 0.5 s on the first call, 1 to 6 ms after). Network internals (DNS, connect, TLS, waiting for the model) need the profiler recipe in `docs/TRACING.md`.
+- **Hidden noise**: calls without parameters that took under 1 ms (getters) are hidden in this style and counted in one line. `lab.journal.style: detailed` shows everything: every attribute of every step, full class names, bodies up to `max-body-chars`.
+- **Switches** (in a module's `application.yml`): `lab.journal.enabled` (default `true`), `lab.journal.style` (`simple` default, or `detailed`), `lab.journal.trace-code` (`true`; `false` removes the class and method tracking), `lab.journal.code-packages` (`com.aiengineering`, comma separated), `lab.journal.max-body-chars` (4000), `lab.journal.include-prompt-text` (`false`, detailed style only), `lab.journal.file` (path). The file rolls at 10 MB, keeps 14 days, at most 200 MB.
+- **How the class and method tracking works**: at start-up your own beans (controllers, services, adapters) are wrapped in a thin proxy that notes each call. Limits: a method calling another method of the SAME object (`this.x()`) is not seen; final classes, records, configuration classes and filters are not wrapped; at most 300 calls are kept per request; calls made on threads that do not carry the trace id (some reactive code) are not attributed.
+- **Other limits**: texts can still contain personal data typed by a caller, so keep the file private and set a retention that fits your rules. Only calls that pass the trace filter are recorded (not `/actuator`, `/trace/*`, `/labkit/*` or static pages). Because the library supplies `logback-spring.xml`, Spring Boot's `logging.file.*` settings are not used; use `lab.journal.file` for the journal. The journal file is created when an app starts, so test runs of modules can leave empty or small `logs/` files (git-ignored).
+
 ## Security notes (read before you deploy or expose anything)
 
 This is a **learning project**. It is safe to run on your own machine; it is not hardened for the open internet.
@@ -70,7 +104,7 @@ This is a **learning project**. It is safe to run on your own machine; it is not
 
 ## Verified vs. not verified
 - Verified live with real keys: every request in the Bruno collection passes against all 18 running modules (17/17 folders plus capstone), and the pages were exercised in a browser for guard check, MCP session, streaming and image upload.
-- Verified here (fresh clone, no API keys, 2026-12-18): all 20 modules build and 65 tests pass, including a real pgvector container (Docker). Module 01 alone has 49 tests (architecture rules, HTTP contract, access guard, the Claude adapter against a fake server).
+- Verified here (2026-12-18): all 20 modules build and 118 tests pass in the working tree (65 in an earlier fresh-clone run without API keys, plus those added for the API journal), including a real pgvector container (Docker). Module 01 alone has 49 tests (architecture rules, HTTP contract, access guard, the Claude adapter against a fake server).
 - Verified against the Spring AI 2.1.1 jars: advisor API, MCP property names, chat-memory/pgvector/model property names, `@Retryable`/`@ConcurrencyLimit`/`@EnableResilientMethods`.
 - NOT verified (needs your keys/accounts): live calls to Claude/OpenAI/Ollama/Bedrock, MCP client-to-server round trip, vision, Kubernetes manifest, Docker image build.
 - Model ids (`claude-sonnet-5-5`, `gpt-4o-mini`, Bedrock id) are examples: confirm them in the provider docs. Module 01's cost estimator uses list prices read from the providers' official pages on 2026-12-18 (they change, and exclude discounts); pricing elsewhere is left empty on purpose.

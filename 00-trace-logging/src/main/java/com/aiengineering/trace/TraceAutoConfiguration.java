@@ -2,12 +2,17 @@ package com.aiengineering.trace;
 
 import org.springframework.ai.chat.client.ChatClientCustomizer;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
+import org.springframework.core.env.Environment;
+
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Switches on end-to-end tracing logs in every module that has this library on its classpath.
@@ -38,11 +43,32 @@ public class TraceAutoConfiguration {
     @ConditionalOnProperty(name = "lab.trace.enabled", matchIfMissing = true)
     TraceController traceController(TraceStore store) { return new TraceController(store); }
 
+    /**
+     * Settings of the API journal file (one entry per API call, see {@link ApiJournal}).
+     * lab.journal.enabled=true | lab.journal.max-body-chars=4000 | lab.journal.include-prompt-text=false | lab.journal.style=simple|detailed | lab.journal.file=logs/api-journal-NAME.log
+     */
     @Bean
-    FilterRegistrationBean<RequestTraceFilter> requestTraceFilter(TraceStore store) {
-        var reg = new FilterRegistrationBean<>(new RequestTraceFilter(store));
+    FilterRegistrationBean<RequestTraceFilter> requestTraceFilter(TraceStore store, Environment env) {
+        var journal = new ApiJournal.Settings(
+                env.getProperty("lab.journal.enabled", Boolean.class, true),
+                Math.max(env.getProperty("lab.journal.max-body-chars", Integer.class, 4000), 0),
+                env.getProperty("lab.journal.include-prompt-text", Boolean.class, false),
+                "detailed".equalsIgnoreCase(env.getProperty("lab.journal.style", "simple")));
+        var reg = new FilterRegistrationBean<>(new RequestTraceFilter(store, journal));
         reg.setOrder(Ordered.HIGHEST_PRECEDENCE + 10); // first in the chain so every later log line has the trace id
         return reg;
+    }
+
+    /**
+     * Class and method traceability: wraps your own beans so each call shows up in the API journal's "flow".
+     * lab.journal.trace-code=true | lab.journal.code-packages=com.aiengineering (comma separated)
+     * Static on purpose: a post-processor must exist before other beans; the TraceStore is looked up lazily.
+     */
+    @Bean
+    static CodeTraceBeanPostProcessor codeTraceBeanPostProcessor(Environment env, ObjectProvider<TraceStore> store) {
+        boolean on = env.getProperty("lab.journal.enabled", Boolean.class, true) && env.getProperty("lab.journal.trace-code", Boolean.class, true);
+        List<String> packages = Arrays.stream(env.getProperty("lab.journal.code-packages", "com.aiengineering").split(",")).map(String::trim).filter(p -> !p.isEmpty()).toList();
+        return new CodeTraceBeanPostProcessor(store::getObject, packages, on);
     }
 
     @Bean
