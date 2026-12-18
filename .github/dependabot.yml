@@ -1,0 +1,25 @@
+# WHAT: Dependabot opens pull requests for outdated dependencies and GitHub Actions.
+# WHY: AI libraries move fast and security fixes must not wait for a manual check.
+# HOW: weekly, grouped so one run makes few pull requests. Major versions are left to a human
+#      (Spring Boot and Spring AI majors change APIs); security updates still arrive for any version.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      maven-minor-and-patch:
+        update-types: ["minor", "patch"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]
