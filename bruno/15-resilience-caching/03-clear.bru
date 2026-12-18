@@ -1,0 +1,19 @@
+meta {
+  name: Clear cache
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{host}}:8095/cache/clear
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Forces the next ask to call the LLM again.
+}

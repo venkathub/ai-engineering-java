@@ -1,0 +1,23 @@
+meta {
+  name: Upload a file (PDF/DOCX/TXT)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{host}}:8086/documents
+  body: multipartForm
+  auth: none
+}
+
+body:multipart-form {
+  file: @file(assets/handbook.txt)
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Tika extracts text from the file, then same pipeline.
+}

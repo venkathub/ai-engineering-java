@@ -1,0 +1,58 @@
+# WHAT : Runtime configuration for 01-llm-fundamentals.
+# WHY  : Config lives OUTSIDE code (12-factor). Secrets come from environment variables, never from git.
+# HOW  : Edit values here or override with env vars / Spring profiles (application-prod.yml in production).
+server:
+  port: 8081
+spring:
+  config:
+    # Loads API keys from the git-ignored .env file in the project root, so IntelliJ needs no env-var setup.
+    # Works whether the working directory is the repo root or the module folder; real environment variables still win.
+    import: optional:file:./.env[.properties],optional:file:../.env[.properties]
+  application:
+    name: 01-llm-fundamentals
+  ai:
+    model:
+      chat: anthropic          # WHICH provider answers chat (two starters are on the classpath)
+      embedding: openai        # WHICH provider makes embeddings (Anthropic has no embeddings API)
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:missing}
+      timeout: 60s             # Spring AI's own Claude calls: give up after a minute instead of hanging
+      max-retries: 2           # the SDK retries 429 / 5xx itself
+      chat:
+        options:
+          model: claude-sonnet-5-5
+          max-tokens: 4096
+    openai:
+      api-key: ${OPENAI_API_KEY:missing}
+      embedding:
+        options:
+          model: text-embedding-3-small
+lab:
+  # Providers + Sampling tabs only: the OpenAI chat model used for the side-by-side comparison and the temperature runs.
+  # Verified on 2026-12-18 (traces show gpt-4o-mini serving the calls). Model names change over time: edit it if OpenAI rejects it.
+  openai-model: gpt-4o-mini
+  # Calls made by this module's own code (direct Claude HTTP calls, OpenAI): never wait forever, retry only what can succeed later.
+  http:
+    connect-timeout-ms: 5000
+    read-timeout-ms: 60000
+    max-attempts: 3          # 1 try + 2 retries on 408/429/5xx/529 and network errors; a 4xx is a real answer and is not retried
+    retry-backoff-ms: 400    # doubles each retry; a Retry-After header (up to 5 s) wins
+  # Guards the endpoints that spend money (see LabAccessFilter). Off-by-default key suits localhost; set a key for anything shared.
+  security:
+    api-key: ${LAB_API_KEY:}           # empty = no key needed. When set, send it in the X-Lab-Key header.
+    rate-limit-per-minute: 120         # per client address; 0 turns the limit off
+logging:
+  # LEARNING MODE: follow one request end to end by searching the console for its trace id (shown as [xxxxxxxx]).
+  # Lines: trace.http (request in/out) | trace.observation (indented AI layers + timings) | SimpleLoggerAdvisor (full prompt/response) | our own steps.
+  # Turn down for production: set com.aiengineering/org.springframework.ai to INFO. NEVER enable HTTP wire logging of provider clients: it prints the API key.
+  pattern:
+    level: "%5p [%X{traceId:-}]"
+  level:
+    trace: DEBUG
+    com.aiengineering: DEBUG
+    org.springframework.ai: DEBUG
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

@@ -1,0 +1,26 @@
+meta {
+  name: Validation error (expect 400)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{host}}:8098/api/chat
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "conversationId": "",
+    "message": ""
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  Empty fields are rejected.
+}

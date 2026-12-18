@@ -1,0 +1,26 @@
+meta {
+  name: Describe an image
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{host}}:8096/describe
+  body: multipartForm
+  auth: none
+}
+
+body:multipart-form {
+  image: @file(assets/red.png)
+  question: Describe this image.
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Upload a PNG/JPEG/GIF (max 5MB).
+
+  Try: Upload a .txt file to see the 400 rejection.
+}

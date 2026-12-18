@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WHAT : Parent (aggregator) POM for the whole "ai-engineering-java" learning platform.
+  WHY  : One place to pin Java / Spring Boot / Spring AI versions so every module is consistent
+         (enterprise rule: "one version policy, many services").
+  WHEN : Maven reads this first whenever you build any module.
+  WHERE: Project root. Open THIS file in IntelliJ (File > Open > pom.xml > "Open as Project").
+  WHO  : Maintained by the platform/AI-enablement team; module owners only add their own dependencies.
+  HOW  : <dependencyManagement> imports the Spring AI BOM, so child modules declare artifacts WITHOUT versions.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.1</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>com.aiengineering</groupId>
+  <artifactId>ai-engineering-java</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>ai-engineering-java (AI Engineer learning platform)</name>
+
+  <properties>
+    <java.version>21</java.version>
+    <spring-ai.version>2.1.1</spring-ai.version>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+
+  <modules>
+    <module>00-trace-logging</module>
+    <module>01-llm-fundamentals</module>
+    <module>02-prompt-engineering</module>
+    <module>03-structured-output</module>
+    <module>04-chat-memory</module>
+    <module>05-embeddings</module>
+    <module>06-rag-basics</module>
+    <module>07-rag-advanced</module>
+    <module>08-tool-calling</module>
+    <module>09-agents</module>
+    <module>10-mcp-server</module>
+    <module>11-mcp-client</module>
+    <module>12-guardrails-security</module>
+    <module>13-evaluation</module>
+    <module>14-observability-cost</module>
+    <module>15-resilience-caching</module>
+    <module>16-multimodal</module>
+    <module>17-multi-provider</module>
+    <module>18-capstone-support-desk</module>
+  </modules>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-bom</artifactId>
+        <version>${spring-ai.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+</project>

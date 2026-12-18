@@ -1,0 +1,25 @@
+meta {
+  name: Workflow: route
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{host}}:8089/workflow/route
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "request": "Write a Java method that reverses a string."
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Classify the request, then use a specialised prompt.
+}

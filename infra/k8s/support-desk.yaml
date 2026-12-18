@@ -1,0 +1,25 @@
+# WHAT: minimal Kubernetes deployment for the capstone. Learning skeleton - add HPA, NetworkPolicy, PodDisruptionBudget for production.
+# SECRETS: create with  kubectl create secret generic ai-keys --from-literal=ANTHROPIC_API_KEY=... --from-literal=OPENAI_API_KEY=...
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: support-desk }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: support-desk } }
+  template:
+    metadata: { labels: { app: support-desk } }
+    spec:
+      containers:
+        - name: app
+          image: support-desk:latest
+          ports: [{ containerPort: 8098 }]
+          envFrom: [{ secretRef: { name: ai-keys } }]
+          readinessProbe: { httpGet: { path: /actuator/health, port: 8098 }, initialDelaySeconds: 20 }
+          resources: { requests: { cpu: 250m, memory: 512Mi }, limits: { memory: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: support-desk }
+spec:
+  selector: { app: support-desk }
+  ports: [{ port: 80, targetPort: 8098 }]

@@ -1,0 +1,33 @@
+meta {
+  name: Rank by meaning
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{host}}:8085/similarity
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "query": "How do I get my money back?",
+    "corpus": [
+      "Our refund policy allows returns within 30 days.",
+      "The office is closed on public holidays.",
+      "To reset your password click Forgot Password.",
+      "Shipping takes three to five business days."
+    ]
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Embeds the query and each sentence, returns cosine scores.
+
+  Try: No shared keywords with the top hit - that is semantic search.
+}

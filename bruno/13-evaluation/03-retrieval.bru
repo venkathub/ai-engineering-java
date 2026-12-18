@@ -1,0 +1,43 @@
+meta {
+  name: Retrieval metrics (free)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{host}}:8093/eval/retrieval
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "retrieved": [
+      [
+        "a",
+        "b",
+        "c"
+      ],
+      [
+        "x",
+        "y",
+        "z"
+      ]
+    ],
+    "expected": [
+      "b",
+      "z"
+    ],
+    "k": 2
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.hitRateAtK: eq 0.5
+  res.body.mrr: gt 0.41
+}
+
+docs {
+  hit-rate@k and MRR from labelled data.
+}

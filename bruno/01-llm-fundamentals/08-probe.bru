@@ -1,0 +1,28 @@
+meta {
+  name: Sampling probe
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{host}}:8081/lab/sampling-probe?model=claude-sonnet-4-6
+  body: none
+  auth: none
+}
+
+params:query {
+  model: claude-sonnet-4-6
+}
+
+assert {
+  res.status: eq 200
+  res.body: isArray
+  res.body[0].param: eq temperature
+  res.body[0].accepted: isBoolean
+}
+
+docs {
+  Sends three tiny requests (max_tokens=1) directly to the provider with temperature, top_p and top_k, and reports which are rejected. Optional model overrides the configured one.
+
+  Try: claude-sonnet-4-6 accepts all three; claude-sonnet-5-5 rejects all three.
+}

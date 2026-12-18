@@ -1,0 +1,45 @@
+meta {
+  name: Conversation with max-tokens
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{host}}:8081/lab/chat
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "system": "",
+    "messages": [
+      {
+        "role": "user",
+        "content": "My name is Asha."
+      },
+      {
+        "role": "assistant",
+        "content": "Nice to meet you, Asha."
+      },
+      {
+        "role": "user",
+        "content": "What is my name? Answer in one short sentence."
+      }
+    ],
+    "maxTokens": 300
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: isString
+  res.body.maxTokensUsed: eq 300
+  res.body.finishReason: isString
+}
+
+docs {
+  Sends your own message list (user/assistant turns plus a system field) with an optional maxTokens. The last message must be from the user.
+
+  Try: Drop the first two messages: the model no longer knows the name. Set maxTokens to 30 and watch finishReason.
+}

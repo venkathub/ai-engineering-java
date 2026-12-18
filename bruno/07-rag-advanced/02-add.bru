@@ -1,0 +1,27 @@
+meta {
+  name: Add document for a tenant
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{host}}:8087/documents
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "tenant": "acme",
+    "source": "acme-pricing.txt",
+    "text": "ACME enterprise plan costs 500 dollars per month and includes 24/7 support."
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Chunks are tagged with the tenant.
+}

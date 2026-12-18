@@ -1,0 +1,30 @@
+meta {
+  name: Count tokens (free)
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{host}}:8081/lab/count
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "text": "Explain what a token is in two sentences.",
+    "system": ""
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.inputTokens: gt 0
+  res.body.characters: gt 0
+}
+
+docs {
+  Real token count for any text from the provider's count endpoint. No answer is generated. Includes a few tokens of message framing.
+
+  Try: Compare English, code, numbers and Hindi.
+}

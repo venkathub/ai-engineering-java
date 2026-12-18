@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>01 LLM fundamentals</title><link rel="stylesheet" href="/labkit/lab.css">
+<style>
+/* WHAT: a one-screen "workbench". WHY: the first design scrolled; here one shared prompt bar feeds three experiment tabs (left)
+   and a trace viewer with three tabs (right). Only the panes scroll inside, never the page (desktop). */
+.wb{position:relative;max-width:1320px;margin:0 auto;padding:12px 18px 24px}
+.wb .card+.card{margin-top:0}
+.panes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:12px;margin-top:10px}
+@media (max-width:900px){.panes{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:901px){
+  html,body{height:100%}body{overflow:hidden}
+  .wb{height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr);padding-bottom:12px}
+  .panes{min-height:0;margin-top:0}
+  .pane{display:flex;flex-direction:column;min-height:0}
+  .pane>.body{flex:1;min-height:0;overflow:auto}
+}
+.top{margin-bottom:8px}
+#map{position:absolute;z-index:20;left:18px;right:18px;top:52px;background:var(--surface);border:1px solid var(--line2);border-radius:14px;padding:12px;box-shadow:0 10px 36px rgba(0,0,0,.22);max-height:78vh;overflow:auto}
+.promptbar{margin-top:8px;padding:10px 12px}
+.prow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.prow input{flex:1 1 280px;width:auto}
+#pred.predict{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;border:0;padding:8px 0 0;background:none;margin:0}
+#pred h2{display:none}#pred .why{margin:0;color:var(--text)}#pred .opts{margin:0}#pred .res{flex:1 1 200px;margin:0}#pred .streak{margin:0}
+.tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.tabs .btn{border-radius:999px}
+.tp[hidden]{display:none}
+.tkbox{font:14px/1.9 ui-monospace,SFMono-Regular,Menlo,monospace;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;word-break:break-word;min-height:120px;white-space:pre-wrap}
+.tkbox.empty{color:var(--muted);font:13px/1.5 system-ui,sans-serif}
+/* chunk colours: six hues cycled per streamed chunk; light + dark */
+:root{--t0:#ffd9d9;--t1:#ffe8c2;--t2:#fdf5b0;--t3:#cdeccf;--t4:#cfe4ff;--t5:#e4d6ff;--tink:#2b2b2b}
+@media (prefers-color-scheme:dark){:root{--t0:#6b2f2f;--t1:#6b4a22;--t2:#5f5a1e;--t3:#2f5a35;--t4:#2b4a73;--t5:#4d3a78;--tink:#f1f1f1}}
+.tk{border-radius:3px;padding:1px 0;color:var(--tink)}
+.tk.c0{background:var(--t0)}.tk.c1{background:var(--t1)}.tk.c2{background:var(--t2)}.tk.c3{background:var(--t3)}.tk.c4{background:var(--t4)}.tk.c5{background:var(--t5)}
+.tk.new{animation:tkpop .3s ease-out}@keyframes tkpop{from{outline:2px solid var(--tink)}to{outline:2px solid transparent}}
+@media (prefers-reduced-motion:reduce){.tk.new{animation:none}}
+/* latency race: exact client-side timings of Send vs Stream for the same question */
+.race{margin-top:12px;border:1px solid var(--line2);border-radius:10px;padding:8px 10px}
+.rrow{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:12.5px;margin:4px 0}
+.rtrack{position:relative;height:16px;background:var(--soft);border-radius:5px;overflow:hidden}
+.rbar{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+.rtick{position:absolute;top:2px;bottom:2px;width:2px;background:var(--text);opacity:.75}.rtick.first{background:#fff;opacity:1;width:3px}
+/* scrollbars in the page's own theme (colours come from the kit variables, so light and dark both match) */
+@supports (-moz-appearance:none){*{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}}
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--line2);border:3px solid transparent;background-clip:content-box;border-radius:999px}
+::-webkit-scrollbar-thumb:hover{background:var(--muted);background-clip:content-box}
+::-webkit-scrollbar-thumb:active{background:var(--accent);background-clip:content-box}
+/* info popover: a one-line summary stays visible, the full text appears on hover, focus or click of the (i) button */
+.tipb{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;margin-left:6px;padding:0;vertical-align:text-bottom;border-radius:50%;border:1px solid var(--line2);background:var(--surface);color:var(--muted);font:700 10.5px/1 Georgia,serif;font-style:italic;cursor:help}
+/* Touch screens: keep the 17px look but make the tappable area about 41px (the invisible ::after), so a thumb can hit it. */
+@media (pointer:coarse){.tipb{position:relative}.tipb::after{content:'';position:absolute;inset:-12px}}
+.tipb:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tipb:hover,.tipb[aria-expanded=true]{color:var(--text);border-color:var(--accent);background:var(--soft)}
+#tippop{position:fixed;z-index:60;max-width:min(380px,calc(100vw - 24px));background:var(--surface);color:var(--text);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.28);font:13px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-height:60vh;overflow:auto}
+#tippop[hidden]{display:none}
+#tippop b{font-weight:600}
+/* concept sections (sampling / limits / roles / providers) */
+.sec2{margin:10px 0;border:1px solid var(--line2);border-radius:10px;padding:8px 10px}
+.sec2>summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.srow{display:grid;grid-template-columns:78px minmax(0,1fr) 48px;gap:8px;align-items:center;font-size:12.5px;margin:3px 0}
+.strack{position:relative;height:16px;background:var(--soft);border-radius:5px;overflow:hidden}
+.sbar{position:absolute;left:0;top:0;bottom:0;border-radius:5px}.sbar.base{background:var(--line2)}.sbar.pick{background:var(--st-llm);opacity:.9}.sbar.tally{background:var(--st-answer)}
+.srange{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;margin:6px 0}.srange input[type=range]{flex:1;min-width:110px;width:auto;padding:0}
+.prow2{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:4px 0;font-size:13px}
+.rolerow{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:6px;margin:4px 0;align-items:start}.rolerow select{width:auto}
+.rgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+@media (max-width:520px){.rgrid{grid-template-columns:1fr}}
+.rcard{border:1px solid var(--line2);border-radius:10px;padding:8px 10px}.rcard .tans{white-space:pre-wrap}
+.bud{position:relative;height:18px;background:var(--soft);border-radius:6px;overflow:hidden;margin:4px 0}
+.bud i{position:absolute;left:0;top:0;bottom:0;display:block}
+.ctab td.num,.ctab th.num{text-align:right}
+/* use-case chips */
+.ucs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.goal{font-size:13px;margin:4px 0 8px}
+.goal b{font-weight:600}
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+@media (max-width:520px){.tgrid{grid-template-columns:1fr}}
+.tcard{border:1px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:92px}
+.tcard.cold{border-top:4px solid #378ADD}.tcard.hot{border-top:4px solid #D85A30}
+.arow{display:flex;gap:8px;align-items:baseline;justify-content:space-between;margin:4px 0}
+.tans{font-size:15px;word-break:break-word}
+.tcount{font-size:12px;border:1px solid var(--line2);border-radius:999px;padding:0 7px;white-space:nowrap;color:var(--muted)}
+.tdist{margin-top:6px;font-weight:600}
+.verdict{margin-top:10px;padding:8px 12px;border-radius:8px;background:var(--soft);border-left:4px solid var(--accent);font-size:13.5px}
+.verdict.ok{border-left-color:var(--ok)}.verdict.warn{border-left-color:#BA7517}
+/* tokens tab: four task shapes + cost estimator */
+.scen{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+@media (max-width:520px){.scen{grid-template-columns:1fr}}
+.scard{border:1px solid var(--line2);border-radius:10px;padding:8px 10px}
+.scard h3{margin:0;font-size:13.5px;font-weight:600}
+.scard .nums{display:flex;gap:14px;margin:6px 0 4px}.scard .nums b{font-size:22px;line-height:1.1;display:block}
+.scard .meter{height:16px;margin-top:2px}.scard .meter div{padding:0 5px;font-size:11px}
+.scard details{margin-top:4px;font-size:12.5px;color:var(--muted)}
+.costp{margin-top:12px;border:1px solid var(--line2);border-radius:10px;padding:8px 12px}
+.costp .fields{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0}
+.costp label{font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px}.costp input{width:96px}
+.ctab{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+.ctab th,.ctab td{text-align:left;padding:3px 6px;border-bottom:1px solid var(--line)}.ctab th{color:var(--muted);font-weight:500}
+/* "Showing ..." bar: says which action the Journey / Timeline / X-ray tabs are displaying */
+.ctx{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:-2px 0 10px;padding:6px 10px;background:var(--soft);border-radius:8px;font-size:12.5px}
+.ctx .ctxt{flex:1;min-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.ctx .ctxh{flex-basis:100%;color:var(--muted)}
+.ctx .chips{display:flex;gap:4px;flex-wrap:wrap}
+/* live activity feed (right pane) */
+.act{border:1px solid var(--line2);border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.act .ah{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.act .kind{font-size:11px;font-weight:600;border-radius:999px;padding:1px 8px;background:var(--soft);border:1px solid var(--line2)}
+.act .title{font-weight:600;font-size:13.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.act .st{font-size:12px;color:var(--muted)}.act .el{font:12px var(--mono);color:var(--muted)}
+.act .sdot{width:9px;height:9px;border-radius:50%;background:var(--line2);flex:none}
+.act.running{border-color:var(--accent)}.act.running .sdot{background:var(--accent);animation:pulse 1s ease-in-out infinite}
+.act.done .sdot{background:#3f9d3a}.act.failed .sdot{background:#c0534f}.act.failed{border-color:#c0534f}
+@keyframes pulse{50%{opacity:.25}}@media (prefers-reduced-motion:reduce){.act.running .sdot{animation:none}}
+.act .astat{margin:6px 0 2px;font-size:13px}
+.act ol{margin:4px 0 0;padding:0;list-style:none;font-size:12.5px;color:var(--muted);border-left:2px solid var(--line2)}
+.act li{padding:1px 0 1px 8px}.act li b{font:12px var(--mono);color:var(--text);font-weight:500;margin-right:6px}
+.act .acts{margin-top:6px}
+/* trace viewer tabs: show one slice of the kit inspector at a time. Relies on the kit's child order:
+   1 metrics, 2 journey, 3 replay, 4 timeline, 5 x-ray (see labkit/lab.js build()). */
+#insp:has(.metrics)[data-tab=journey]>:nth-child(n+4){display:none}
+#insp:has(.metrics)[data-tab=timeline]>:not(:nth-child(4)){display:none}
+#insp:has(.metrics)[data-tab=xray]>:not(:nth-child(5)){display:none}
+</style></head>
+<body><div class="wb">
+<!-- WHAT: first contact with a language model. WHY: see tokens, streaming, temperature and cost with your own eyes before building anything bigger.
+     WHEN: start of the course. WHERE: station 01 on the Core GenAI line. -->
+<div class="top"><span class="line-chip" style="background:var(--core)"></span><h1>01 LLM fundamentals</h1>
+  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span style="flex:1"></span>
+  <button class="btn sm" id="mb" type="button" aria-expanded="false">Course map</button></div>
+<div id="map" hidden></div>
+
+<div class="card promptbar">
+  <div class="prow">
+    <label class="small muted" for="q" style="margin:0">Your question</label>
+    <input type="text" id="q" value="Explain what a token is in two sentences." maxlength="500">
+    <button class="btn primary" id="send" type="button">Send</button><button class="btn" id="stream" type="button">Stream</button><span class="cost small muted">uses tokens</span>
+  </div>
+  <div id="pred"></div>
+  <div class="err" id="err" hidden></div>
+</div>
+
+<div class="panes">
+  <section class="card pane" id="left">
+    <div class="tabs" id="ltabs" role="group" aria-label="Experiments">
+      <button class="btn sm" type="button" data-t="reply" aria-pressed="true">Reply</button>
+      <button class="btn sm" type="button" data-t="samp" aria-pressed="false">Sampling</button>
+      <button class="btn sm" type="button" data-t="tok" aria-pressed="false">Tokens</button>
+      <button class="btn sm" type="button" data-t="limits" aria-pressed="false">Limits</button>
+      <button class="btn sm" type="button" data-t="roles" aria-pressed="false">Roles</button>
+      <button class="btn sm" type="button" data-t="prov" aria-pressed="false">Providers</button>
+    </div>
+    <div class="body">
+      <div class="tp" data-p="reply">
+        <div class="why" data-short="Send waits for the whole reply; Stream shows it as it is written.">A model writes its reply a piece at a time. <b>Send</b> waits for all of it; <b>Stream</b> shows it as it is written. Each colour is one <b>chunk</b> the provider sent; a chunk holds several tokens.</div>
+        <div id="out" class="tkbox empty">Press Send or Stream.</div>
+        <div id="race" class="race" hidden></div>
+      </div>
+      <div class="tp" data-p="samp" hidden>
+        <div class="why" data-short="Temperature and top-p decide how the model picks its next token.">At each step the model scores every possible next token. <b>Temperature</b> and <b>top-p</b> decide how it picks from those scores. Three sections: what your model allows, how the knobs work, and what really varies.</div>
+        <details class="sec2" open><summary>1. Does your model accept them? (live check)</summary>
+          <div class="why" style="margin-top:6px">Sends three tiny requests (max_tokens=1) straight to the provider, one per setting.</div>
+          <label class="f" for="smodel" style="margin-top:0">Claude model (used by sections 1 and 3)</label>
+          <select id="smodel" aria-label="Claude model"><option>Loading models...</option></select>
+          <div class="small muted" id="smodelnote"></div>
+          <div class="btns"><button class="btn primary" id="probe" type="button">Check this model</button><span class="cost small muted">3 tiny calls</span></div>
+          <div id="probeout"></div>
+        </details>
+        <details class="sec2" open><summary>2. How the knobs work (toy numbers, not a real model)</summary>
+          <div class="why" style="margin-top:6px" data-short="Invented scores for the next word after &ldquo;The sky is&hellip;&rdquo;. Move the sliders.">Made-up scores for the next word after &ldquo;The sky is&hellip;&rdquo;. Move the sliders: the bars are each word's chance of being picked.</div>
+          <div class="srange"><label for="stemp" style="width:86px">Temperature</label><input type="range" id="stemp" min="0.1" max="2" step="0.05" value="1"><b id="stempv">1.00</b></div>
+          <div class="srange"><label for="stopp" style="width:86px">Top-p</label><input type="range" id="stopp" min="0.1" max="1" step="0.05" value="1"><b id="stoppv">1.00</b></div>
+          <div id="simbars"></div>
+          <div class="btns" style="margin-top:6px"><button class="btn sm" id="simdraw" type="button">Draw 100 words</button><span class="small muted" id="simnote"></span></div>
+          <div id="simtally"></div>
+        </details>
+        <details class="sec2" open><summary>3. Real runs: does it change the answers?</summary>
+          <div class="ucs" id="smode" role="group" aria-label="Model" style="margin-top:6px">
+            <button class="btn sm" type="button" data-m="openai" aria-pressed="true">OpenAI (temperature works)</button>
+            <button class="btn sm" type="button" data-m="claude" aria-pressed="false">Claude (selected model)</button>
+          </div>
+          <div class="why" id="smodewhy"></div>
+          <div class="ucs" id="ucs" role="group" aria-label="Task"></div>
+          <div class="goal" id="ucgoal"></div>
+          <label class="f" for="lq" style="margin-top:0">Prompt (edit it if you like)</label><input type="text" id="lq" maxlength="300">
+          <div class="srange" id="toppwrap"><label for="ltopp">Hot column also uses</label><select id="ltopp" style="width:auto"><option value="">no top-p</option><option value="0.5">top-p 0.5</option><option value="0.1">top-p 0.1</option></select></div>
+          <div class="btns"><button class="btn primary" id="lab" type="button">Run</button><span class="cost small muted" id="labcost"></span><button class="btn sm" id="labclear" type="button">Clear</button></div>
+          <div id="labout" class="tgrid"></div>
+          <div id="tverdict"></div>
+        </details>
+      </div>
+      <div class="tp" data-p="tok" hidden>
+        <div class="why" data-short="A token is the piece of text the model reads, writes and bills.">A <b>token</b> is the piece of text the model reads and writes, and what you are billed for. Different text splits into different numbers of tokens.</div>
+        <details class="sec2" open><summary>Count tokens in any text (no answer generated)</summary>
+          <textarea id="ctext" rows="3" maxlength="20000" style="margin-top:6px"></textarea>
+          <div class="ucs" id="csamples"></div>
+          <div class="goal" id="cout">Type or paste text above.</div>
+          <div class="btns" style="margin-top:0"><button class="btn sm" id="ccompare" type="button">Compare the 4 samples</button><span class="small muted">4 count calls</span></div>
+          <div id="ccomp"></div>
+        </details>
+        <details class="sec2" open><summary>Task shapes and what they cost (real model runs)</summary>
+          <div class="why" style="margin-top:6px" data-short="Bill = tokens in &times; input price + tokens out &times; output price.">Your bill is <b>tokens in &times; input price + tokens out &times; output price</b>. These runs send only the prompt text, with no system prompt.</div>
+          <div class="btns" style="margin:0 0 4px"><button class="btn primary" id="scenall" type="button">Run the 3 examples</button><span class="cost small muted">3 model calls</span></div>
+          <div class="scen" id="scen"></div>
+          <div class="costp">
+            <h2>What would it cost?</h2>
+            <div class="fields">
+              <label>Price preset<select id="pprice"><option value="2,10">Claude Sonnet 5.5 ($2 / $10)</option><option value="4,20">Claude Opus 5.5 ($4 / $20)</option><option value="0.15,0.6">OpenAI gpt-4o-mini ($0.15 / $0.60)</option><option value="">Custom (type below)</option></select></label>
+              <label>Input price per 1M tokens<input type="number" id="pin" value="2" min="0" step="0.05"></label>
+              <label>Output price per 1M tokens<input type="number" id="pout" value="10" min="0" step="0.05"></label>
+              <label>Requests per day<input type="number" id="rpd" value="1000" min="0" step="100"></label>
+            </div>
+            <div class="small muted" data-short="List prices in US dollars per million tokens; edit them.">Presets are list prices read from the providers' official pages on 2026-12-18 (Claude Sonnet 5.5 and Opus 5.5 from Anthropic's model pages, gpt-4o-mini from OpenAI's pricing page). Prices change and exclude discounts such as batch and caching: confirm on the provider's page before budgeting.</div>
+            <div id="costt"></div>
+          </div>
+        </details>
+        <div class="small muted" style="margin-top:8px" data-short="Output can include hidden reasoning tokens you never see as text.">Output can include hidden reasoning tokens that never appear as text. In a direct API check of one short question, 108 of 206 output tokens were reported as <span class="mono">thinking_tokens</span> with no text returned.</div>
+      </div>
+      <div class="tp" data-p="limits" hidden>
+        <div class="why" data-short="What the model can read, and what it may write.">Two limits shape every call: how much the model can <b>read</b> (context window) and how much it may <b>write</b> (max-tokens).</div>
+        <details class="sec2" open><summary>Context window</summary>
+          <div class="goal" id="winfo">Loading the model's limits...</div>
+          <label class="f" for="btext" style="margin-top:6px">Your prompt, document or history (the unit)</label><textarea id="btext" rows="3" maxlength="20000"></textarea>
+          <div class="srange"><label for="bn">Repeat it</label><input type="number" id="bn" value="1" min="1" max="100000" style="width:96px"><span class="small muted">times</span>
+            <button class="btn sm" type="button" data-n="1">x1</button><button class="btn sm" type="button" data-n="100">x100</button><button class="btn sm" type="button" data-n="1000">x1,000</button><button class="btn sm" type="button" data-n="5000">x5,000</button></div>
+          <div id="budget" class="small muted">Counting...</div>
+        </details>
+        <details class="sec2" open><summary>max-tokens: a cap on the answer</summary>
+          <div class="why" style="margin-top:6px" data-short="One prompt under four output caps." >Runs one prompt under four caps. A reply that hits its cap stops mid-sentence (finish reason <span class="mono">max_tokens</span>).</div>
+          <label class="f" for="mq" style="margin-top:0">Prompt</label><input type="text" id="mq" value="Explain what a token is." maxlength="500">
+          <div class="btns"><button class="btn primary" id="mrun" type="button">Run with 4 caps</button><span class="cost small muted">4 model calls: caps 30, 100, 300, 4096</span></div>
+          <div class="rgrid" id="mout"></div>
+        </details>
+      </div>
+      <div class="tp" data-p="roles" hidden>
+        <div class="why" data-short="System sets rules, user asks, assistant answers. The model keeps no memory.">A chat has three roles. <b>System</b>: the rules you set. <b>User</b>: what the person says. <b>Assistant</b>: what the model said earlier. The model keeps no memory: you resend the whole conversation every time.</div>
+        <div class="ucs" id="rpre" role="group" aria-label="Examples"></div>
+        <div class="goal" id="rgoal"></div>
+        <label class="f" for="rsys" style="margin-top:0">System prompt (optional)</label><input type="text" id="rsys" maxlength="1000">
+        <div class="small muted" style="margin:8px 0 2px">Messages (the last one must be from the user)</div>
+        <div id="rrows"></div>
+        <div class="btns" style="margin-top:4px"><button class="btn sm" id="radd-u" type="button">+ user</button><button class="btn sm" id="radd-a" type="button">+ assistant</button></div>
+        <label class="f" for="rcmp">Compare with</label>
+        <select id="rcmp"><option value="none">nothing (just run it)</option><option value="nosys">the same chat without the system prompt</option><option value="last">only the last user message (no history)</option></select>
+        <div class="btns"><button class="btn primary" id="rrun" type="button">Run</button><span class="cost small muted">1 or 2 model calls</span></div>
+        <div class="rgrid" id="rout"></div>
+      </div>
+      <div class="tp" data-p="prov" hidden>
+        <div class="why" data-short="One abstraction, any provider: which one answers is configuration.">Your code talks to one abstraction (<span class="mono">ChatClient</span>); <b>which provider answers is configuration</b>. This tab sends one prompt to both Claude and OpenAI so you can compare them.</div>
+        <div class="goal" id="pinfo">Loading...</div>
+        <label class="f" for="pq" style="margin-top:0">Prompt</label><input type="text" id="pq" value="Explain what a token is in two sentences." maxlength="500">
+        <div class="btns"><button class="btn primary" id="prun" type="button">Compare providers</button><span class="cost small muted">1 call each</span></div>
+        <div class="rgrid" id="pout"></div>
+        <div id="pnote"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card pane" id="right">
+    <div class="tabs" id="rtabs" role="group" aria-label="Trace views">
+      <button class="btn sm" type="button" data-t="live" aria-pressed="true">Live</button>
+      <button class="btn sm" type="button" data-t="journey" aria-pressed="false">Journey</button>
+      <button class="btn sm" type="button" data-t="timeline" aria-pressed="false">Timeline</button>
+      <button class="btn sm" type="button" data-t="xray" aria-pressed="false">What the model received</button>
+    </div>
+    <div id="ctx" class="ctx" hidden></div>
+    <div class="body">
+      <div id="live">
+        <div class="why" data-short="Everything you start on the left shows up here as it happens.">Everything you start on the left shows up here while it happens: each step, how long it has been running, and how it ended. When a Send or Stream finishes, open its journey for the full trace.</div>
+        <div id="liveempty" class="small muted">Nothing has run yet. Press Send, Stream, or run an experiment.</div>
+        <div id="livelist"></div>
+        <button class="btn sm" id="liveclear" type="button" hidden>Clear activity</button>
+      </div>
+      <div id="insp" data-tab="journey" hidden></div>
+    </div>
+  </section>
+</div>
+</div>
+<script src="/labkit/lab.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+// ---- Tip: one shared popover. A short line stays on the page; the full text opens on hover, keyboard focus or click of the (i).
+// Content is DOM nodes or plain text (never HTML strings), so text that came from the server cannot inject markup.
+const Tip = (() => {
+  const pop = el('div'); pop.id = 'tippop'; pop.setAttribute('role', 'tooltip'); pop.hidden = true; document.body.append(pop);
+  let cur = null, pinned = false, timer = null, seq = 0;
+  const nodes = c => typeof c === 'string' ? [document.createTextNode(c)] : [].concat(c);
+  function place() {
+    if (!cur) return; const r = cur.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, m = 8;
+    let x = Math.min(Math.max(m, r.left + r.width / 2 - w / 2), innerWidth - w - m);
+    let y = r.bottom + 6; if (y + h > innerHeight - m && r.top - h - 6 > m) y = r.top - h - 6;
+    pop.style.left = x + 'px'; pop.style.top = Math.max(m, y) + 'px';
+  }
+  function show(btn) { clearTimeout(timer); if (cur && cur !== btn) cur.setAttribute('aria-expanded', 'false'); cur = btn; pop.replaceChildren(...btn._nodes.map(n => n.cloneNode(true))); pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); btn.setAttribute('aria-describedby', 'tippop'); place(); }
+  function hide(force) { clearTimeout(timer); if (pinned && !force) return; pinned = false; if (cur) cur.setAttribute('aria-expanded', 'false'); cur = null; pop.hidden = true; }
+  const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
+  pop.addEventListener('pointerenter', () => clearTimeout(timer));
+  pop.addEventListener('pointerleave', () => later(() => hide(), 200));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(true); });
+  document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !(e.target.closest && e.target.closest('.tipb'))) hide(true); });
+  document.addEventListener('scroll', () => hide(true), true);
+  addEventListener('resize', () => hide(true));
+  function btn(content, label) {
+    const b = el('button', 'tipb', 'i'); b.type = 'button'; b._nodes = nodes(content); b.setAttribute('aria-label', label || 'More information'); b.setAttribute('aria-expanded', 'false');
+    b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') later(() => show(b), 120); });
+    b.addEventListener('pointerleave', () => later(() => hide(), 200));
+    b.addEventListener('focus', () => show(b)); b.addEventListener('blur', () => hide());
+    b.addEventListener('click', e => { e.preventDefault(); if (cur === b && pinned) hide(true); else { show(b); pinned = true; } });
+    return b;
+  }
+  // Replace the children of target with a short line plus an (i) holding full. A repeat call replaces the old pair.
+  function set(target, shortText, full) { target.replaceChildren(document.createTextNode(shortText), btn(full)); }
+  // Turn every <x data-short="...">full text</x> into that pattern; the original children become the popover text.
+  function scan(root) { (root || document).querySelectorAll('[data-short]').forEach(t => { const full = [...t.childNodes]; set(t, t.dataset.short, full); t.removeAttribute('data-short'); }); }
+  return {btn, set, scan, hide};
+})();
+const fms = ms => ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(1) + ' s';
+fetch('/actuator/health').then(r => r.json()).then(j => { $('#dot').className = 'dot ' + (j.status === 'UP' ? 'up' : 'down'); $('#dt').textContent = j.status === 'UP' ? 'running on :' + location.port : j.status; }).catch(() => { $('#dot').className = 'dot down'; $('#dt').textContent = 'not reachable'; });
+
+// course map is a popover so it never pushes the page down
+Lab.courseMap($('#map'), '01');
+const mapToggle = open => { $('#map').hidden = !open; $('#mb').setAttribute('aria-expanded', String(open)); };
+$('#mb').addEventListener('click', e => { e.stopPropagation(); mapToggle($('#map').hidden); });
+document.addEventListener('click', e => { if (!$('#map').hidden && !$('#map').contains(e.target)) mapToggle(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') mapToggle(false); });
+
+// tabs
+function tabbar(bar, onSelect) {
+  const sel = t => { bar.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t))); onSelect(t); };
+  bar.querySelectorAll('[data-t]').forEach(b => b.addEventListener('click', () => sel(b.dataset.t)));
+  return sel;
+}
+const leftTab = tabbar($('#ltabs'), t => document.querySelectorAll('#left .tp').forEach(p => { p.hidden = p.dataset.p !== t; }));
+const ins = Lab.inspector($('#insp'));
+const rightTab = tabbar($('#rtabs'), t => { $('#live').hidden = t !== 'live'; $('#insp').hidden = t === 'live'; if (t !== 'live') $('#insp').dataset.tab = t; Trace.render(); });
+
+const pred = Lab.predict($('#pred'), {question: 'Guess the output tokens:', options: [['s', 'Under 30'], ['m', '30 to 70'], ['l', 'Over 70']]});
+const showErr = m => { const e = $('#err'); e.textContent = m; e.hidden = !m; };
+const question = () => { const q = $('#q').value.trim(); if (!q) { showErr('Enter a question first.'); return null; } showErr(''); return q; };
+function explain(r) {
+  const msg = r.json && r.json.error ? r.json.error : (r.text || '').slice(0, 160);
+  const hint = r.status === 401 && /access key/i.test(msg) ? ' In the browser console run: localStorage.labKey = \'your key\' (it is lab.security.api-key / LAB_API_KEY on the server), then reload.'
+    : r.status === 429 ? ' This is the server\u2019s own limit (lab.security.rate-limit-per-minute), not the provider\u2019s.'
+    : [401, 403].includes(r.status) ? '. Check the API key in .env.' : '';
+  return 'HTTP ' + r.status + (msg ? ': ' + msg : '') + hint;
+}
+// When the server needs an access key (lab.security.api-key) the page sends the one saved in this browser, only to its own origin.
+(() => {
+  const native = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const key = localStorage.getItem('labKey');
+    const url = typeof input === 'string' ? input : input.url;
+    const u = new URL(url, location.href);
+    if (key && u.origin === location.origin && /^\/(chat|lab)(\/|$)/.test(u.pathname)) init = {...init, headers: {...(init.headers || {}), 'X-Lab-Key': key}};
+    return native(input, init);
+  };
+})();
+const llmTokens = (t, key) => t ? Lab.llmTokens(t, key) : 0;
+const PAL = 6;
+
+// ---- Live activity feed -----------------------------------------------------------------------
+// WHAT: one card per action you start on the left; steps are appended as they happen, the timer ticks while it runs.
+// WHY : a beginner should SEE the order of events (request sent, waiting, first words, trace read) instead of a silent wait.
+const Live = (() => {
+  const list = $('#livelist'), MAX = 12;
+  const sync = () => { $('#liveempty').hidden = list.children.length > 0; $('#liveclear').hidden = list.children.length === 0; };
+  $('#liveclear').addEventListener('click', () => { [...list.children].forEach(c => { if (!c.classList.contains('running')) c.remove(); }); sync(); });
+  function start(kind, title, detail) {
+    const t0 = performance.now(), card = el('div', 'act running'), head = el('div', 'ah');
+    const dot = el('span', 'sdot'), chip = el('span', 'kind', kind), ttl = el('span', 'title', title), state = el('span', 'st', 'running'), elapsed = el('span', 'el', '0 ms');
+    ttl.title = detail || title; head.append(dot, chip, ttl, state, elapsed);
+    const astat = el('div', 'astat', detail || ''), steps = el('ol'), actions = el('div', 'acts'); card.append(head, astat, steps, actions);
+    list.prepend(card); while (list.children.length > MAX) list.lastChild.remove(); sync();
+    const timer = setInterval(() => { elapsed.textContent = fms(performance.now() - t0); }, 100);
+    const finish = (cls, label, text) => { clearInterval(timer); elapsed.textContent = fms(performance.now() - t0); card.className = 'act ' + cls; state.textContent = label; astat.textContent = text; };
+    return {
+      note(text) { const li = el('li'); li.append(el('b', '', '+' + fms(performance.now() - t0)), document.createTextNode(text)); steps.append(li); },
+      set(text) { astat.textContent = text; },
+      done(text) { finish('done', 'done', text); },
+      fail(text) { finish('failed', 'failed', text); },
+      link(label, fn) { const b = el('button', 'btn sm', label); b.type = 'button'; b.addEventListener('click', fn); actions.append(b); }
+    };
+  }
+  return {start};
+})();
+// ---- Trace follower: keeps Journey / Timeline / X-ray in step with the LAST thing that started or finished ----------
+// WHAT: each action (Send, Stream, Temperature, Tokens) registers its request trace ids here; the inspector shows the latest.
+// WHY : the three trace tabs used to show only Send/Stream and went stale for everything else.
+const Trace = (() => {
+  const bar = $('#ctx'); let cur = null;
+  function render() {
+    bar.replaceChildren();
+    if (!cur || $('#insp').hidden) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.append(el('span', 'muted', 'Showing'), el('b', '', cur.kind), el('span', 'ctxt', cur.title + (cur.state ? ' \u00b7 ' + cur.state : '')));
+    if (cur.traces.length > 1) {
+      const chips = el('div', 'chips');
+      cur.traces.forEach((tr, i) => { const b = el('button', 'btn sm', tr.label); b.type = 'button'; b.setAttribute('aria-pressed', String(i === cur.idx)); b.addEventListener('click', () => select(cur, i)); chips.append(b); });
+      bar.append(chips);
+    }
+    if (cur.hint) bar.append(el('span', 'ctxh', cur.hint));
+  }
+  function begin(kind, title, hint) {
+    cur = {kind, title, hint, traces: [], idx: -1, state: 'running'};
+    ins.empty('Running: ' + kind + ' \u00b7 ' + title + '. Journey, timeline and prompt views fill in when this request finishes.'); render(); return cur;
+  }
+  async function select(act, i) {
+    act.idx = i; act.state = ''; if (cur === act) { ins.empty('Loading the trace...'); render(); }
+    const t = await Lab.loadTrace(act.traces[i].id);
+    if (cur !== act || act.idx !== i) return t;      // something newer took over while we were loading
+    if (t && (t.spans.length || (t.prompts || []).length)) ins.show(t); else ins.empty('No journey was recorded for this request.');
+    return t;
+  }
+  function add(act, label, id) { act.traces.push({label, id}); cur = act; return select(act, act.traces.length - 1); }
+  function fail(act, msg) { act.state = 'failed'; if (cur === act) { ins.empty('This request failed: ' + msg); render(); } }
+  function focus(act) { if (!act.traces.length) return; cur = act; return select(act, Math.max(act.idx, 0)); }
+  function none(kind, title, reason) { cur = {kind, title, hint: '', traces: [], idx: -1, state: ''}; ins.empty(reason); render(); }
+  return {begin, add, fail, focus, none, render};
+})();
+let MAX_OUT = 4096;   // replaced by the server's configured value (GET /lab/config) so this never goes stale
+let MODEL = null;   // provider, model, configured max-tokens and the provider-reported window (GET /lab/model)
+fetch('/lab/model').then(r => r.json()).then(j => { MODEL = j; if (j.configuredMaxTokens) MAX_OUT = j.configuredMaxTokens; drawScen(); drawBudget(); drawProvInfo(); }).catch(() => { /* keep the defaults */ });
+
+// ---- Latency race: Send vs Stream for the same question (exact browser timings) ----
+const race = {send: null, stream: null};
+function drawRace() {
+  const box = $('#race'); box.replaceChildren();
+  if (!race.send && !race.stream) { box.hidden = true; return; }
+  box.hidden = false;
+  box.append(el('div', 'small muted', 'Same question, two ways: when did you first see words?'));
+  const max = Math.max(race.send ? race.send.ms : 0, race.stream ? race.stream.total : 0, 1);
+  const row = name => { const r = el('div', 'rrow'); r.append(el('b', '', name)); const tr = el('div', 'rtrack'); r.append(tr); return [r, tr]; };
+  if (race.send) {
+    const [r, tr] = row('Send'), bar = el('div', 'rbar'); bar.style.cssText = 'width:' + race.send.ms / max * 100 + '%;background:var(--st-embed)'; tr.append(bar);
+    r.append(el('span', '', 'first words at ' + fms(race.send.ms))); box.append(r);
+  }
+  if (race.stream) {
+    const s = race.stream, [r, tr] = row('Stream'), bar = el('div', 'rbar'); bar.style.cssText = 'width:' + s.total / max * 100 + '%;background:var(--st-answer);opacity:.45'; tr.append(bar);
+    s.times.forEach((t, i) => { const k = el('div', 'rtick' + (i === 0 ? ' first' : '')); k.style.left = Math.min(t / max * 100, 99.5) + '%'; k.title = 'chunk ' + (i + 1) + ' at ' + fms(t); tr.append(k); });
+    r.append(el('span', '', 'first words at ' + fms(s.times[0] || s.total))); box.append(r);
+    box.append(el('div', 'small muted', 'Each tick is one chunk arriving; the stream finished at ' + fms(s.total) + '. Send and Stream are separate model calls, so their finish times differ. What streaming changes is when you can start reading.'));
+  }
+}
+$('#q').addEventListener('input', () => { race.send = race.stream = null; drawRace(); });
+
+// ---- Send ----------------------------------------------------------------------
+$('#send').addEventListener('click', async () => {
+  const q = question(); if (!q) return;
+  leftTab('reply'); $('#send').disabled = true; const act = Trace.begin('Send', q, 'The model gets a system prompt plus your question: open "What the model received".'); const a = Live.start('Send', 'GET /chat', q); a.note('request sent; the server now calls the model and waits for the FULL reply'); const out = $('#out'); out.className = 'tkbox empty'; out.textContent = 'Waiting for the model...';
+  try {
+    const r = await Lab.call('/chat?q=' + encodeURIComponent(q));
+    if (!r.ok) { showErr(explain(r)); out.textContent = ''; Trace.fail(act, 'HTTP ' + r.status); a.fail('HTTP ' + r.status + ' after ' + fms(r.ms)); return; }
+    a.note('full reply received: ' + r.text.length + ' characters'); a.set('reading the recorded trace...');
+    out.className = 'tkbox'; out.textContent = r.text;
+    race.send = {ms: r.ms}; drawRace();
+    const t = await Trace.add(act, 'GET /chat', r.traceId);
+    a.note(t ? 'trace read: ' + t.spans.length + ' internal steps recorded' : 'no trace was recorded for this request');
+    const o = llmTokens(t, 'gen_ai.usage.output_tokens');
+    pred.reveal(o < 30 ? 's' : o <= 70 ? 'm' : 'l', 'The provider reported ' + o + ' output tokens.');
+    a.done('Words appeared after ' + fms(r.ms) + (o ? ' \u00b7 ' + o + ' output tokens' : '')); a.link('Show in Journey', () => { Trace.focus(act); rightTab('journey'); });
+  } catch (e) { showErr('Request failed: ' + e.message); Trace.fail(act, e.message); a.fail(e.message); }
+  finally { $('#send').disabled = false; }
+});
+
+// ---- Stream: chunks coloured as they arrive, SSE parsed by hand ------------------
+$('#stream').addEventListener('click', async () => {
+  const q = question(); if (!q) return;
+  leftTab('reply'); $('#stream').disabled = true; const act = Trace.begin('Stream', q, 'Same request as Send (system prompt + question); only the delivery differs.'); const a = Live.start('Stream', 'GET /chat/stream', q); a.note('connecting; the server asks the model to stream its reply'); let chars = 0;
+  const box = $('#out'); box.className = 'tkbox'; box.replaceChildren(); const got = [], times = []; let usage = null; const t0 = performance.now();
+  try {
+    const res = await fetch('/chat/stream?q=' + encodeURIComponent(q));
+    if (!res.ok) { showErr('HTTP ' + res.status); Trace.fail(act, 'HTTP ' + res.status); a.fail('HTTP ' + res.status); return; }
+    a.note('connected (HTTP ' + res.status + '); waiting for the first chunk'); a.set('waiting for the model to start writing...');
+    const tid = res.headers.get('X-Trace-Id'), rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const {done, value} = await rd.read(); if (done) break;
+      buf += dec.decode(value, {stream: true});
+      let i; while ((i = buf.indexOf('\n\n')) >= 0) {
+        const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+        let name = 'message'; const data = [];
+        ev.split('\n').forEach(l => { if (l.startsWith('event:')) name = l.slice(6).trim(); else if (l.startsWith('data:')) data.push(l.slice(l.charAt(5) === ' ' ? 6 : 5)); });  // SSE spec: drop exactly one space after the colon
+        if (!data.length) continue;
+        if (name === 'usage') { try { usage = JSON.parse(data.join('')); a.note('usage event: provider counted ' + usage.in + ' in, ' + usage.out + ' out'); } catch (e) { /* ignore a malformed usage event */ } continue; }
+        const piece = data.join('\n'); got.push(piece); times.push(performance.now() - t0);
+        chars += piece.length; if (got.length === 1) a.note('first chunk after ' + fms(times[0]) + ': the model has started writing'); a.set('chunk ' + got.length + ' \u00b7 ' + chars + ' characters so far');
+        const sp = el('span', 'tk new c' + ((got.length - 1) % PAL), piece); sp.title = 'chunk ' + got.length; box.appendChild(sp);
+      }
+    }
+    race.stream = {times, total: performance.now() - t0}; drawRace();
+    a.note('stream finished: ' + got.length + ' chunks, ' + chars + ' characters'); a.set('reading the recorded trace...');
+    await Trace.add(act, 'GET /chat/stream', tid);
+    if (usage) pred.reveal(usage.out < 30 ? 's' : usage.out <= 70 ? 'm' : 'l', 'The provider reported ' + usage.out + ' output tokens.');
+    a.done('first words after ' + fms(times[0] || 0) + ' \u00b7 ' + got.length + ' chunks' + (usage ? ' \u00b7 ' + usage.out + ' output tokens' : '')); a.link('Show in Journey', () => { Trace.focus(act); rightTab('journey'); });
+  } catch (e) { showErr('Stream failed: ' + e.message); Trace.fail(act, e.message); a.fail(e.message); }
+  finally { $('#stream').disabled = false; }
+});
+
+const post = (url, body) => Lab.call(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+const nf = n => Number(n).toLocaleString('en-US');
+const showLink = (a, act) => a.link('Show in Journey', () => { Trace.focus(act); rightTab('journey'); });
+
+// ======================= SAMPLING =======================
+// model picker: the provider's own list; the app's configured model is the default. Sections 1 and 3 use the selection.
+let selModel = null, appModel = null;
+fetch('/lab/models').then(r => r.json()).then(j => {
+  const sel = $('#smodel'); sel.replaceChildren(); appModel = j.configured; selModel = j.configured;
+  (j.models || []).forEach(m => { const o = el('option', '', m.displayName + ' (' + m.id + ')' + (m.id === j.configured ? ' \u00b7 app default' : '')); o.value = m.id; sel.append(o); });
+  if (![...sel.options].some(o => o.value === j.configured)) { const o = el('option', '', j.configured + ' \u00b7 app default'); o.value = j.configured; sel.prepend(o); }
+  sel.value = j.configured; drawModelNote();
+}).catch(() => { $('#smodel').replaceChildren(el('option', '', 'Could not load models')); });
+function drawModelNote() { const n = $('#smodelnote'); if (selModel === appModel) n.textContent = 'This is the model your Spring app is configured with.'; else Tip.set(n, 'Not the app\u2019s model (calls go direct).', 'The checks and Claude runs call this model directly, so the rest of the page still uses ' + appModel + '.'); }
+$('#smodel').addEventListener('change', () => { selModel = $('#smodel').value; $('#probeout').replaceChildren(); clearRuns(); drawTemp(); drawModelNote(); });
+
+// (1) live probe of what the model accepts
+$('#probe').addEventListener('click', async () => {
+  $('#probe').disabled = true; const a = Live.start('Sampling', 'Check ' + (selModel || 'model'), 'temperature, top_p, top_k');
+  const pact = Trace.begin('Sampling', 'Check ' + (selModel || 'model'), 'Three tiny direct calls (max_tokens=1), one per setting. A rejected setting shows as a failed model span.');
+  a.note('sending 3 tiny requests (max_tokens=1) to ' + selModel + ', one per setting');
+  try {
+    const r = await Lab.call('/lab/sampling-probe?model=' + encodeURIComponent(selModel || ''));
+    if (!r.ok || !Array.isArray(r.json)) { showErr(explain(r)); Trace.fail(pact, explain(r)); a.fail('HTTP ' + r.status); return; }
+    await Trace.add(pact, 'sampling check', r.traceId);
+    const box = $('#probeout'); box.replaceChildren();
+    r.json.forEach(p => { const row = el('div', 'prow2'); row.append(el('b', '', p.param + ' = ' + p.value), el('span', p.accepted ? 'same' : 'diff', p.accepted ? 'accepted' : 'rejected')); if (!p.accepted) row.append(el('span', 'small muted', p.message)); box.append(row); });
+    const any = r.json.some(p => p.accepted);
+    const vd = el('div', 'verdict ' + (any ? 'ok' : 'warn')); if (any) vd.textContent = 'At least one setting is accepted, so you can set it per request.'; else Tip.set(vd, 'This model sets its own sampling.', 'Pick an older model above to see settings accepted. Note: Spring AI itself drops these options for every Claude model, which is why the runs in section 3 call the API directly.'); box.append(vd);
+    a.done(r.json.filter(p => !p.accepted).length + ' of ' + r.json.length + ' settings rejected');
+  } catch (e) { showErr('Check failed: ' + e.message); a.fail(e.message); }
+  finally { $('#probe').disabled = false; }
+});
+
+// (2) toy simulator: softmax with temperature, then top-p (nucleus) cut. Numbers are invented for teaching.
+const TOY = [['blue', 4.2], ['clear', 3.4], ['grey', 3.0], ['falling', 1.8], ['the limit', 1.0], ['green', 0.2]];
+let simTally = null;
+function simDist(T, P) {
+  const ex = TOY.map(([, l]) => Math.exp(l / T)), z = ex.reduce((x, y) => x + y, 0), p = ex.map(x => x / z);
+  const order = p.map((v, i) => i).sort((i, j) => p[j] - p[i]), keep = new Set(); let cum = 0;
+  for (const i of order) { keep.add(i); cum += p[i]; if (cum >= P - 1e-9) break; }
+  const kz = [...keep].reduce((x, i) => x + p[i], 0);
+  return {p, q: p.map((v, i) => keep.has(i) ? v / kz : 0), keep};
+}
+function drawSim() {
+  const T = +$('#stemp').value, P = +$('#stopp').value; $('#stempv').textContent = T.toFixed(2); $('#stoppv').textContent = P.toFixed(2);
+  const d = simDist(T, P), box = $('#simbars'); box.replaceChildren();
+  TOY.forEach(([w], i) => {
+    const row = el('div', 'srow'), tr = el('div', 'strack'), base = el('div', 'sbar base'), pick = el('div', 'sbar pick');
+    base.style.width = d.p[i] * 100 + '%'; pick.style.width = d.q[i] * 100 + '%'; tr.append(base, pick);
+    row.append(el('span', '', w), tr, el('span', '', Math.round(d.q[i] * 100) + '%')); box.append(row);
+  });
+  Tip.set($('#simnote'), d.keep.size + ' of ' + TOY.length + ' words can be picked.', 'Grey bar = chance after temperature. Purple bar = chance after top-p cuts the unlikely words. Lower temperature sharpens the bars; lower top-p keeps only the likeliest words.');
+  simTally = null; $('#simtally').replaceChildren();
+}
+$('#stemp').addEventListener('input', drawSim); $('#stopp').addEventListener('input', drawSim);
+$('#simdraw').addEventListener('click', () => {
+  const d = simDist(+$('#stemp').value, +$('#stopp').value), counts = TOY.map(() => 0);
+  for (let n = 0; n < 100; n++) { let r = Math.random(), i = 0; for (; i < TOY.length - 1; i++) { r -= d.q[i]; if (r < 0) break; } counts[i]++; }
+  const box = $('#simtally'); box.replaceChildren(); box.append(el('div', 'small muted', '100 random draws:'));
+  TOY.forEach(([w], i) => { const row = el('div', 'srow'), tr = el('div', 'strack'), bar = el('div', 'sbar tally'); bar.style.width = counts[i] + '%'; tr.append(bar); row.append(el('span', '', w), tr, el('span', '', counts[i])); box.append(row); });
+});
+drawSim();
+
+// (3) real runs. OpenAI: temperature 0.0 vs 1.5 really applied (3 runs each). Claude: no setting exists, so 3 runs show natural variation.
+const UCS = [
+  {id: 'facts', name: 'Facts', goal: 'stable', prompt: 'What is the capital of Australia? Answer with one word.', hint: 'A fact has one right answer.'},
+  {id: 'classify', name: 'Classify', goal: 'stable', prompt: 'Classify this review as positive, negative or neutral. Reply with one word. Review: The battery died after two days.', hint: 'Labels feed other systems, so they must not wobble.'},
+  {id: 'names', name: 'Brainstorm names', goal: 'varied', prompt: 'Invent a name for a coffee shop. Reply with just the name.', hint: 'You want a fresh idea per run.'},
+  {id: 'slogans', name: 'Slogans', goal: 'varied', prompt: 'Write one short slogan for a bicycle repair shop. Reply with just the slogan.', hint: 'Creative text benefits from variety.'}
+];
+const HOT_OA = 1.5, HOT_CL = 1.0;   // OpenAI temperature goes 0 to 2, Claude's only 0 to 1 (and 1.0 is its default)
+const hotT = () => sMode === 'claude' ? HOT_CL : HOT_OA;
+let uc = UCS[0], sMode = 'openai'; const truns = {cold: [], hot: []};
+const norm = a => (a || '').trim().toLowerCase().replace(/[.!\s]+$/, '');
+let runGen = 0;   // bumped whenever the task or model changes, so answers from an older run are discarded instead of mixed in
+const clearRuns = () => { runGen++; truns.cold.length = truns.hot.length = 0; };
+function pickUc(u) { uc = u; clearRuns(); $('#lq').value = u.prompt; $('#ucs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === u.id))); drawTemp(); }
+UCS.forEach(u => { const b = el('button', 'btn sm', u.name); b.type = 'button'; b.dataset.id = u.id; b.addEventListener('click', () => pickUc(u)); $('#ucs').appendChild(b); });
+$('#lq').addEventListener('input', () => { clearRuns(); drawTemp(); });
+$('#smode').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { sMode = b.dataset.m; $('#smode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); clearRuns(); drawTemp(); }));
+const groupsOf = arr => { const g = new Map(); arr.forEach(a => { const n = norm(a); if (!g.has(n)) g.set(n, {text: a, count: 0}); g.get(n).count++; }); return g; };
+function colCard(title, cls, arr) {
+  const g = groupsOf(arr), c = el('div', 'tcard ' + cls); c.append(el('div', 'small muted', title));
+  [...g.values()].sort((x, y) => y.count - x.count).forEach(v => { const row = el('div', 'arow'); row.append(el('span', 'tans', v.text), el('span', 'tcount', '\u00d7' + v.count)); c.append(row); });
+  c.append(el('div', 'small tdist', g.size + ' distinct of ' + arr.length + ' run' + (arr.length === 1 ? '' : 's'))); return {c, d: g.size};
+}
+function drawTemp() {
+  const res = $('#labout'), vd = $('#tverdict'); res.replaceChildren(); vd.replaceChildren();
+  const oa = true, cl = sMode === 'claude';
+  Tip.set($('#smodewhy'), cl ? 'Direct call to the selected model: cold 0.0 vs hot ' + HOT_CL.toFixed(1) + ', 3 runs each.' : 'gpt-4o-mini: cold 0.0 vs hot ' + HOT_OA.toFixed(1) + ', 3 runs each.',
+    cl ? 'Calls Anthropic directly on the model chosen in section 1, at temperature 0.0 (cold) and ' + HOT_CL.toFixed(1) + ' (hot), three times each. Spring AI drops these options, so this bypasses ChatClient and draws no journey. A model that refuses temperature (Sonnet 5 and newer) returns the provider\u2019s error.'
+       : 'gpt-4o-mini accepts temperature and top-p. Each run asks the same prompt at temperature 0.0 (cold) and ' + HOT_OA.toFixed(1) + ' (hot), three times each.');
+  $('#toppwrap').hidden = cl; $('#labcost').textContent = cl ? '6 Claude calls' : '6 OpenAI calls'; $('#lab').textContent = 'Run cold vs hot';
+  res.className = 'tgrid';
+  const g = el('div', 'goal'); g.append(el('b', '', 'What this task needs: '), document.createTextNode((uc.goal === 'stable' ? 'the same answer every time. ' : 'different ideas each time. ') + uc.hint)); $('#ucgoal').replaceChildren(g);
+  const total = truns.cold.length + truns.hot.length;
+  if (!total) { res.append(el('div', 'small muted', 'Press Run.')); return; }
+  let msg, cls = '';
+  if (oa) {
+    const a = colCard('Cold \u00b7 temperature 0.0', 'cold', truns.cold), b = colCard('Hot \u00b7 temperature ' + hotT().toFixed(1), 'hot', truns.hot); res.append(a.c, b.c);
+    const c = a.d, h = b.d, n = truns.cold.length;
+    if (truns.cold.length < 2 || truns.hot.length < 2) msg = 'Runs are still coming in.';
+    else if (uc.goal === 'stable') { if (c === 1) { msg = 'Cold gave one answer in all ' + n + ' runs, as this task needs.' + (h > 1 ? ' Hot gave ' + h + ' different answers: a risk for a task like this.' : ' Hot repeated itself on this prompt too.'); cls = 'ok'; } else { msg = 'Even at 0.0 the answers varied (' + c + ' distinct). Temperature 0 reduces variety but does not guarantee identical text.'; cls = 'warn'; } }
+    else { if (h > c) { msg = 'Hot gave ' + h + ' distinct answers against ' + c + ' from cold: more ideas to choose from, which is what this task needs.'; cls = 'ok'; } else if (h === 1) { msg = 'Hot also repeated one answer, so temperature alone did not add variety here. Ask for several options in one prompt.'; cls = 'warn'; } else msg = 'Hot and cold gave similar variety (' + h + ' and ' + c + ' distinct) on this prompt.'; }
+  }
+  vd.append(el('div', 'verdict ' + cls, msg));
+}
+$('#lab').addEventListener('click', async () => {
+  const q = $('#lq').value.trim(); if (!q) { showErr('Enter a prompt first.'); return; } showErr(''); $('#lab').disabled = true;
+  const oa = sMode === 'openai'; clearRuns(); drawTemp(); const gen = runGen;
+  const tp = $('#ltopp').value, jobs = oa
+    ? [0, 1, 2].flatMap(i => [{k: 'cold', url: '/lab/openai-sampling?temperature=0&q=' + encodeURIComponent(q), label: 'cold ' + (i + 1)}, {k: 'hot', url: '/lab/openai-sampling?temperature=' + HOT_OA + (tp ? '&topP=' + tp : '') + '&q=' + encodeURIComponent(q), label: 'hot ' + (i + 1)}])
+    : [0, 1, 2].flatMap(i => ['cold', 'hot'].map(k => ({k, url: '/lab/claude-sampling?model=' + encodeURIComponent(selModel || '') + '&temperature=' + (k === 'cold' ? 0 : HOT_CL) + '&q=' + encodeURIComponent(q), label: k + ' ' + (i + 1)})));
+  const act = oa ? Trace.begin('Sampling', uc.name + ': ' + q, oa ? 'Each run is one request with one OpenAI call; cold uses temperature 0.0, hot uses ' + HOT_OA.toFixed(1) + (tp ? ' and top-p ' + tp : '') + '.' : '') : Trace.begin('Sampling', uc.name + ': ' + q, 'Each run is one request with one direct Claude call (not through Spring AI, so temperature can be applied): cold uses temperature 0.0, hot uses ' + HOT_CL.toFixed(1) + '. The journey shows the call and its tokens; there is no prompt x-ray because Spring AI is not involved.');
+  const a = Live.start('Sampling', (oa ? 'OpenAI ' : 'Claude ' + selModel + ' ') + uc.name, q); a.note(jobs.length + ' requests started in parallel (3 cold at 0.0, 3 hot at ' + hotT().toFixed(1) + ')' + (oa ? '' : ' on ' + selModel)); a.set('0 of ' + jobs.length + ' finished'); let done = 0;
+  try {
+    const out = await Promise.allSettled(jobs.map(j => Lab.call(j.url).then(r => { if (!r.ok || !r.json) throw new Error(explain(r)); if (gen !== runGen) { a.note(j.label + ' finished after you changed the task, so it was discarded'); return; } truns[j.k].push(r.json.answer || ''); drawTemp(); done++; if (act) Trace.add(act, j.label, r.traceId); a.note(j.label + ' finished'); a.set(done + ' of ' + jobs.length + ' finished'); })));
+    const bad = out.find(x => x.status === 'rejected');
+    if (bad) { showErr(bad.reason.message); if (act) Trace.fail(act, bad.reason.message); a.fail(bad.reason.message); }
+    else if (gen !== runGen) a.done('discarded: you changed the task while it ran');
+    else { a.done('cold gave ' + new Set(truns.cold.map(norm)).size + ' distinct, hot gave ' + new Set(truns.hot.map(norm)).size); if (act) showLink(a, act); }
+  } finally { $('#lab').disabled = false; }
+});
+$('#labclear').addEventListener('click', () => { clearRuns(); drawTemp(); });
+pickUc(UCS[0]);
+
+// ======================= TOKENS =======================
+// (a) real counts for any text via the provider's count endpoint; (b) four task shapes with real runs and a cost estimator
+const SAMPLES = [
+  ['English', 'Explain what a token is in two sentences.'],
+  ['Code', 'public static void main(String[] args) {\n    System.out.println("Hello, world");\n}'],
+  ['Numbers', '3.14159265358979 2718281828459045 1234567890 9876543210'],
+  ['Hindi', '\u091f\u094b\u0915\u0928 \u0915\u094d\u092f\u093e \u0939\u094b\u0924\u093e \u0939\u0948? \u0926\u094b \u0935\u093e\u0915\u094d\u092f\u094b\u0902 \u092e\u0947\u0902 \u0938\u092e\u091d\u093e\u0907\u090f\u0964']
+];
+SAMPLES.forEach(([n, t]) => { const b = el('button', 'btn sm', n); b.type = 'button'; b.addEventListener('click', () => { $('#ctext').value = t; countNow(); }); $('#csamples').appendChild(b); });
+$('#ctext').value = SAMPLES[0][1];
+const countText = async text => { const r = await post('/lab/count', {text}); if (!r.ok || !r.json) throw new Error(explain(r)); return r.json.inputTokens; };
+// The provider's count includes fixed message framing. A one-letter message ("a") is one token of text, so base - 1 is the framing; measured once, then subtracted.
+let overheadP = null;
+const framing = () => overheadP || (overheadP = countText('a').then(n => Math.max(n - 1, 0)).catch(() => { overheadP = null; return 0; }));
+let countTimer = null;
+async function countNow() {
+  const t = $('#ctext').value, out = $('#cout'); if (!t.trim()) { out.textContent = 'Type or paste text above.'; return; }
+  out.textContent = 'Counting...';
+  try { const [n, f] = await Promise.all([countText(t), framing()]); if (t !== $('#ctext').value) return; const net = Math.max(n - f, 1); out.replaceChildren(el('b', '', nf(net) + ' tokens of text'), document.createTextNode(' for ' + nf(t.length) + ' characters (' + (t.length / net).toFixed(1) + ' per token).'), Tip.btn('The provider counted ' + nf(n) + ' in total; ' + f + ' of those are fixed message framing, measured with a one-letter message and removed here.')); }
+  catch (e) { out.textContent = 'Could not count: ' + e.message; }
+}
+$('#ctext').addEventListener('input', () => { clearTimeout(countTimer); countTimer = setTimeout(countNow, 500); });
+$('#ccompare').addEventListener('click', async () => {
+  $('#ccompare').disabled = true; const box = $('#ccomp'); box.replaceChildren(el('div', 'small muted', 'Counting...'));
+  try {
+    const f = await framing(), rows = await Promise.all(SAMPLES.map(async ([n, t]) => ({n, chars: t.length, tok: Math.max(await countText(t) - f, 1)})));
+    const max = Math.max(...rows.map(r => r.chars / r.tok)), tb = el('table', 'ctab'), hr = el('tr'); ['Text', 'Characters', 'Tokens', 'Characters per token'].forEach(h => hr.append(el('th', '', h))); tb.append(hr);
+    rows.forEach(r => { const tr = el('tr'), cell = el('td'), bud = el('div', 'bud'), i = el('i'); i.style.cssText = 'width:' + r.chars / r.tok / max * 100 + '%;background:var(--st-llm)'; bud.append(i); cell.append(el('span', 'small', (r.chars / r.tok).toFixed(1)), bud); tr.append(el('td', '', r.n), el('td', '', r.chars), el('td', '', r.tok), cell); tb.append(tr); });
+    const cn = el('div', 'small muted'); Tip.set(cn, 'Fewer characters per token = higher cost for the same text.', 'Counts come from the provider with its fixed message framing removed.'); box.replaceChildren(tb, cn);
+  } catch (e) { box.replaceChildren(el('div', 'small', 'Could not compare: ' + e.message)); }
+  finally { $('#ccompare').disabled = false; }
+});
+countNow();
+
+const DOC = 'Large language models do not read letters or whole words. They read tokens, which are pieces of text such as a short word, part of a longer word, a number or a punctuation mark. A tokenizer turns your text into a list of tokens, and each token is mapped to a number the model can work with. The model then predicts one token at a time until the answer is finished. Because providers bill per token, longer prompts and longer answers both cost more. Every model also has a context window, the maximum number of tokens it can consider at once, and your prompt, any retrieved documents, the conversation so far and the answer all have to fit inside it. Good engineers measure token usage early, because prompts that look small can grow quickly once history and documents are added, and because output tokens are usually priced higher than input tokens.';
+const SCEN = [
+  {id: 'chat', name: 'Quick chat', shape: 'short question in, short answer out', prompt: () => 'In one sentence, what is an API?'},
+  {id: 'sum', name: 'Summarize a document', shape: 'long text in, short answer out', prompt: () => 'Summarize this in one sentence:\n\n' + DOC},
+  {id: 'write', name: 'Write something', shape: 'short ask in, long text out', prompt: () => 'Write a 150-word description of a ceramic coffee mug for an online shop.'},
+  {id: 'mine', name: 'Your question', shape: 'the text in the bar above', prompt: () => $('#q').value.trim()}
+];
+const sres = {};
+function drawScen() {
+  const box = $('#scen'); box.replaceChildren();
+  SCEN.forEach(sc => {
+    const r = sres[sc.id], c = el('div', 'scard'); c.append(el('h3', '', sc.name), el('div', 'small muted', sc.shape));
+    if (r && r.busy) c.append(el('div', 'small', 'Running...'));
+    else if (r && r.err) c.append(el('div', 'small', r.err));
+    else if (r) {
+      const tot = Math.max(r.inn + r.out, 1), nums = el('div', 'nums');
+      [['in', r.inn], ['out', r.out]].forEach(([k, v]) => { const d = el('div'); d.append(el('span', 'small muted', k === 'in' ? 'tokens in' : 'tokens out'), el('b', '', v)); nums.append(d); });
+      const m = el('div', 'meter'), a = el('div', '', 'in'), b = el('div', '', 'out');
+      a.style.cssText = 'flex:' + Math.max(r.inn, .01) + ' 1 0;background:var(--st-embed)'; b.style.cssText = 'flex:' + Math.max(r.out, .01) + ' 1 0;background:var(--st-llm)'; m.append(a, b);
+      const ratio = r.out >= r.inn ? 'output is ' + (r.out / Math.max(r.inn, 1)).toFixed(1) + 'x the input' : 'input is ' + (r.inn / Math.max(r.out, 1)).toFixed(1) + 'x the output';
+      c.append(nums, m, el('div', 'small muted', ratio + ' \u00b7 output used ' + nf(r.out) + ' of ' + nf(MAX_OUT) + ' allowed'));
+      if (r.out >= MAX_OUT) { const w = el('div', 'verdict warn', r.answer ? 'Limit reached: the answer was cut off. The limit is shared by hidden reasoning and the visible text.' : 'Limit reached with NO answer text: the whole budget went to hidden reasoning. Raise max-tokens in application.yml or ask for less.'); w.style.marginTop = '6px'; c.append(w); }
+      const d = el('details'); d.append(el('summary', '', 'show the answer'), el('div', '', r.answer || '(no text returned)')); c.append(d);
+    } else c.append(el('div', 'small muted', 'Not run yet.'));
+    const btn = el('button', 'btn sm', r && !r.busy && !r.err ? 'Run again' : 'Run'); btn.type = 'button'; btn.style.marginTop = '6px'; btn.disabled = !!(r && r.busy);
+    btn.addEventListener('click', () => runScen(sc)); c.append(btn); box.append(c);
+  });
+  drawCost();
+}
+async function runScen(sc) {
+  const q = sc.prompt(); if (!q) { showErr('Enter a question in the bar above first.'); return; } showErr('');
+  sres[sc.id] = {busy: true}; drawScen();
+  const act = Trace.begin('Tokens', sc.name, 'This call sends only your text, no system prompt. Compare its "What the model received" with Send\'s.'); const a = Live.start('Tokens', sc.name, q.length + ' characters of prompt'); a.note('sent to /lab/usage; waiting for the model and its token count');
+  try {
+    const r = await Lab.call('/lab/usage?q=' + encodeURIComponent(q));
+    if (!r.ok || !r.json) { sres[sc.id] = {err: explain(r)}; Trace.fail(act, 'HTTP ' + r.status); a.fail('HTTP ' + r.status); }
+    else { sres[sc.id] = {inn: r.json.promptTokens || 0, out: r.json.completionTokens || 0, answer: r.json.answer}; const o = sres[sc.id]; a.note('provider counted ' + o.inn + ' tokens in and ' + o.out + ' out'); if (o.out >= MAX_OUT) a.note('output limit (' + MAX_OUT + ') reached'); await Trace.add(act, 'GET /lab/usage', r.traceId); a.done(o.inn + ' in \u00b7 ' + o.out + ' out \u00b7 ' + fms(r.ms)); showLink(a, act); }
+  } catch (e) { sres[sc.id] = {err: 'Request failed: ' + e.message}; Trace.fail(act, e.message); a.fail(e.message); }
+  drawScen();
+}
+function money(x) { return x < 0.01 ? '$' + x.toFixed(5) : x < 100 ? '$' + x.toFixed(3) : '$' + Math.round(x).toLocaleString(); }
+function drawCost() {
+  const pin = +$('#pin').value || 0, pout = +$('#pout').value || 0, rpd = +$('#rpd').value || 0, box = $('#costt'); box.replaceChildren();
+  const done = SCEN.filter(sc => sres[sc.id] && sres[sc.id].inn != null);
+  if (!done.length) { box.append(el('div', 'small muted', 'Run a task above to see its price.')); return; }
+  const t = el('table', 'ctab'), hr = el('tr'); ['Task', 'Per request', 'of which input', 'Per month'].forEach(h => hr.append(el('th', '', h))); t.append(hr);
+  done.forEach(sc => { const r = sres[sc.id], ci = r.inn * pin / 1e6, co = r.out * pout / 1e6, tr = el('tr'); tr.append(el('td', '', sc.name), el('td', '', money(ci + co)), el('td', '', (ci + co > 0 ? Math.round(ci / (ci + co) * 100) : 0) + '%'), el('td', '', money((ci + co) * rpd * 30))); t.append(tr); });
+  const cm = el('div', 'small muted'); Tip.set(cm, 'Per month = per request \u00d7 requests per day \u00d7 30.', 'Calculated from the provider\u2019s token counts and the prices you typed; no real bill is read.'); box.append(t, cm);
+}
+['#pin', '#pout', '#rpd'].forEach(i => $(i).addEventListener('input', () => { if (i !== '#rpd') $('#pprice').value = ''; drawCost(); }));
+$('#pprice').addEventListener('change', () => { const v = $('#pprice').value; if (!v) return; const [a, b] = v.split(','); $('#pin').value = a; $('#pout').value = b; drawCost(); });
+$('#scenall').addEventListener('click', async () => { $('#scenall').disabled = true; await Promise.all(SCEN.slice(0, 3).map(runScen)); $('#scenall').disabled = false; });
+drawScen();
+
+// ======================= LIMITS =======================
+// (a) context window: real limits from the provider + a real count of your text, scaled by "repeat it N times" (calculated, not sent)
+$('#btext').value = DOC;
+let unitTokens = null;
+async function recount() { unitTokens = null; drawBudget(); const t = $('#btext').value; if (!t.trim()) { unitTokens = 0; drawBudget(); return; } try { unitTokens = await countText(t); } catch (e) { unitTokens = -1; } drawBudget(); }
+function bar(parts, total) { const b = el('div', 'bud'); let left = 0; parts.forEach(([w, color]) => { const i = el('i'); const pct = Math.min(w / total * 100, 100 - left); i.style.cssText = 'left:' + left + '%;width:' + Math.max(pct, 0) + '%;background:' + color; b.append(i); left += pct; }); return b; }
+function drawBudget() {
+  const info = $('#winfo'), box = $('#budget');
+  if (!MODEL) { info.textContent = 'Loading the model\'s limits...'; return; }
+  if (MODEL.maxInputTokens) { info.replaceChildren(el('b', '', MODEL.displayName || MODEL.model), document.createTextNode(' reads up to ' + nf(MODEL.maxInputTokens) + ' tokens, writes up to ' + nf(MODEL.maxOutputTokens) + '.'), Tip.btn('Your app caps the answer at ' + nf(MODEL.configuredMaxTokens) + ' tokens (max-tokens in application.yml). Both limits are reported by the provider, not hard-coded.')); }
+  else info.textContent = 'Could not read the provider\'s limits: ' + (MODEL.error || 'unknown error');
+  if (unitTokens == null) { box.textContent = 'Counting...'; return; }
+  if (unitTokens < 0) { box.textContent = 'Could not count the text.'; return; }
+  const n = Math.max(1, +$('#bn').value || 1), input = unitTokens * n, W = MODEL.maxInputTokens, cap = MODEL.configuredMaxTokens, outMax = MODEL.maxOutputTokens;
+  box.replaceChildren(); if (!W) { box.append(el('div', '', nf(input) + ' tokens of input (window unknown).')); return; }
+  const over = input > W, pct = input / W * 100;
+  box.append(el('div', '', 'Input: ' + nf(input) + ' tokens (' + nf(unitTokens) + ' counted for one copy x ' + nf(n) + ', calculated) = ' + (pct < 0.1 ? '<0.1' : pct.toFixed(pct < 10 ? 1 : 0)) + '% of the window'), bar([[input, over ? 'var(--bad)' : 'var(--st-embed)']], W));
+  const bv = el('div', 'verdict ' + (over ? 'warn' : 'ok')); Tip.set(bv, over ? 'Does not fit: ' + nf(input - W) + ' tokens over the window.' : 'Fits, with ' + nf(W - input) + ' tokens to spare.', over ? 'The provider would reject this request, so you must cut, summarise or retrieve only what is needed (see the RAG modules).' : 'Bigger prompts still cost more, and models can lose detail in very long inputs.'); box.append(bv);
+  if (cap && outMax) { const o = el('div', '', 'Answer cap: ' + nf(cap) + ' of the model\'s ' + nf(outMax) + ' possible output tokens'); o.style.marginTop = '8px'; box.append(o, bar([[cap, 'var(--st-llm)']], outMax)); }
+}
+let btTimer = null; $('#btext').addEventListener('input', () => { unitTokens = null; drawBudget(); clearTimeout(btTimer); btTimer = setTimeout(recount, 500); });
+$('#bn').addEventListener('input', drawBudget);
+document.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', () => { $('#bn').value = b.dataset.n; drawBudget(); }));
+recount();
+
+// (b) max-tokens: one prompt, four caps, real runs
+$('#mrun').addEventListener('click', async () => {
+  const q = $('#mq').value.trim(); if (!q) { showErr('Enter a prompt first.'); return; } showErr(''); $('#mrun').disabled = true;
+  const caps = [30, 100, 300, 4096], box = $('#mout'); box.replaceChildren(); const cards = {};
+  const act = Trace.begin('max-tokens', q, 'One request per cap, one model call each. Pick a chip to compare.'); const a = Live.start('max-tokens', 'Four caps', q); a.note('4 requests started in parallel with caps ' + caps.join(', ')); a.set('0 of 4 finished');
+  caps.forEach(cap => { const c = el('div', 'rcard'); c.append(el('div', 'small muted', 'cap ' + nf(cap) + ' tokens'), el('div', 'small', 'Running...')); cards[cap] = c; box.append(c); });
+  let done = 0;
+  try {
+    const out = await Promise.allSettled(caps.map(cap => post('/lab/chat', {maxTokens: cap, messages: [{role: 'user', content: q}]}).then(async r => {
+      if (!r.ok || !r.json) throw new Error(explain(r));
+      const j = r.json, c = cards[cap]; c.replaceChildren(el('div', 'small muted', 'cap ' + nf(cap) + ' tokens'));
+      const cut = j.finishReason === 'max_tokens'; c.append(el('div', 'tans', j.answer || '(no text returned)'));
+      c.append(el('div', 'small tdist', j.outputTokens + ' tokens used \u00b7 ' + (cut ? (j.answer ? 'cut off at the cap' : 'cap reached before any text') : 'finished by itself')));
+      c.append(el('div', 'small muted', 'finish reason: ' + (j.finishReason || 'unknown')));
+      done++; a.note('cap ' + cap + ': ' + j.outputTokens + ' tokens, ' + (j.finishReason || 'unknown')); a.set(done + ' of 4 finished'); Trace.add(act, 'cap ' + cap, r.traceId);
+    })));
+    const bad = out.find(x => x.status === 'rejected'); if (bad) { showErr(bad.reason.message); Trace.fail(act, bad.reason.message); a.fail(bad.reason.message); } else { a.done('4 runs finished'); showLink(a, act); }
+  } finally { $('#mrun').disabled = false; }
+});
+
+// ======================= ROLES =======================
+const RPRE = [
+  {id: 'sys', name: 'System prompt', short: 'The system prompt sets the rules before anyone speaks.', goal: 'The system prompt sets the rules before the person says anything. Run it, then compare with the same chat without it.', system: 'You are a pirate. Answer in one short sentence.', msgs: [['user', 'How do I make tea?']], cmp: 'nosys'},
+  {id: 'mem', name: 'No memory', short: 'No memory: history exists only because you resend it.', goal: 'The model keeps nothing between calls. History only exists because you resend it as user and assistant turns. Compare with only the last question.', system: '', msgs: [['user', 'My name is Asha.'], ['assistant', 'Nice to meet you, Asha.'], ['user', 'What is my name? Answer in one short sentence.']], cmp: 'last'},
+  {id: 'shot', name: 'Teach by example', short: 'Assistant turns can teach a format by example.', goal: 'Earlier assistant turns can teach a format by example (few-shot). Compare with only the last message to see what the examples bought you.', system: 'Classify the review as positive, negative or neutral. Reply with one word.', msgs: [['user', 'Great food!'], ['assistant', 'positive'], ['user', 'Awful service.'], ['assistant', 'negative'], ['user', 'It was okay, nothing special.']], cmp: 'last'}
+];
+function addRow(role, text) {
+  const row = el('div', 'rolerow'), sel = el('select'), inp = el('input'), rm = el('button', 'btn sm', '\u00d7');
+  ['user', 'assistant'].forEach(r => { const o = el('option', '', r); o.value = r; sel.append(o); }); sel.value = role; inp.type = 'text'; inp.maxLength = 2000; inp.value = text || ''; inp.setAttribute('aria-label', 'message text');
+  rm.type = 'button'; rm.title = 'remove'; rm.addEventListener('click', () => row.remove()); row.append(sel, inp, rm); $('#rrows').append(row);
+}
+const rolesNow = () => [...$('#rrows').children].map(r => ({role: r.querySelector('select').value, content: r.querySelector('input').value.trim()}));
+function pickRole(p) { $('#rpre').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === p.id))); Tip.set($('#rgoal'), p.short, p.goal); $('#rsys').value = p.system; $('#rrows').replaceChildren(); p.msgs.forEach(([r, t]) => addRow(r, t)); $('#rcmp').value = p.cmp; $('#rout').replaceChildren(); }
+RPRE.forEach(p => { const b = el('button', 'btn sm', p.name); b.type = 'button'; b.dataset.id = p.id; b.addEventListener('click', () => pickRole(p)); $('#rpre').append(b); });
+$('#radd-u').addEventListener('click', () => addRow('user', '')); $('#radd-a').addEventListener('click', () => addRow('assistant', ''));
+$('#rrun').addEventListener('click', async () => {
+  const msgs = rolesNow(), system = $('#rsys').value.trim(), mode = $('#rcmp').value;
+  if (!msgs.length || msgs.some(m => !m.content)) { showErr('Fill in or remove every empty message.'); return; }
+  if (msgs[msgs.length - 1].role !== 'user') { showErr('The last message must be from the user.'); return; } showErr(''); $('#rrun').disabled = true;
+  const runs = [{label: 'Your conversation', body: {system, messages: msgs}}];
+  if (mode === 'nosys') runs.push({label: 'Same chat, no system prompt', body: {system: '', messages: msgs}});
+  if (mode === 'last') runs.push({label: 'Only the last user message', body: {system, messages: [msgs[msgs.length - 1]]}});
+  const box = $('#rout'); box.replaceChildren(); const cards = runs.map(r => { const c = el('div', 'rcard'); c.append(el('div', 'small muted', r.label), el('div', 'small', 'Running...')); box.append(c); return c; });
+  const act = Trace.begin('Roles', msgs[msgs.length - 1].content, 'In "What the model received", see the system prompt and each user / assistant turn as the model got them.'); const a = Live.start('Roles', (system ? 'system + ' : '') + msgs.length + ' message(s)', msgs[msgs.length - 1].content);
+  a.note(runs.length + ' request(s) started: ' + runs.map(r => r.label).join(' | '));
+  try {
+    const out = await Promise.allSettled(runs.map((run, i) => post('/lab/chat', run.body).then(r => {
+      if (!r.ok || !r.json) throw new Error(explain(r));
+      const j = r.json; cards[i].replaceChildren(el('div', 'small muted', run.label), el('div', 'tans', j.answer || '(no text returned)'), el('div', 'small tdist', j.inputTokens + ' tokens in \u00b7 ' + j.outputTokens + ' out'));
+      a.note(run.label + ': ' + j.inputTokens + ' in, ' + j.outputTokens + ' out'); Trace.add(act, run.label.split(' ').slice(0, 3).join(' '), r.traceId);
+    })));
+    const bad = out.find(x => x.status === 'rejected'); if (bad) { showErr(bad.reason.message); Trace.fail(act, bad.reason.message); a.fail(bad.reason.message); } else { a.done('done'); showLink(a, act); }
+  } finally { $('#rrun').disabled = false; }
+});
+pickRole(RPRE[0]);
+
+// ======================= PROVIDERS =======================
+function drawProvInfo() {
+  if (!MODEL) return;
+  $('#pinfo').replaceChildren(el('b', '', 'Active provider: '), document.createTextNode((MODEL.provider || '?') + ' \u00b7 ' + (MODEL.model || '?')), Tip.btn('It is chosen by spring.ai.model.chat in application.yml; module 17 switches it with Spring profiles. This tab builds a second, OpenAI model just for the comparison.'));
+}
+$('#prun').addEventListener('click', async () => {
+  const q = $('#pq').value.trim(); if (!q) { showErr('Enter a prompt first.'); return; } showErr(''); $('#prun').disabled = true;
+  const box = $('#pout'); box.replaceChildren(); $('#pnote').replaceChildren(); box.append(el('div', 'small muted', 'Asking both providers...'));
+  const act = Trace.begin('Providers', q, 'One request, two provider calls, run one after the other.'); const a = Live.start('Providers', 'Claude vs OpenAI', q); a.note('request sent; the server calls Anthropic, then OpenAI');
+  try {
+    const r = await Lab.call('/lab/providers?q=' + encodeURIComponent(q));
+    if (!r.ok || !Array.isArray(r.json)) { box.replaceChildren(); showErr(explain(r)); Trace.fail(act, 'HTTP ' + r.status); a.fail('HTTP ' + r.status); return; }
+    box.replaceChildren(); let failed = 0;
+    r.json.forEach(p => {
+      const c = el('div', 'rcard'); c.append(el('div', 'small muted', p.provider + ' \u00b7 ' + p.model));
+      if (p.ok) { c.append(el('div', 'tans', p.answer || '(no text returned)'), el('div', 'small tdist', nf(p.inputTokens) + ' tokens in \u00b7 ' + nf(p.outputTokens) + ' out \u00b7 ' + fms(p.ms))); a.note(p.provider + ' answered in ' + fms(p.ms) + ' (' + p.inputTokens + ' in, ' + p.outputTokens + ' out)'); }
+      else { failed++; c.append(el('div', 'verdict warn', p.error || 'failed')); a.note(p.provider + ' failed after ' + fms(p.ms)); }
+      box.append(c);
+    });
+    if (failed) { const pn = el('div', 'small muted'); Tip.set(pn, 'A failing provider does not stop the other one.', 'Fix the key named in the error (OPENAI_API_KEY lives in .env), restart the module, and run again. The OpenAI model name comes from lab.openai-model in application.yml.'); $('#pnote').append(pn); }
+    else { const pn = el('div', 'small muted'); Tip.set(pn, 'Compare the answers, token counts and latency.', 'Same prompt, two providers. Each provider has its own tokenizer, so token counts differ even for the same text.'); $('#pnote').append(pn); }
+    await Trace.add(act, 'GET /lab/providers', r.traceId); failed ? a.done(r.json.length - failed + ' of ' + r.json.length + ' providers answered') : a.done('both providers answered'); showLink(a, act);
+  } catch (e) { box.replaceChildren(); showErr('Comparison failed: ' + e.message); Trace.fail(act, e.message); a.fail(e.message); }
+  finally { $('#prun').disabled = false; }
+});
+
+Tip.scan();   // every [data-short] block becomes: one-line summary + (i) popover with the full text
+</script></body></html>

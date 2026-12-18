@@ -1,0 +1,26 @@
+meta {
+  name: Chat (RAG + tool + memory)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{host}}:8098/api/chat
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "conversationId": "bruno-1",
+    "message": "How long is standard shipping, and where is order ORD-1001?"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Full pipeline.
+}

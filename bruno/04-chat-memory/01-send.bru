@@ -1,0 +1,29 @@
+meta {
+  name: Send message
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-1/messages
+  body: text
+  auth: none
+}
+
+headers {
+  Content-Type: text/plain
+}
+
+body:text {
+  My name is Asha and I love Java.
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Chat inside a conversation id.
+
+  Try: Send a name, then ask 'What is my name?'. Change the id and ask again.
+}

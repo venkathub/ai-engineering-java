@@ -1,0 +1,25 @@
+meta {
+  name: Workflow: chain
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{host}}:8089/workflow/chain
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "topic": "how a hash map works"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  draft -> critique -> rewrite (3 LLM calls).
+}

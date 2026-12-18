@@ -1,0 +1,23 @@
+meta {
+  name: Peek at a vector
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{host}}:8085/embed?text=hello%20world
+  body: none
+  auth: none
+}
+
+params:query {
+  text: hello world
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Dimensions and the first 10 numbers of an embedding.
+}

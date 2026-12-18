@@ -1,0 +1,28 @@
+meta {
+  name: Token usage
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{host}}:8081/lab/usage?q=Write%20a%20haiku%20about%20Java.
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Write a haiku about Java.
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: isString
+  res.body.promptTokens: gt 0
+  res.body.completionTokens: gt 0
+}
+
+docs {
+  Shows prompt/completion tokens - the unit you are billed in.
+
+  Try: Longer prompts and answers = more tokens = more cost.
+}

@@ -1,0 +1,27 @@
+meta {
+  name: Guarded chat
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{host}}:8092/chat
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "message": "My email is asha@example.com. Summarize why PII redaction matters in one sentence."
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  PII is stripped before the model sees it; injection attempts get HTTP 422.
+
+  Try: Send an injection phrase to see the 422 response.
+}

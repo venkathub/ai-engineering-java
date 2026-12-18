@@ -1,0 +1,13 @@
+# WHAT: continuous integration. WHY: every PR proves it compiles and tests pass. WHEN: push + pull_request.
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read              # CI only reads the code; it needs no write access and uses no secrets
+jobs:
+  build:
+    runs-on: ubuntu-latest        # has Docker, so the Testcontainers test runs for real
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - run: ./mvnw -B verify

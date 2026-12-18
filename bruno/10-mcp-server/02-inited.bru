@@ -1,0 +1,29 @@
+meta {
+  name: 1b. notifications/initialized
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{host}}:8090/mcp
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json, text/event-stream
+  Mcp-Session-Id: {{mcpSession}}
+}
+
+body:json {
+  {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized",
+    "params": {}
+  }
+}
+
+assert {
+  res.status: eq 202
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Compare providers
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{host}}:8081/lab/providers?q=Explain%20what%20a%20token%20is%20in%20two%20sentences.
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Explain what a token is in two sentences.
+}
+
+assert {
+  res.status: eq 200
+  res.body: isArray
+  res.body[0].provider: isString
+  res.body[0].ok: isBoolean
+}
+
+docs {
+  Same prompt to Claude and OpenAI, one after the other. A failing provider is reported in its own result and does not stop the other.
+
+  Try: Needs OPENAI_API_KEY as well as ANTHROPIC_API_KEY.
+}

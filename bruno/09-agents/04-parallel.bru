@@ -1,0 +1,29 @@
+meta {
+  name: Workflow: parallel
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{host}}:8089/workflow/parallel
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "inputs": [
+      "Java 21 introduced virtual threads.",
+      "Spring AI simplifies LLM integration.",
+      "Postgres supports vector search via pgvector."
+    ]
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Independent calls on virtual threads, then merge.
+}

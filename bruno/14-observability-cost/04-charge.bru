@@ -1,0 +1,23 @@
+meta {
+  name: Simulate spend
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{host}}:8094/budget/acme/charge?usd=6
+  body: none
+  auth: none
+}
+
+params:query {
+  usd: 6
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Add fake spend (query: usd). Push past the limit then chat: you get HTTP 429.
+}

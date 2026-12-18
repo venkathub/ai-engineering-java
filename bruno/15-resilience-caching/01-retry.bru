@@ -1,0 +1,24 @@
+meta {
+  name: Retry demo (free)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{host}}:8095/retry-demo?failures=2
+  body: none
+  auth: none
+}
+
+params:query {
+  failures: 2
+}
+
+assert {
+  res.status: eq 200
+  res.body.attempts: eq 3
+}
+
+docs {
+  Fails N times then succeeds. 0-3 failures recover, 4+ give up. Note attempts and millis (backoff).
+}

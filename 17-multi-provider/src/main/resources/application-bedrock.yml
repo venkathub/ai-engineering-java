@@ -1,0 +1,11 @@
+spring:
+  ai:
+    model:
+      chat: bedrock-converse
+    bedrock:
+      aws:
+        region: ${AWS_REGION:us-east-1}   # credentials come from the AWS default credential chain (no keys in files)
+      converse:
+        chat:
+          options:
+            model: ${BEDROCK_MODEL_ID:replace-with-enabled-model-id}  # must be enabled in your account/region

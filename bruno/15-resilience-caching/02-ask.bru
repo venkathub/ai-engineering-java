@@ -1,0 +1,24 @@
+meta {
+  name: Cached ask
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{host}}:8095/ask?tenant=acme&q=Name%20one%20Java%20collection.
+  body: none
+  auth: none
+}
+
+params:query {
+  tenant: acme
+  q: Name one Java collection.
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Run twice: the second call is served from the cache in milliseconds.
+}

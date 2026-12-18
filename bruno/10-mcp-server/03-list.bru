@@ -1,0 +1,30 @@
+meta {
+  name: 2. tools/list
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{host}}:8090/mcp
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json, text/event-stream
+  Mcp-Session-Id: {{mcpSession}}
+}
+
+body:json {
+  {
+    "jsonrpc": "2.0",
+    "method": "tools/list",
+    "params": {},
+    "id": 3
+  }
+}
+
+assert {
+  res.status: eq 200
+}

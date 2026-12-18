@@ -1,0 +1,29 @@
+meta {
+  name: LLM judge
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{host}}:8093/eval/judge
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "question": "How long is the return window?",
+    "context": "Items may be returned within 30 days.",
+    "answer": "You can return items within 90 days."
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  A second model scores faithfulness 1-5.
+
+  Try: This answer contradicts the context: expect a low score.
+}

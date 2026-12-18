@@ -1,0 +1,28 @@
+meta {
+  name: Run agent
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{host}}:8089/agent/run
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "goal": "What is 17 * 23, and what is the status of order ORD-1001?",
+    "maxSteps": 6
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The model picks tools (calculator, wordCount, orderStatus) step by step; steps are returned.
+
+  Try: Set maxSteps to 1 to see the budget stop it.
+}

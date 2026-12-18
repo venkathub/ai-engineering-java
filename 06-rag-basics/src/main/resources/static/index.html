@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>06 RAG basics</title><link rel="stylesheet" href="/labkit/lab.css"></head>
+<body><div class="lab-wrap">
+<!-- WHAT: retrieval-augmented generation in four visible steps: ingest, retrieve, build prompt, answer.
+     WHY: a model only knows its training data. RAG gives it YOUR documents at question time, without retraining.
+     WHEN: after embeddings (05). WHERE: station 06 on the Retrieval line; needs pgvector and both API keys. -->
+<div class="top"><span class="line-chip" style="background:var(--rag)"></span><h1>06 RAG basics</h1>
+  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span style="flex:1"></span>
+  <button class="btn sm" id="mb" type="button" aria-expanded="false">Course map</button></div>
+<div id="map" hidden></div>
+<div class="grid2">
+  <div class="stack">
+    <div class="card">
+      <h2>1 Add knowledge</h2>
+      <div class="why">Text is cut into <b>chunks</b>, each chunk becomes a vector (embedding), and the vectors are stored in pgvector. Same source name again replaces the old chunks.</div>
+      <label class="f" for="src">Source name</label><input type="text" id="src" value="handbook" maxlength="80">
+      <label class="f" for="txt">Text</label><textarea id="txt" maxlength="50000" placeholder="Paste text or use the sample"></textarea>
+      <div class="btns"><button class="btn primary" id="add" type="button">Add text</button><button class="btn sm" id="sample" type="button">Use sample text</button>
+        <input type="file" id="file" style="max-width:210px" aria-label="Upload a document"><button class="btn" id="up" type="button">Upload</button><span class="cost">uses embeddings</span></div>
+      <div class="small" id="addres" style="margin-top:8px" aria-live="polite"></div>
+    </div>
+    <div id="pred"></div>
+    <div class="card">
+      <h2>2 Retrieve, then 3 Ask</h2>
+      <div class="why"><b>Retrieve</b> only searches (cheap). <b>Ask</b> also gives the best chunks to Claude. Two knobs change what the model sees: <b>top-k</b> (how many chunks) and the <b>threshold</b> (minimum similarity).</div>
+      <label class="f" for="q">Question</label><input type="text" id="q" value="How many days of paid leave do employees get?" maxlength="500">
+      <div class="chips" id="chips"></div>
+      <label class="f" for="k">Top-k: <b id="kv">4</b></label><input type="range" id="k" min="1" max="10" value="4">
+      <label class="f" for="thr">Threshold: <b id="tv">0.20</b></label><input type="range" id="thr" min="0" max="0.9" step="0.05" value="0.2">
+      <div class="btns"><button class="btn" id="ret" type="button">Retrieve only</button><span class="free">1 embedding</span><button class="btn primary" id="ask" type="button">Ask</button><span class="cost">uses tokens</span></div>
+      <div class="err" id="err" hidden></div>
+      <div id="rr" style="margin-top:10px"></div>
+    </div>
+    <div class="card" id="ansbox" hidden>
+      <h2>Answer</h2><div id="ans"></div><div id="srcs"></div>
+      <div id="cmp" style="margin-top:10px"></div>
+    </div>
+  </div>
+  <div class="card" id="insp"></div>
+</div>
+</div>
+<script src="/labkit/lab.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const SAMPLE = 'Employees get 24 days of paid leave per year. Up to 5 unused days can be carried over to the next year. Remote work is allowed up to 3 days per week with manager approval. Expense claims must be submitted within 30 days with receipts.';
+fetch('/actuator/health').then(r => r.json()).then(j => { $('#dot').className = 'dot ' + (j.status === 'UP' ? 'up' : 'down'); $('#dt').textContent = j.status === 'UP' ? 'running on :' + location.port : j.status; }).catch(() => { $('#dot').className = 'dot down'; $('#dt').textContent = 'not reachable'; });
+Lab.courseMap($('#map'), '06');
+$('#mb').addEventListener('click', () => { const h = $('#map').hidden; $('#map').hidden = !h; $('#mb').setAttribute('aria-expanded', String(h)); });
+const ins = Lab.inspector($('#insp'));
+const pred = Lab.predict($('#pred'), {question: 'Will the assistant answer from your documents, or say it does not know?', options: [['ans', 'It answers'], ['idk', 'It says "I don\'t know"']]});
+['How many days of paid leave do employees get?', 'Can I work from home?', 'What is the capital of France?'].forEach(t => { const b = document.createElement('button'); b.className = 'chip'; b.type = 'button'; b.textContent = t; b.addEventListener('click', () => { $('#q').value = t; }); $('#chips').appendChild(b); });
+const showErr = m => { const e = $('#err'); e.textContent = m; e.hidden = !m; };
+const explain = r => 'HTTP ' + r.status + '. Is pgvector running (docker compose -f infra/docker-compose.yml up -d) and are both keys in .env?';
+$('#sample').addEventListener('click', () => { $('#txt').value = SAMPLE; });
+$('#k').addEventListener('input', () => { $('#kv').textContent = $('#k').value; drawRet(); });
+$('#thr').addEventListener('input', () => { $('#tv').textContent = (+$('#thr').value).toFixed(2); drawRet(); });
+
+async function ingest(label, req) {
+  const out = $('#addres'); out.textContent = 'Working...';
+  try { const r = await Lab.call(req.url, req.opts); out.textContent = r.ok && r.json ? label + ': ' + r.json.chunks + ' chunk(s) stored from "' + r.json.source + '".' : explain(r); }
+  catch (e) { out.textContent = 'Failed: ' + e.message; }
+}
+$('#add').addEventListener('click', () => {
+  const text = $('#txt').value.trim(), source = $('#src').value.trim();
+  if (!text || !source) { $('#addres').textContent = 'Enter a source name and some text first.'; return; }
+  ingest('Added', {url: '/documents/text', opts: {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({source, text})}});
+});
+$('#up').addEventListener('click', () => {
+  const f = $('#file').files[0]; if (!f) { $('#addres').textContent = 'Choose a file first (pdf, txt, md, docx).'; return; }
+  const fd = new FormData(); fd.append('file', f);
+  ingest('Uploaded', {url: '/documents', opts: {method: 'POST', body: fd}});
+});
+
+let hits = [];
+$('#q').addEventListener('input', () => { hits = []; $('#rr').replaceChildren(); });
+function drawRet() {
+  const box = $('#rr'); if (!hits.length) return;
+  const k = +$('#k').value, thr = +$('#thr').value; let pass = 0;
+  box.replaceChildren();
+  const head = document.createElement('div'); head.className = 'why'; box.appendChild(head);
+  hits.forEach((h, i) => {
+    const ok = i < k && h.score >= thr; if (ok) pass++;
+    const row = document.createElement('div'); row.className = 'rrow';
+    const nm = document.createElement('span'); nm.textContent = '#' + (i + 1) + ' ' + h.source;
+    const tr = document.createElement('div'); tr.className = 'rtrack';
+    const f = document.createElement('div'); f.className = 'rfill' + (ok ? '' : ' drop'); f.style.width = Math.max(h.score * 100, 1) + '%';
+    const tl = document.createElement('div'); tl.className = 'thr'; tl.style.left = thr * 100 + '%'; tr.append(f, tl);
+    const sc = document.createElement('span'); sc.textContent = h.score.toFixed(2);
+    const tx = document.createElement('div'); tx.className = 'rtext'; tx.textContent = (ok ? '' : (i >= k ? 'outside top-k: ' : 'below threshold: ')) + h.text;
+    row.append(nm, tr, sc, tx); box.appendChild(row);
+  });
+  head.textContent = pass + ' chunk(s) would reach the model. Green bars pass; grey bars are cut by top-k or the threshold (blue line).' + (pass === 0 ? ' With none, Ask answers "I don\'t know" without calling the model at all.' : '');
+}
+$('#ret').addEventListener('click', async () => {
+  const q = $('#q').value.trim(); if (!q) { showErr('Enter a question first.'); return; } showErr('');
+  try {
+    const r = await Lab.call('/search?q=' + encodeURIComponent(q) + '&k=10&threshold=0');
+    if (!r.ok || !Array.isArray(r.json)) { showErr(explain(r)); return; }
+    hits = r.json.sort((a, b) => b.score - a.score);
+    if (!hits.length) { $('#rr').textContent = 'The store is empty. Add some knowledge first.'; return; }
+    drawRet();
+  } catch (e) { showErr('Search failed: ' + e.message); }
+});
+
+let prev = null;
+$('#ask').addEventListener('click', async () => {
+  const q = $('#q').value.trim(); if (!q) { showErr('Enter a question first.'); return; } showErr('');
+  const k = +$('#k').value, thr = +$('#thr').value;
+  ins.busy(); $('#ask').disabled = true;
+  try {
+    const r = await Lab.call('/ask?q=' + encodeURIComponent(q) + '&k=' + k + '&threshold=' + thr);
+    if (!r.ok || !r.json) { showErr(explain(r)); ins.empty(); return; }
+    const cur = {k, thr, answer: r.json.answer, sources: r.json.sources || [], scores: r.json.scores || []};
+    $('#ansbox').hidden = false;
+    $('#ans').textContent = cur.answer;
+    const s = $('#srcs'); s.replaceChildren();
+    cur.sources.forEach((x, i) => { const c = document.createElement('span'); c.className = 'src'; c.textContent = x; s.appendChild(c); });
+    if (cur.scores.length) { const n = document.createElement('div'); n.className = 'small muted'; n.textContent = 'Chunk similarity scores sent to the model: ' + cur.scores.map(v => v.toFixed(2)).join(', '); s.appendChild(n); }
+    const c = $('#cmp'); c.replaceChildren();
+    if (prev) {
+      const mk = (title, d) => { const el = document.createElement('div'); const b = document.createElement('b'); b.textContent = title; const sm = document.createElement('div'); sm.className = 'small muted'; sm.textContent = 'top-k ' + d.k + ', threshold ' + d.thr.toFixed(2) + ', ' + d.scores.length + ' chunk(s)'; const p = document.createElement('div'); p.style.marginTop = '4px'; p.textContent = d.answer; el.append(b, sm, p); return el; };
+      const g = document.createElement('div'); g.className = 'cmp'; g.append(mk('Previous run', prev), mk('This run', cur)); c.appendChild(g);
+    }
+    prev = cur;
+    const t = await Lab.loadTrace(r.traceId); if (t) ins.show(t); else ins.empty();
+    const idk = /^i don't know/i.test(cur.answer);
+    pred.reveal(idk ? 'idk' : 'ans', idk ? 'Nothing passed the threshold, or the chunks did not contain the answer.' : 'The retrieved chunks contained the answer, so the model used them.');
+  } catch (e) { showErr('Request failed: ' + e.message); ins.empty(); }
+  finally { $('#ask').disabled = false; }
+});
+</script></body></html>

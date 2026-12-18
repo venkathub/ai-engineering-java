@@ -1,0 +1,26 @@
+meta {
+  name: Basic chat
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{host}}:8081/chat?q=Explain%20what%20a%20token%20is%20in%20two%20sentences.
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Explain what a token is in two sentences.
+}
+
+assert {
+  res.status: eq 200
+  res.body: isString
+}
+
+docs {
+  One blocking LLM call. The smallest possible AI feature.
+
+  Try: Try the same question twice: answers differ slightly.
+}

@@ -1,0 +1,19 @@
+meta {
+  name: Show stored history
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{host}}:8084/conversations/demo-1/messages
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  What is stored (and re-sent to the model) for this conversation.
+}

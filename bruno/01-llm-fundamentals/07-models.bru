@@ -1,0 +1,21 @@
+meta {
+  name: List Claude models (free)
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{host}}:8081/lab/models
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.configured: isString
+  res.body.models: isArray
+}
+
+docs {
+  The models this API key can use, straight from the provider, plus the app's configured model.
+}

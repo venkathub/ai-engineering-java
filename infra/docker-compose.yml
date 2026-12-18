@@ -1,0 +1,15 @@
+# WHAT : Local infrastructure for modules 04, 06, 07 (Postgres + pgvector) and 14 (Prometheus/Grafana later).
+# WHY  : Vector search needs a vector-capable database; Docker keeps your machine clean.
+# WHEN : Run before starting modules that say "needs pgvector" in their README.
+# HOW  : docker compose -f infra/docker-compose.yml up -d
+services:
+  pgvector:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: aidb
+      POSTGRES_USER: ai
+      POSTGRES_PASSWORD: ai
+    ports: ["127.0.0.1:5432:5432"]   # localhost only: the password below is a local-dev default, never expose it
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+volumes:
+  pgdata:

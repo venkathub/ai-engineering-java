@@ -1,0 +1,46 @@
+meta {
+  name: Run golden set
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{host}}:8093/eval/run
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "cases": [
+      {
+        "question": "What is the capital of France?",
+        "mustMention": [
+          "Paris"
+        ]
+      },
+      {
+        "question": "Name the Java collection that stores key-value pairs.",
+        "mustMention": [
+          "Map"
+        ]
+      },
+      {
+        "question": "What is 2+2?",
+        "mustMention": [
+          "5"
+        ]
+      }
+    ]
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Answers each question and checks required facts appear.
+
+  Try: The third case is deliberately wrong - a good eval FAILS it.
+}

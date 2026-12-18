@@ -1,0 +1,25 @@
+meta {
+  name: Validation error (free)
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{host}}:8081/lab/openai-sampling?q=x&temperature=5
+  body: none
+  auth: none
+}
+
+params:query {
+  q: x
+  temperature: 5
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: isString
+}
+
+docs {
+  Temperature outside 0 to 2 is rejected before any model call.
+}

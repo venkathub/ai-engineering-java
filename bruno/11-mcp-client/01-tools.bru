@@ -1,0 +1,19 @@
+meta {
+  name: Discovered tools
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{host}}:8091/tools
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Tools fetched from the MCP server. Their descriptions go into the model prompt (injection risk!).
+}

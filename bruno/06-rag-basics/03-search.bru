@@ -1,0 +1,24 @@
+meta {
+  name: Retrieval only
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{host}}:8086/search?q=How%20many%20vacation%20days%20do%20I%20get%3F&k=4
+  body: none
+  auth: none
+}
+
+params:query {
+  q: How many vacation days do I get?
+  k: 4
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  See which chunks are retrieved, with scores - no LLM. Debug here first.
+}

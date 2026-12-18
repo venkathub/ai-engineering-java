@@ -1,0 +1,28 @@
+meta {
+  name: OpenAI with temperature
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{host}}:8081/lab/openai-sampling?q=Invent%20a%20name%20for%20a%20coffee%20shop.%20Reply%20with%20just%20the%20name.&temperature=1.5
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Invent a name for a coffee shop. Reply with just the name.
+  temperature: 1.5
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: isString
+  res.body.model: isString
+}
+
+docs {
+  One OpenAI call with a real temperature (0 to 2) and optional topP (above 0, at most 1).
+
+  Try: Run it several times at 0 and at 1.5 and compare.
+}

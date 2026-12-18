@@ -1,0 +1,19 @@
+meta {
+  name: Token usage so far
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{host}}:8094/usage
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Totals from the Micrometer counters.
+}

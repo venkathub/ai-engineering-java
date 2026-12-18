@@ -1,0 +1,35 @@
+meta {
+  name: 3. tools/call findDepartment
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{host}}:8090/mcp
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json, text/event-stream
+  Mcp-Session-Id: {{mcpSession}}
+}
+
+body:json {
+  {
+    "jsonrpc": "2.0",
+    "method": "tools/call",
+    "params": {
+      "name": "findDepartment",
+      "arguments": {
+        "name": "Asha Rao"
+      }
+    },
+    "id": 4
+  }
+}
+
+assert {
+  res.status: eq 200
+}

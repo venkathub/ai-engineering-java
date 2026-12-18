@@ -1,0 +1,19 @@
+meta {
+  name: Active provider
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{host}}:8097/provider
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Which ChatModel implementation is wired in.
+}

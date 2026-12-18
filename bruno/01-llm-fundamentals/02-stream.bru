@@ -1,0 +1,25 @@
+meta {
+  name: Streaming chat (SSE)
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{host}}:8081/chat/stream?q=Count%20from%201%20to%2010%20slowly%2C%20one%20number%20per%20line.
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Count from 1 to 10 slowly, one number per line.
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Tokens arrive as they are generated - how chat UIs feel instant.
+
+  Try: Watch the text appear progressively.
+}

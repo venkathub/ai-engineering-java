@@ -1,0 +1,19 @@
+meta {
+  name: Tenant budget
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{host}}:8094/budget/acme
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Spent vs daily limit.
+}

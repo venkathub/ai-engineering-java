@@ -1,0 +1,26 @@
+meta {
+  name: Tracked chat
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{host}}:8094/chat
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "q": "Explain REST in two sentences.",
+    "tenant": "acme"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Records tokens, estimates cost, charges the tenant budget.
+}

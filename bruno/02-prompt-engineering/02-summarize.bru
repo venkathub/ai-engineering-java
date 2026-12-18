@@ -1,0 +1,28 @@
+meta {
+  name: Summarize with template
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{host}}:8082/summarize
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "text": "Spring AI lets Java developers call LLMs, build RAG pipelines and use tools with familiar Spring idioms.",
+    "role": "technical writer",
+    "maxWords": 20,
+    "version": "v2"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Renders the template, then asks the model.
+}

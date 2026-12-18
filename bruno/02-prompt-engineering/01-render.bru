@@ -1,0 +1,30 @@
+meta {
+  name: Render prompt (free)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{host}}:8082/prompts/render
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "text": "Spring AI lets Java developers call LLMs, build RAG pipelines and use tools with familiar Spring idioms.",
+    "role": "technical writer",
+    "maxWords": 20,
+    "version": "v1"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Shows the exact prompt text built from template + variables. No LLM call.
+
+  Try: Switch version to v2 and compare the rendered prompts.
+}

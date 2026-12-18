@@ -1,0 +1,22 @@
+meta {
+  name: Model and limits (free)
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{host}}:8081/lab/model
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.model: isString
+  res.body.maxInputTokens: gt 0
+  res.body.configuredMaxTokens: gt 0
+}
+
+docs {
+  Active provider and model, the provider-reported context window and output limit, and the configured max-tokens.
+}

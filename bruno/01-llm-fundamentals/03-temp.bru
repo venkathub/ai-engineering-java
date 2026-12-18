@@ -1,0 +1,26 @@
+meta {
+  name: Temperature lab (no-op on Claude)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{host}}:8081/lab/temperature?q=Invent%20a%20name%20for%20a%20coffee%20shop%20run%20by%20robots.
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Invent a name for a coffee shop run by robots.
+}
+
+assert {
+  res.status: eq 200
+  res.body: isJson
+}
+
+docs {
+  Two plain runs. Claude Sonnet 5.5 ignores temperature (Spring AI logs a warning and drops it), so both runs are identical requests.
+
+  Try: Look for 'does not support temperature' in the console log.
+}

@@ -1,0 +1,23 @@
+meta {
+  name: Ask
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{host}}:8097/ask?q=Say%20hello%20in%20five%20words.
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Say hello in five words.
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Provider-agnostic question.
+}

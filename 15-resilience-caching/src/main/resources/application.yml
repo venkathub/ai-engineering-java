@@ -1,0 +1,38 @@
+# WHAT : Runtime configuration for 15-resilience-caching.
+# WHY  : Config lives OUTSIDE code (12-factor). Secrets come from environment variables, never from git.
+# HOW  : Edit values here or override with env vars / Spring profiles (application-prod.yml in production).
+server:
+  port: 8095
+spring:
+  config:
+    # Loads API keys from the git-ignored .env file in the project root, so IntelliJ needs no env-var setup.
+    # Works whether the working directory is the repo root or the module folder; real environment variables still win.
+    import: optional:file:./.env[.properties],optional:file:../.env[.properties]
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=1000,expireAfterWrite=10m   # TTL = how stale an answer may be
+  application:
+    name: 15-resilience-caching
+  ai:
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:missing}   # WHERE: export ANTHROPIC_API_KEY in IntelliJ run config
+      chat:
+        options:
+          model: claude-sonnet-5-5            # WHICH model: change here, not in code
+          max-tokens: 1024                    # WHY: caps cost + latency per call
+logging:
+  # LEARNING MODE: follow one request end to end by searching the console for its trace id (shown as [xxxxxxxx]).
+  # Lines: trace.http (request in/out) | trace.observation (indented AI layers + timings) | SimpleLoggerAdvisor (full prompt/response) | our own steps.
+  # Turn down for production: set com.aiengineering/org.springframework.ai to INFO. NEVER enable HTTP wire logging of provider clients: it prints the API key.
+  pattern:
+    level: "%5p [%X{traceId:-}]"
+  level:
+    trace: DEBUG
+    com.aiengineering: DEBUG
+    org.springframework.ai: DEBUG
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

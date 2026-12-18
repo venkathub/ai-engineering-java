@@ -1,0 +1,23 @@
+meta {
+  name: Ask using MCP tools
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{host}}:8091/ask?q=Which%20department%20is%20Asha%20Rao%20in%3F
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Which department is Asha Rao in?
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The model calls the remote tool through MCP.
+}

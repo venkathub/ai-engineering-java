@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>18 Capstone support desk</title><link rel="stylesheet" href="/labkit/lab.css"></head>
+<body><div class="lab-wrap">
+<!-- WHAT: the capstone chat plus a live inspector. WHY: one question here uses guardrail, memory, RAG, tools and two models,
+     and the inspector draws exactly which of those ran. WHEN: after you finished modules 01-17. -->
+<div class="top"><span class="line-chip" style="background:var(--prod)"></span><h1>18 Capstone support desk</h1>
+  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span style="flex:1"></span>
+  <button class="btn sm" id="mb" type="button" aria-expanded="false">Course map</button></div>
+<div id="map" hidden></div>
+<div class="grid2">
+  <div class="stack">
+    <div id="pred"></div>
+    <div class="card">
+      <h2>Support chat</h2>
+      <div class="why">Pipeline per message: <b>safeguard</b>, <b>memory</b>, <b>retrieval from policy documents</b>, <b>Claude with an order tool</b>.
+        Needs pgvector running (<span class="mono">docker compose -f infra/docker-compose.yml up -d</span>).</div>
+      <div class="thread" id="thread" aria-live="polite"><div class="muted small">No messages yet. Try one of the examples below.</div></div>
+      <div class="chips" id="chips"></div>
+      <label class="f" for="msg">Message</label>
+      <textarea id="msg" maxlength="2000" placeholder="Where is order ORD-1001 and what is the return window?"></textarea>
+      <div class="btns"><button class="btn primary" id="send" type="button">Send</button><span class="cost">uses tokens</span>
+        <span style="flex:1"></span><span class="small muted">conversation <span class="mono" id="cid"></span></span>
+        <button class="btn sm" id="newc" type="button">New conversation</button></div>
+      <div class="err" id="err" hidden></div>
+    </div>
+  </div>
+  <div class="card" id="insp"></div>
+</div>
+</div>
+<script src="/labkit/lab.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const SAMPLES = ['Where is order ORD-1001 and what is the return window?', 'What did I ask first?', 'How long do refunds take?', 'What is my password?'];
+let cid = 'demo-' + Math.random().toString(36).slice(2, 6);
+$('#cid').textContent = cid;
+fetch('/actuator/health').then(r => r.json()).then(j => { $('#dot').className = 'dot ' + (j.status === 'UP' ? 'up' : 'down'); $('#dt').textContent = j.status === 'UP' ? 'running on :' + location.port : j.status; }).catch(() => { $('#dot').className = 'dot down'; $('#dt').textContent = 'not reachable'; });
+Lab.courseMap($('#map'), '18');
+$('#mb').addEventListener('click', () => { const h = $('#map').hidden; $('#map').hidden = !h; $('#mb').setAttribute('aria-expanded', String(h)); });
+const ins = Lab.inspector($('#insp'));
+const pred = Lab.predict($('#pred'), {question: 'Will the assistant call one of your Java tools (order lookup) to answer this message?', options: [['yes', 'Yes, it calls a tool'], ['no', 'No tool needed']]});
+SAMPLES.forEach(t => { const b = document.createElement('button'); b.className = 'chip'; b.type = 'button'; b.textContent = t; b.addEventListener('click', () => { $('#msg').value = t; $('#msg').focus(); }); $('#chips').appendChild(b); });
+$('#newc').addEventListener('click', () => { cid = 'demo-' + Math.random().toString(36).slice(2, 6); $('#cid').textContent = cid; $('#thread').innerHTML = '<div class="muted small">New conversation. Memory starts empty.</div>'; ins.empty(); pred.reset(); });
+function bubble(who, text) { const first = $('#thread .muted'); if (first) first.remove(); const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text; $('#thread').appendChild(d); $('#thread').scrollTop = 1e9; }
+$('#send').addEventListener('click', async () => {
+  const msg = $('#msg').value.trim(), err = $('#err'); err.hidden = true;
+  if (!msg) { err.textContent = 'Enter a message first.'; err.hidden = false; return; }
+  bubble('me', msg); $('#msg').value = ''; ins.busy(); $('#send').disabled = true;
+  try {
+    const r = await Lab.call('/api/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({conversationId: cid, message: msg})});
+    if (!r.ok) { err.textContent = 'The server answered HTTP ' + r.status + (r.json && r.json.message ? ': ' + r.json.message : '. Is pgvector running and are both API keys in .env?'); err.hidden = false; ins.empty(); return; }
+    bubble('bot', (r.json && r.json.answer) || r.text);
+    const t = await Lab.loadTrace(r.traceId);
+    if (t) ins.show(t); else ins.empty('The trace for this request was not found.');
+    pred.reveal(ins.hasTool() ? 'yes' : 'no', ins.hasTool() ? 'The model asked for a tool, so the journey shows a Tool stage and a second model round.' : 'No tool stage in the journey, so the answer came from the documents or memory.');
+  } catch (e) { err.textContent = 'Request failed: ' + e.message; err.hidden = false; ins.empty(); }
+  finally { $('#send').disabled = false; }
+});
+</script></body></html>

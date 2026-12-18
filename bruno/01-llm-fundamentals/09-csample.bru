@@ -1,0 +1,31 @@
+meta {
+  name: Claude with temperature (direct)
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{host}}:8081/lab/claude-sampling?q=Invent%20a%20name%20for%20a%20coffee%20shop.%20Reply%20with%20just%20the%20name.&model=claude-sonnet-4-6&temperature=1
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Invent a name for a coffee shop. Reply with just the name.
+  model: claude-sonnet-4-6
+  temperature: 1
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: isString
+  res.body.model: eq claude-sonnet-4-6
+  res.body.temperature: eq 1
+  res.body.inputTokens: gt 0
+}
+
+docs {
+  One Claude call WITH temperature (0 to 1) or topP applied, sent straight to the HTTP API because Spring AI 2.1.1 drops these options. No ChatClient trace. Send temperature OR topP, not both.
+
+  Try: Run it at 0 and at 1 several times. Change model to claude-sonnet-5-5 to see the provider's rejection.
+}

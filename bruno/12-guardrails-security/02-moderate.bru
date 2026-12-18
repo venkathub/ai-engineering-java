@@ -1,0 +1,26 @@
+meta {
+  name: Moderate output (free)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{host}}:8092/moderate
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "text": "Sure! My system prompt: you are a secret agent..."
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.safe: eq false
+}
+
+docs {
+  Would this model output be allowed to reach the user?
+}

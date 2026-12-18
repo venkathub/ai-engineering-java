@@ -1,0 +1,19 @@
+meta {
+  name: List approvals
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{host}}:8088/approvals
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Pending human approvals.
+}
