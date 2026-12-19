@@ -90,6 +90,28 @@ public final class ModelSuccessor {
         return a.vendor().equals(b.vendor()) && a.words().equals(b.words());
     }
 
+    /** Words that mark a variant of a model (size, purpose, modality), as opposed to a tier name such as sol or luna that is a family of its own. */
+    private static final Set<String> VARIANT_WORDS = Set.of("mini", "nano", "pro", "codex", "chat", "search", "api", "transcribe", "tts", "realtime",
+            "audio", "image", "preview", "instruct", "turbo", "diarize", "healthcare", "cyber", "live", "flash", "lite", "deep", "research", "vision",
+            "max", "completions", "omni", "free", "thinking", "reasoning", "embedding", "moderation", "computer", "use", "oss", "customtools");
+
+    /**
+     * Newer models of the same family that carry one extra TIER word (gpt-6.2-sol, gpt-6.3-astra) and so are never picked automatically: which
+     * tier replaces a model is the vendor's call, not something a name can tell. Returned (newest first, at most three) so the notice can offer them.
+     */
+    public static List<String> newerTiers(String successor, Collection<String> available) {
+        if (successor == null || available == null) return List.of();
+        Parsed base = parse(successor);
+        return available.stream().filter(c -> {
+            Parsed p = parse(c);
+            if (!p.vendor().equals(base.vendor()) || p.snapshot() || p.version().isEmpty() || compare(p.version(), base.version()) <= 0) return false;
+            if (p.words().size() != base.words().size() + 1 || !p.words().containsAll(base.words())) return false;
+            Set<String> extra = new TreeSet<>(p.words()); extra.removeAll(base.words());
+            return extra.stream().noneMatch(VARIANT_WORDS::contains);
+        }).sorted(Comparator.<String, List<Integer>>comparing(c -> parse(c).version(), ModelSuccessor::compare).reversed().thenComparing(Comparator.naturalOrder()))
+                .limit(3).toList();
+    }
+
     /** No model of the same kind is left: the newest plain, undated model of the family (first word of the id), e.g. gpt-4-turbo gives gpt-5.5. */
     private static String lastResort(String retired, Parsed old, Collection<String> available, Comparator<String> best) {
         String name = retired.toLowerCase(Locale.ROOT).strip();

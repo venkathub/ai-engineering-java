@@ -66,4 +66,14 @@ class ModelRefTest {
         assertThat(ModelFallback.Mode.parse(" Suggest ")).isEqualTo(ModelFallback.Mode.SUGGEST);
         assertThatThrownBy(() -> ModelFallback.Mode.parse("maybe")).hasMessageContaining("auto, suggest or off");
     }
+
+    @Test
+    void theNoticeNamesNewerTiersAndSaysWhenTheKindDiffers() {
+        var ref = new ModelRef("openai", "gpt-4-turbo");
+        ref.replace("gpt-4-turbo", "gpt-5.5", "gone", false, java.util.List.of("gpt-6.3-astra", "gpt-6.2-sol"));
+        assertThat(ref.notice()).contains("gpt-5.5").contains("no model of the same kind").contains("gpt-6.3-astra, gpt-6.2-sol").contains("none was picked");
+        var s = new ModelRef("openai", "gpt-4o");
+        s.suggest("gpt-4o", "gpt-5.5", java.util.List.of("gpt-6.2-sol"));
+        assertThat(s.suggestion()).contains("Suggested replacement: 'gpt-5.5'").contains("gpt-6.2-sol").contains("POST /lab/models/use");
+    }
 }
