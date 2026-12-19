@@ -61,11 +61,11 @@ Same as modules 01 and 02, from the shared library `00-lab-guards`: optional `X-
 Live check: `python3 tools/bruno_check.py bruno/03-structured-output --port 8083` (11 requests, 32 assertions; spends a few cents).
 
 ## Three engines (`app.llm.engine`)
-`springai` (default): `responseEntity()` with `BeanOutputConverter` (`SpringAiStructuredLlm`, `BeanJsonCodec`, `BeanSchemaProvider`). `plain`: the same four visible steps written by hand (schema from the record, appended to the system prompt, call, parse with Jackson): `PlainStructuredLlm`, `PlainJsonCodec`, `PlainSchemaProvider`. `sdk`: `SdkStructuredLlm` sends through the official Anthropic Java SDK and reuses the plain schema and parser (the SDK's own schema helper is not used).
+The model call itself (`LlmChat`: engines, keys, retries, retired-model fallback) lives in the shared module `00-llm-engines`; this module owns what its topic teaches, how to ask for JSON and how to parse it. `springai` (default): `SpringAiStructuredLlm` asks Spring AI's `BeanOutputConverter` for the format text, sends through `LlmChat`, and parses the reply with the same converter (`BeanJsonCodec`, `BeanSchemaProvider`). `plain` and `sdk`: the same steps written by hand (schema from the record, appended to the system prompt, call, parse with Jackson): `SchemaPromptStructuredLlm`, `PlainJsonCodec`, `PlainSchemaProvider`. One class serves both because the only difference between them is how the request travels, and that is `LlmChat`'s job.
 
 Difference to know: the instruction wording appended on `plain` and `sdk` is ours, not Spring AI's, and the schema is more compact, so replies can differ slightly. Parity tests check that both codecs agree on what parses and what fails.
 
-**Switch at runtime, no restart:** the engine dropdown in the page header, or `POST /engine` with `{"engine":"plain"}` (`GET /engine` is free; the POST needs the lab key when one is set). Bruno: `12-engine`, `13-engine-bad`, `14-engine-switch`. Tests: `PlainEngineTest`, `ApiContractTest`, `ArchitectureTest`.
+**Switch at runtime, no restart:** the engine dropdown in the page header, or `POST /engine` with `{"engine":"plain"}` (`GET /engine` is free; the POST needs the lab key when one is set). Bruno: folder `bruno/00-llm-engines` (shared by modules 01 to 03; set its `enginePort` variable to this module's port). Tests: `PlainEngineTest`, `ApiContractTest`, `ArchitectureTest`.
 
 ## Known limits (honest list)
 - Constrained decoding (provider-enforced schemas) is not used; Spring AI's prompt-based schema plus parsing is. Replies can still be malformed, which is why the loop exists.

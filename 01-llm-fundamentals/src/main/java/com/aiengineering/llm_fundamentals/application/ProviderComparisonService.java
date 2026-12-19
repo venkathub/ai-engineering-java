@@ -1,6 +1,8 @@
 package com.aiengineering.llm_fundamentals.application;
 
-import com.aiengineering.llm_fundamentals.domain.model.ChatOutcome;
+import com.aiengineering.llm.chat.StreamChunk;
+import reactor.core.publisher.Flux;
+import com.aiengineering.llm.chat.ChatOutcome;
 import com.aiengineering.llm_fundamentals.domain.model.ProviderResult;
 import com.aiengineering.llm_fundamentals.domain.port.ChatProvider;
 import com.aiengineering.llm_fundamentals.domain.rule.Inputs;
@@ -39,7 +41,7 @@ public class ProviderComparisonService {
     }
 
     /** One provider, streamed. The provider id comes from the registry, so an unknown id is a clear error and not a guess. */
-    public reactor.core.publisher.Flux<com.aiengineering.llm_fundamentals.domain.model.StreamChunk> stream(String providerId, String prompt) {
+    public Flux<StreamChunk> stream(String providerId, String prompt) {
         Inputs.question(prompt, Inputs.QUESTION_LAB);
         log.debug("stream: provider {} (streamed)", providerId);
         return registry.get(providerId).stream(prompt);
@@ -51,11 +53,11 @@ public class ProviderComparisonService {
             ChatOutcome o = p.call(prompt);
             long ms = (System.nanoTime() - t0) / 1_000_000;
             log.debug("compare: {} answered in {} ms, in={} out={}", p.displayName(), ms, o.inputTokens(), o.outputTokens());
-            return new ProviderResult(p.displayName(), p.model(), true, o.answer(), o.inputTokens(), o.outputTokens(), ms, null);
+            return new ProviderResult(p.displayName(), p.model(), true, o.answer(), o.inputTokens(), o.outputTokens(), ms, null, p.modelNotice());
         } catch (RuntimeException e) {
             long ms = (System.nanoTime() - t0) / 1_000_000;
             log.debug("compare: {} failed after {} ms: {}", p.displayName(), ms, Redact.message(e));
-            return new ProviderResult(p.displayName(), p.model(), false, null, null, null, ms, Redact.message(e));
+            return new ProviderResult(p.displayName(), p.model(), false, null, null, null, ms, Redact.message(e), p.modelSuggestion());
         }
     }
 }

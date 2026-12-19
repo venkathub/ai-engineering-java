@@ -1,7 +1,7 @@
 package com.aiengineering.llm_fundamentals.api;
 
 import com.aiengineering.llm_fundamentals.application.ChatService;
-import com.aiengineering.llm_fundamentals.domain.model.StreamChunk;
+import com.aiengineering.llm.chat.StreamChunk;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.GetMapping;

@@ -1,8 +1,8 @@
 package com.aiengineering.llm_fundamentals.api;
 
 import com.aiengineering.llm_fundamentals.application.SamplingService;
-import com.aiengineering.llm_fundamentals.domain.model.Completion;
-import com.aiengineering.llm_fundamentals.domain.model.ProbeResult;
+import com.aiengineering.llm.capability.Completion;
+import com.aiengineering.llm.capability.ProbeResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;

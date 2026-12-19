@@ -1,9 +1,10 @@
 package com.aiengineering.llm_fundamentals.infrastructure.openai;
 
-import com.aiengineering.llm_fundamentals.domain.model.ChatOutcome;
-import com.aiengineering.llm_fundamentals.domain.model.StreamChunk;
+import com.aiengineering.llm.chat.ChatOutcome;
+import com.aiengineering.llm.chat.StreamChunk;
 import com.aiengineering.llm_fundamentals.domain.port.ChatProvider;
-import com.aiengineering.llm_fundamentals.domain.port.OpenAiChat;
+import com.aiengineering.llm.chat.OpenAiChat;
+import com.aiengineering.plainllm.model.ModelRef;
 import reactor.core.publisher.Flux;
 
 /**
@@ -20,10 +21,14 @@ import reactor.core.publisher.Flux;
 public class GatewayChatProvider implements ChatProvider {
     private final String id;
     private final String displayName;
-    private final String model;
+    private final ModelRef model;
     private final OpenAiChat chat;
 
     public GatewayChatProvider(String id, String displayName, String model, OpenAiChat chat) {
+        this(id, displayName, new ModelRef(id, model), chat);
+    }
+
+    public GatewayChatProvider(String id, String displayName, ModelRef model, OpenAiChat chat) {
         this.id = id;
         this.displayName = displayName;
         this.model = model;
@@ -32,7 +37,12 @@ public class GatewayChatProvider implements ChatProvider {
 
     @Override public String id() { return id; }
     @Override public String displayName() { return displayName; }
-    @Override public String model() { return model; }
+    @Override public String model() { return model.get(); }
+    @Override public String configuredModel() { return model.configured(); }
+    @Override public String modelNotice() { return model.notice(); }
+    @Override public String modelSuggestion() { return model.suggestion(); }
+    @Override public void useModel(String m) { model.use(m); }
+    @Override public void resetModel() { model.reset(); }
 
     @Override
     public ChatOutcome call(String prompt) {

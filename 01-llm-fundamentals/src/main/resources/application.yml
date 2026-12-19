@@ -14,40 +14,38 @@ spring:
     model:
       chat: anthropic          # WHICH provider answers chat (two starters are on the classpath)
       embedding: openai        # WHICH provider makes embeddings (Anthropic has no embeddings API)
-    anthropic:
-      api-key: ${ANTHROPIC_API_KEY:missing}
-      timeout: 60s             # Spring AI's own Claude calls: give up after a minute instead of hanging
-      max-retries: 2           # the SDK retries 429 / 5xx itself
-      chat:
-        options:
-          model: claude-sonnet-5-5
-          max-tokens: 4096
     openai:
-      api-key: ${OPENAI_API_KEY:missing}
+      # the OpenAI key comes from 00-llm-engines' llm-engines-openai-defaults.properties (env OPENAI_API_KEY)
       embedding:
         options:
           model: text-embedding-3-small
-app:
-  llm:
-    # WHICH ENGINE talks to the model: "springai" (Spring AI ChatClient, the default) or "plain" (no Spring AI: the 00-plain-llm toolkit
-    # speaks HTTP to Anthropic directly). Same ports, same behaviour, different adapter. Restart after changing.
-    engine: ${LLM_ENGINE:springai}
 lab:
-  # Providers + Sampling tabs only: the OpenAI chat model used for the side-by-side comparison and the temperature runs.
-  # Verified on 2026-12-18 (traces show gpt-4o-mini serving the calls). Model names change over time: edit it if OpenAI rejects it.
-  openai-model: gpt-4o-mini
-  # OpenAI-compatible gateways. Each shows up as one more provider ONLY when its key is set in .env. base-url has no /v1 (the clients add it).
-  # Model ids are the gateway's own names and change over time: edit them if the gateway rejects one.
+  # Providers + Sampling tabs only: the OpenAI chat model used for the side-by-side comparison and the temperature runs is lab.openai-model
+  # (default and env OPENAI_MODEL in 00-llm-engines' llm-engines-openai-defaults.properties; set lab.openai-model here to override).
+  # OpenAI-compatible gateways. Each block below becomes one more provider ONLY when its api-key is set in .env. base-url has no /v1 (the clients add it).
+  # To add another gateway, copy a block (optional: display-name, fallbacks). Model ids are the gateway's own names and change over time.
+  # If a gateway reports a model as retired, the newest model of the same kind from its own model list is used instead (lab.models below).
   gateways:
     opencode:                            # https://opencode.ai/docs/console/harnesses (pay-as-you-go; Go plan: .../inference/go/openai)
       api-key: ${OPENCODE_API_KEY:}
       base-url: ${OPENCODE_BASE_URL:https://opencode.ai/inference/openai}
       model: ${OPENCODE_MODEL:deepseek-v4.1-flash}
       session-id: ${OPENCODE_SESSION_ID:}  # sent as x-opencode-session (the Go plan requires it); empty = one random id per app run
+      fallbacks: ${OPENCODE_MODEL_FALLBACKS:}   # optional: models to try first if the model above is retired
     aicredits:                           # https://aicredits.in/docs/quickstart (needs credits in the wallet, else HTTP 402)
       api-key: ${AICREDITS_API_KEY:}
       base-url: ${AICREDITS_BASE_URL:https://api.aicredits.in}
       model: ${AICREDITS_MODEL:deepseek/deepseek-v4.1-flash}
+      fallbacks: ${AICREDITS_MODEL_FALLBACKS:}
+  # What to do when a provider says a model no longer exists (Claude, OpenAI and every gateway above).
+  # The replacement comes from that provider's own model list: the newest model of the same kind (gpt-4o-mini -> newest "mini").
+  models:
+    # mode (auto | suggest | off) and state-file default in 00-llm-engines' llm-engines-defaults.properties (env LAB_MODELS_MODE, LAB_MODELS_STATE_FILE):
+    #   auto = switch and retry once | suggest = only propose it (apply with POST /lab/models/use) | off = show the error.
+    # A replacement is remembered in the state file across restarts, per provider and configured model. POST /lab/models/reset forgets it.
+    fallbacks:                        # optional: models to try BEFORE the automatic pick (comma separated, used only if the provider offers them)
+      anthropic: ${LAB_MODELS_FALLBACK_ANTHROPIC:}
+      openai: ${LAB_MODELS_FALLBACK_OPENAI:}
   # Calls made by this module's own code (direct Claude HTTP calls, OpenAI): never wait forever, retry only what can succeed later.
   http:
     connect-timeout-ms: 5000

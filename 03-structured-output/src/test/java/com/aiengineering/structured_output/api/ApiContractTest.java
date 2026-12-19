@@ -1,5 +1,6 @@
 package com.aiengineering.structured_output.api;
 
+import com.aiengineering.llm.api.EngineController;
 import com.aiengineering.labguards.ApiExceptionHandler;
 import com.aiengineering.structured_output.application.ActionItemService;
 import com.aiengineering.structured_output.application.InvoiceService;
@@ -34,6 +35,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.containsString;
 
 /** Every endpoint through Spring MVC. Real controllers, services, loop, converter and schema; only the model is a fake. */
 class ApiContractTest {
@@ -145,9 +147,9 @@ class ApiContractTest {
         mvc.perform(get("/schemas")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].name").value("InvoiceData"))
-                .andExpect(jsonPath("$[0].jsonSchema").value(org.hamcrest.Matchers.containsString("invoiceNumber")))
+                .andExpect(jsonPath("$[0].jsonSchema").value(containsString("invoiceNumber")))
                 .andExpect(jsonPath("$[0].approxTokens").value(org.hamcrest.Matchers.greaterThan(20)))
-                .andExpect(jsonPath("$[1].jsonSchema").value(org.hamcrest.Matchers.containsString("BILLING")));
+                .andExpect(jsonPath("$[1].jsonSchema").value(containsString("BILLING")));
         assertThat(llm.users).isEmpty();
     }
 
@@ -193,14 +195,14 @@ class ApiContractTest {
                 .andExpect(jsonPath("$.available[0]").value("springai")).andExpect(jsonPath("$.available[1]").value("plain")).andExpect(jsonPath("$.available[2]").value("sdk"));
         mvc.perform(post("/engine").contentType("application/json").content("{\"engine\":\"sdk\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.engine").value("sdk"))
-                .andExpect(jsonPath("$.description").value(org.hamcrest.Matchers.containsString("official Anthropic Java SDK")));
+                .andExpect(jsonPath("$.description").value(containsString("official Java SDKs")));
         mvc.perform(get("/engine")).andExpect(jsonPath("$.engine").value("sdk"));
     }
 
     @Test
     void anUnknownEngineIs400AndKeepsTheCurrentOne() throws Exception {
         mvc.perform(post("/engine").contentType("application/json").content("{\"engine\":\"gpt\"}")).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("springai, plain, sdk")));
+                .andExpect(jsonPath("$.error").value(containsString("springai, plain, sdk")));
         mvc.perform(post("/engine").contentType("application/json").content("{}")).andExpect(status().isBadRequest());
         mvc.perform(get("/engine")).andExpect(jsonPath("$.engine").value("springai"));
     }

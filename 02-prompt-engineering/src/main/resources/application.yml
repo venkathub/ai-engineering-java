@@ -10,18 +10,9 @@ spring:
     import: optional:file:./.env[.properties],optional:file:../.env[.properties]
   application:
     name: 02-prompt-engineering
-  ai:
-    anthropic:
-      api-key: ${ANTHROPIC_API_KEY:missing}   # WHERE: export ANTHROPIC_API_KEY in IntelliJ run config
-      chat:
-        options:
-          model: claude-sonnet-5-5            # WHICH model: change here, not in code
-          max-tokens: 4096                    # WHY: caps cost + latency per call. Hidden reasoning shares this cap with the visible answer (module 01 lesson), so 1024 can return no text
+  # Claude settings (key, model, max-tokens, timeouts) and the start engine (app.llm.engine) come from 00-llm-engines'
+  # llm-engines-defaults.properties. Set one here only if THIS module needs a different value, e.g. spring.ai.anthropic.chat.options.model.
 app:
-  llm:
-    # WHICH ENGINE talks to the model: "springai" (Spring AI ChatClient, the default) or "plain" (no Spring AI: the 00-plain-llm toolkit
-    # speaks HTTP to Anthropic directly). Same ports, same behaviour, different adapter. Restart after changing.
-    engine: ${LLM_ENGINE:springai}
   prompts:
     summarize-version: v1      # the ACTIVE version of the summarize template (file prompts/summarize-<version>.st)
     ab:

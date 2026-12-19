@@ -40,9 +40,14 @@ class RequestTraceFilter extends OncePerRequestFilter {
     private final ApiJournal journal;
     private final ApiJournal.Settings settings;
 
+    private final ActiveEngine engine;
+
     RequestTraceFilter(TraceStore store) { this(store, ApiJournal.Settings.defaults()); }
 
-    RequestTraceFilter(TraceStore store, ApiJournal.Settings settings) {
+    RequestTraceFilter(TraceStore store, ApiJournal.Settings settings) { this(store, settings, null); }
+
+    RequestTraceFilter(TraceStore store, ApiJournal.Settings settings, ActiveEngine engine) {
+        this.engine = engine;
         this.store = store;
         this.settings = settings;
         this.journal = new ApiJournal(settings);
@@ -62,6 +67,7 @@ class RequestTraceFilter extends OncePerRequestFilter {
         res.setHeader("X-Trace-Id", traceId);
         long t0 = System.nanoTime();
         Instant at = Instant.now();
+        String selected = engine == null ? null : engine.current();   // read when the call arrives, so it is the engine this call ran with
         TraceStore.Trace trace = store.begin(traceId, req.getMethod(), req.getRequestURI());
         String query = req.getQueryString() == null ? "" : "?" + abbreviate(req.getQueryString());
         log.debug("-> {} {}{}", req.getMethod(), req.getRequestURI(), query);
@@ -83,7 +89,7 @@ class RequestTraceFilter extends OncePerRequestFilter {
                 journal.write(new ApiJournal.Call(traceId, at, req.getMethod(), req.getRequestURI(), req.getQueryString(), req.getRemoteAddr(),
                                 status, ms, streamed[0], failure[0] == null ? null : failure[0].getClass().getSimpleName() + ": " + failure[0].getMessage(),
                                 req.getContentType(), request.getContentAsByteArray(), Math.max(req.getContentLengthLong(), request.getContentAsByteArray().length),
-                                res.getContentType(), response.captured(), response.totalBytes()),
+                                res.getContentType(), response.captured(), response.totalBytes(), selected),
                         trace.toDto());
             }
         };

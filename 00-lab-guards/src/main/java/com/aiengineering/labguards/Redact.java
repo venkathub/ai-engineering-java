@@ -1,5 +1,9 @@
 package com.aiengineering.labguards;
 
+import com.aiengineering.providers.ProviderCatalog;
+
+import java.util.regex.Pattern;
+
 /**
  * Cleans provider error text before it is sent to the browser or written to a log.
  *
@@ -11,6 +15,8 @@ package com.aiengineering.labguards;
  * </ul>
  */
 public final class Redact {
+    private static final Pattern KEY = ProviderCatalog.keyPattern(1, "A-Za-z0-9_*.\\-");   // every known provider key shape
+
     private Redact() {}
 
     public static String message(Throwable t) {
@@ -20,7 +26,7 @@ public final class Redact {
 
     public static String text(String s) {
         if (s == null) return "";
-        String cleaned = s.replaceAll("oc_sk_[A-Za-z0-9_*.\\-]+|sk-[A-Za-z0-9_*.\\-]+", "[key redacted]").replace('\n', ' ');
+        String cleaned = KEY.matcher(s).replaceAll("[key redacted]").replace('\n', ' ');
         return cleaned.length() > 300 ? cleaned.substring(0, 300) + "..." : cleaned;
     }
 }

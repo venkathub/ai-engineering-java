@@ -271,6 +271,20 @@ class ApiJournalTest {
     }
 
     @Test
+    void classesFromTheSharedLibrariesAreTaggedWithTheLibraryTheyComeFrom() {
+        var calls = List.of(
+                new TraceStore.FrameDto("com.aiengineering.structured_output.infrastructure.plain.SchemaPromptStructuredLlm", "one(String,String,Class)", 0, 0, 30, null, false),
+                new TraceStore.FrameDto("com.aiengineering.llm.plain.PlainLlmChat", "complete(ChatRequest)", 1, 2, 28, null, false),
+                new TraceStore.FrameDto("com.aiengineering.plainllm.AnthropicMessages", "send(MessagesRequest)", 2, 4, 26, null, false),
+                new TraceStore.FrameDto("com.aiengineering.sdkllm.AnthropicSdk", "send(MessagesRequest)", 2, 5, 25, null, false));
+        String e = ApiJournal.format(call(null, null, "text/plain", "hi"), withCalls(calls, List.of()), SIMPLE);
+        assertThat(e).contains("SchemaPromptStructuredLlm.one(String,String,Class)  [infrastructure]")
+                .contains("PlainLlmChat.complete(ChatRequest)  [llm-engines]")
+                .contains("AnthropicMessages.send(MessagesRequest)  [plain-llm]")
+                .contains("AnthropicSdk.send(MessagesRequest)  [sdk-llm]");
+    }
+
+    @Test
     void flowMarksFailuresAndStreamsAndPutsLateStepsAtTopLevel() {
         var calls = List.of(new TraceStore.FrameDto("com.x.Ctl", "stream(String)", 0, 0, 3, "IllegalStateException: nope", true));
         var spans = List.of(new TraceStore.SpanDto(1, 0, "gen_ai.client.operation", 0, 500, 900, null, ordered("gen_ai.system", "openai", "gen_ai.request.model", "gpt")));
@@ -379,5 +393,21 @@ class ApiJournalTest {
                 new TraceStore.SpanDto(3, 0, "gen_ai.client.operation", 1, 100, 300, null, ordered("gen_ai.system", "anthropic", "gen_ai.request.model", "m")));
         String e = ApiJournal.format(call(null, null, "text/plain", "hi"), withCalls(CTRL, spans), SIMPLE);
         assertThat(e).contains("Tool getOrderStatus").contains("Claude m").doesNotContain("phases");
+    }
+
+    @Test
+    void everyEntryNamesTheSelectedEngineEvenWithoutAModelStep() {
+        var base = call(null, null, "application/json", "{}");
+        for (var e : Map.of("springai", "Spring AI (selected)", "plain", "plain Java (selected)", "sdk", "official SDK (selected)").entrySet()) {
+            var c = new ApiJournal.Call(base.traceId(), base.at(), base.method(), base.path(), base.query(), base.client(), base.status(), base.durationMs(),
+                    base.streamed(), base.error(), base.requestType(), base.requestBody(), base.requestBytes(), base.responseType(), base.responseBody(), base.responseBytes(), e.getKey());
+            assertThat(ApiJournal.format(c, null, SIMPLE)).contains("engine   : " + e.getValue());
+            assertThat(ApiJournal.format(c, null, S)).contains("engine").contains(e.getValue());
+        }
+    }
+
+    @Test
+    void anAppWithoutAnEngineSwitchPrintsNoEngineLine() {
+        assertThat(ApiJournal.format(call(null, null, "application/json", "{}"), null, SIMPLE)).doesNotContain("engine ");
     }
 }

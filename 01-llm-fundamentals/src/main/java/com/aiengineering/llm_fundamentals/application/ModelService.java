@@ -1,10 +1,10 @@
 package com.aiengineering.llm_fundamentals.application;
 
-import com.aiengineering.llm_fundamentals.domain.model.ModelInfo;
+import com.aiengineering.llm.capability.ModelInfo;
 import com.aiengineering.llm_fundamentals.domain.model.ModelList;
 import com.aiengineering.llm_fundamentals.domain.model.ModelOverview;
-import com.aiengineering.llm_fundamentals.domain.port.LlmChat;
-import com.aiengineering.llm_fundamentals.domain.port.ModelCatalog;
+import com.aiengineering.llm.chat.LlmChat;
+import com.aiengineering.llm.capability.ModelCatalog;
 import org.springframework.stereotype.Service;
 
 /**

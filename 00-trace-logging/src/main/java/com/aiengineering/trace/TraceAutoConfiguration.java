@@ -53,13 +53,13 @@ public class TraceAutoConfiguration {
      * lab.journal.enabled=true | lab.journal.max-body-chars=4000 | lab.journal.include-prompt-text=false | lab.journal.style=simple|detailed | lab.journal.file=logs/api-journal-NAME.log
      */
     @Bean
-    FilterRegistrationBean<RequestTraceFilter> requestTraceFilter(TraceStore store, Environment env) {
+    FilterRegistrationBean<RequestTraceFilter> requestTraceFilter(TraceStore store, Environment env, ObjectProvider<ActiveEngine> engine) {
         var journal = new ApiJournal.Settings(
                 env.getProperty("lab.journal.enabled", Boolean.class, true),
                 Math.max(env.getProperty("lab.journal.max-body-chars", Integer.class, 4000), 0),
                 env.getProperty("lab.journal.include-prompt-text", Boolean.class, false),
                 "detailed".equalsIgnoreCase(env.getProperty("lab.journal.style", "simple")));
-        var reg = new FilterRegistrationBean<>(new RequestTraceFilter(store, journal));
+        var reg = new FilterRegistrationBean<>(new RequestTraceFilter(store, journal, engine.getIfAvailable()));
         reg.setOrder(Ordered.HIGHEST_PRECEDENCE + 10); // first in the chain so every later log line has the trace id
         return reg;
     }

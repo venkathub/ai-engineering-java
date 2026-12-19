@@ -1,5 +1,7 @@
 package com.aiengineering.plainllm;
 
+import java.util.function.Supplier;
+import com.aiengineering.providers.ProviderCatalog;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import org.slf4j.Logger;
@@ -35,12 +37,12 @@ import java.util.regex.Pattern;
 public class AnthropicMessages {
     private static final Logger log = LoggerFactory.getLogger(AnthropicMessages.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Pattern KEY_LIKE = Pattern.compile("oc_sk_[A-Za-z0-9_-]{6,}|sk-[A-Za-z0-9_-]{6,}");
+    private static final Pattern KEY_LIKE = ProviderCatalog.keyPattern(6, "A-Za-z0-9_\\-");
 
     private final HttpClient http;
     private final URI messagesUri;
     private final String apiKey;
-    private final String model;
+    private volatile Supplier<String> model;
     private final Duration readTimeout;
     private final int maxAttempts;
     private final long backoffMs;
@@ -49,7 +51,7 @@ public class AnthropicMessages {
     public AnthropicMessages(String apiKey, String model, String baseUrl, Duration connectTimeout, Duration readTimeout,
                              int maxAttempts, long backoffMs, ObservationRegistry registry) {
         this.apiKey = apiKey == null ? "" : apiKey;
-        this.model = model;
+        this.model = () -> model;
         this.messagesUri = URI.create(trimSlash(baseUrl) + "/v1/messages");
         this.readTimeout = readTimeout;
         this.maxAttempts = Math.max(1, maxAttempts);
@@ -59,7 +61,7 @@ public class AnthropicMessages {
     }
 
     public String model() {
-        return model;
+        return model.get();
     }
 
     // ------------------------------------------------------------------ one reply
@@ -136,7 +138,7 @@ public class AnthropicMessages {
 
     String body(MessagesRequest req, boolean stream) {
         ObjectNode root = JSON.createObjectNode();
-        root.put("model", model);
+        root.put("model", model.get());
         root.put("max_tokens", req.maxTokens());
         if (req.system() != null && !req.system().isBlank()) root.put("system", req.system());
         if (req.temperature() != null) root.put("temperature", req.temperature());
@@ -144,6 +146,12 @@ public class AnthropicMessages {
         ArrayNode messages = root.putArray("messages");
         for (Turn t : req.turns()) messages.addObject().put("role", t.role()).put("content", t.content());
         return root.toString();
+    }
+
+    /** Reads the model from a shared holder on every call, so a retired model can be replaced while the app runs (see {@code ModelRef}). */
+    public AnthropicMessages withModel(Supplier<String> model) {
+        this.model = model;
+        return this;
     }
 
     private HttpRequest request(String body) {
@@ -222,7 +230,7 @@ public class AnthropicMessages {
     }
 
     private Observation start(MessagesRequest req) {
-        Observation obs = Spans.model(registry, "plain", model, req.maxTokens(), req.temperature());
+        Observation obs = Spans.model(registry, "plain", model.get(), req.maxTokens(), req.temperature());
         Spans.prompt(obs, req.system(), req.turns());
         return obs;
     }

@@ -1,10 +1,10 @@
 package com.aiengineering.llm_fundamentals.application;
 
-import com.aiengineering.llm_fundamentals.domain.model.ChatOutcome;
-import com.aiengineering.llm_fundamentals.domain.model.ChatRequest;
+import com.aiengineering.llm.chat.ChatOutcome;
+import com.aiengineering.llm.chat.ChatRequest;
 import com.aiengineering.llm_fundamentals.domain.model.ConversationReport;
 import com.aiengineering.llm_fundamentals.domain.model.ConversationRequest;
-import com.aiengineering.llm_fundamentals.domain.port.LlmChat;
+import com.aiengineering.llm.chat.LlmChat;
 import com.aiengineering.llm_fundamentals.domain.rule.ConversationPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

@@ -62,9 +62,9 @@ Same guards as modules 01 and 03, from the shared library `00-lab-guards` (confi
 Live check with the real model: `python3 tools/bruno_check.py bruno/02-prompt-engineering --port 8082` (14 requests, 40 assertions; spends a few cents).
 
 ## Three engines (`app.llm.engine`)
-`springai` (default): `SpringAiLlmChat` and `SpringAiTemplateRenderer`. `plain`: `PlainLlmChat` (the `00-plain-llm` HTTP client) and `PlainTemplateRenderer` (`Templates.render`). `sdk`: `SdkLlmChat` (the official Anthropic Java SDK through `00-sdk-llm`); the SDK has no template feature, so it reuses the plain renderer. The renderers are tested for identical output on every shipped template, including awkward characters.
+The model call itself (`LlmChat`: Spring AI, plain HTTP or the official SDK, plus the retired-model fallback) lives in the shared module `00-llm-engines`; this module owns only what its topic teaches, the template renderers. `springai` (default): `SpringAiTemplateRenderer` (`PromptTemplate`). `plain`: `PlainTemplateRenderer` (`Templates.render`). `sdk`: the SDK has no template feature, so it reuses the plain renderer. The renderers are tested for identical output on every shipped template, including awkward characters.
 
-**Switch at runtime, no restart:** the engine dropdown in the page header, or `POST /engine` with `{"engine":"sdk"}` (`GET /engine` is free; the POST needs the lab key when one is set). The API journal shows `via Anthropic SDK` on the model line. Bruno: `15-engine`, `16-engine-bad`, `17-engine-switch` (the last one returns the app to Spring AI). Tests: `PlainEngineTest`, `ApiContractTest`, `ArchitectureTest`.
+**Switch at runtime, no restart:** the engine dropdown in the page header, or `POST /engine` with `{"engine":"sdk"}` (`GET /engine` is free; the POST needs the lab key when one is set). The API journal shows `via Anthropic SDK` on the model line. Bruno: folder `bruno/00-llm-engines` (shared by modules 01 to 03; set its `enginePort` variable to this module's port). Tests: `PlainEngineTest` (renderer parity), `ApiContractTest`, `ArchitectureTest`.
 
 ## Known limits (honest list)
 - The rate limiter is in memory per instance. The access key is a safety net, not authentication.

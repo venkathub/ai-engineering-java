@@ -1,11 +1,11 @@
 package com.aiengineering.prompt_engineering.application;
 
-import com.aiengineering.prompt_engineering.domain.model.ChatOutcome;
-import com.aiengineering.prompt_engineering.domain.model.ChatRequest;
+import com.aiengineering.llm.chat.ChatOutcome;
+import com.aiengineering.llm.chat.ChatRequest;
 import com.aiengineering.prompt_engineering.domain.model.DelimiterResult;
 import com.aiengineering.prompt_engineering.domain.model.RenderedPrompt;
 import com.aiengineering.prompt_engineering.domain.model.Usage;
-import com.aiengineering.prompt_engineering.domain.port.LlmChat;
+import com.aiengineering.llm.chat.LlmChat;
 import com.aiengineering.prompt_engineering.domain.port.TemplateRenderer;
 import com.aiengineering.prompt_engineering.domain.port.TemplateStore;
 import com.aiengineering.prompt_engineering.domain.rule.Inputs;

@@ -1,10 +1,10 @@
 package com.aiengineering.prompt_engineering.application;
 
-import com.aiengineering.prompt_engineering.domain.model.ChatOutcome;
-import com.aiengineering.prompt_engineering.domain.model.ChatRequest;
+import com.aiengineering.llm.chat.ChatOutcome;
+import com.aiengineering.llm.chat.ChatRequest;
 import com.aiengineering.prompt_engineering.domain.model.Example;
 import com.aiengineering.prompt_engineering.domain.port.ExampleStore;
-import com.aiengineering.prompt_engineering.domain.port.LlmChat;
+import com.aiengineering.llm.chat.LlmChat;
 import com.aiengineering.prompt_engineering.domain.port.TemplateRenderer;
 import com.aiengineering.prompt_engineering.domain.port.TemplateStore;
 import org.junit.jupiter.api.BeforeEach;

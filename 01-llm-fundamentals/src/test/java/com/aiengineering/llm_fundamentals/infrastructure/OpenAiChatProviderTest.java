@@ -1,10 +1,10 @@
 package com.aiengineering.llm_fundamentals.infrastructure;
 
-import com.aiengineering.llm_fundamentals.domain.model.ChatOutcome;
-import com.aiengineering.llm_fundamentals.domain.model.StreamChunk;
+import com.aiengineering.llm.chat.ChatOutcome;
+import com.aiengineering.llm.chat.StreamChunk;
 import com.aiengineering.llm_fundamentals.infrastructure.openai.GatewayChatProvider;
 import reactor.core.publisher.Flux;
-import com.aiengineering.llm_fundamentals.domain.port.OpenAiChat;
+import com.aiengineering.llm.chat.OpenAiChat;
 import com.aiengineering.llm_fundamentals.infrastructure.openai.OpenAiChatProvider;
 import com.aiengineering.plainllm.engine.EngineRouter;
 import com.aiengineering.plainllm.engine.EngineSwitch;

@@ -7,3 +7,5 @@
  * </ul>
  */
 package com.aiengineering.prompt_engineering.domain;
+
+import com.aiengineering.llm.chat.LlmChat;

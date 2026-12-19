@@ -1,7 +1,8 @@
 package com.aiengineering.llm_fundamentals.infrastructure.engine;
 
-import com.aiengineering.llm_fundamentals.domain.model.StreamChunk;
+import com.aiengineering.llm.chat.StreamChunk;
 import com.aiengineering.llm_fundamentals.domain.port.ChatProvider;
+import com.aiengineering.llm_fundamentals.domain.port.GatewayProviders;
 import com.aiengineering.plainllm.engine.EngineSwitch;
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.observation.ObservationRegistry;
@@ -14,6 +15,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -72,7 +74,7 @@ class GatewayConfigTest {
     @Test
     void aGatewayWithoutAKeyDoesNotExist() {
         runner.withPropertyValues("lab.gateways.opencode.api-key=", "lab.gateways.aicredits.api-key=   ")
-                .run(ctx -> assertThat(ctx).doesNotHaveBean(ChatProvider.class));
+                .run(ctx -> assertThat(ctx.getBean(GatewayProviders.class).providers()).isEmpty());
     }
 
     @Test
@@ -80,8 +82,8 @@ class GatewayConfigTest {
         runner.withPropertyValues("lab.gateways.opencode.api-key=oc_sk_test123456", "lab.gateways.opencode.model=kimi-k3",
                         "lab.gateways.opencode.base-url=" + url())
                 .run(ctx -> {
-                    assertThat(ctx.getBeansOfType(ChatProvider.class)).hasSize(1);
-                    ChatProvider gw = ctx.getBean(ChatProvider.class);
+                    assertThat(ctx.getBean(GatewayProviders.class).providers()).hasSize(1);
+                    ChatProvider gw = ctx.getBean(GatewayProviders.class).providers().get(0);
                     assertThat(gw.id()).isEqualTo("opencode");
                     assertThat(gw.displayName()).isEqualTo("OpenCode");
                     assertThat(gw.model()).isEqualTo("kimi-k3");
@@ -107,7 +109,7 @@ class GatewayConfigTest {
     void bothGatewaysCanBeOnAtOnce() {
         runner.withPropertyValues("lab.gateways.opencode.api-key=a-key-123", "lab.gateways.opencode.model=m1", "lab.gateways.opencode.base-url=" + url(),
                         "lab.gateways.aicredits.api-key=b-key-123", "lab.gateways.aicredits.model=m2", "lab.gateways.aicredits.base-url=" + url())
-                .run(ctx -> assertThat(ctx.getBeansOfType(ChatProvider.class).values()).extracting(ChatProvider::id).containsExactlyInAnyOrder("opencode", "aicredits"));
+                .run(ctx -> assertThat(ctx.getBean(GatewayProviders.class).providers()).extracting(ChatProvider::id).containsExactlyInAnyOrder("opencode", "aicredits"));
     }
 
     @Test
@@ -115,7 +117,7 @@ class GatewayConfigTest {
         runner.withPropertyValues("lab.gateways.opencode.api-key=a-key-123", "lab.gateways.opencode.model=m1", "lab.gateways.opencode.base-url=" + url(),
                         "lab.gateways.aicredits.api-key=b-key-123", "lab.gateways.aicredits.model=m2", "lab.gateways.aicredits.base-url=" + url())
                 .run(ctx -> {
-                    var providers = ctx.getBeansOfType(ChatProvider.class).values().stream().collect(java.util.stream.Collectors.toMap(ChatProvider::id, p -> p));
+                    var providers = ctx.getBean(GatewayProviders.class).providers().stream().collect(Collectors.toMap(ChatProvider::id, p -> p));
                     for (String engine : List.of("plain", "sdk", "springai")) {
                         ctx.getBean(EngineSwitch.class).select(engine);
                         sessions.clear();
@@ -133,7 +135,7 @@ class GatewayConfigTest {
         runner.withPropertyValues("lab.gateways.opencode.api-key=a-key-123", "lab.gateways.opencode.model=m1", "lab.gateways.opencode.base-url=" + url(),
                         "lab.gateways.opencode.session-id=ses_mine")
                 .run(ctx -> {
-                    ctx.getBean(ChatProvider.class).call("hi");
+                    ctx.getBean(GatewayProviders.class).providers().get(0).call("hi");
                     assertThat(sessions).containsExactly("ses_mine");
                 });
     }

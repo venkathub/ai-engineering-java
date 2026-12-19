@@ -1,0 +1,75 @@
+package com.aiengineering.llm.fallback;
+
+import com.aiengineering.llm.chat.ChatOutcome;
+import com.aiengineering.llm.chat.ChatRequest;
+import com.aiengineering.llm.chat.StreamChunk;
+import com.aiengineering.llm.chat.LlmChat;
+import com.aiengineering.plainllm.LlmHttpException;
+import com.aiengineering.plainllm.model.ModelFallback;
+import com.aiengineering.plainllm.model.ModelRef;
+import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Flux;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Claude gets the same recovery as OpenAI: a retired model is replaced from Anthropic's own list, once, and the stream is not duplicated. */
+class RetiredClaudeModelTest {
+    private final ModelRef ref = new ModelRef("anthropic", "claude-sonnet-4-5");
+    private final List<String> used = new ArrayList<>();
+
+    /** A fake Claude: the old model answers "not_found", any other model answers. */
+    private LlmChat claude(boolean streamFailsLate) {
+        return new LlmChat() {
+            @Override public ChatOutcome complete(ChatRequest request) {
+                used.add(ref.get());
+                if (ref.get().equals("claude-sonnet-4-5")) throw new LlmHttpException(404, "not_found_error: model: claude-sonnet-4-5", null);
+                return new ChatOutcome("ok on " + ref.get(), 1L, 1L, "end_turn");
+            }
+            @Override public Flux<StreamChunk> stream(String system, String userText) {
+                used.add(ref.get());
+                if (ref.get().equals("claude-sonnet-4-5")) {
+                    return streamFailsLate ? Flux.<StreamChunk>just(new StreamChunk.Text("partial")).concatWith(Flux.error(new LlmHttpException(404, "model not found", null)))
+                            : Flux.error(new LlmHttpException(404, "not_found_error: model: claude-sonnet-4-5", null));
+                }
+                return Flux.just(new StreamChunk.Text("fine"));
+            }
+            @Override public String activeProvider() { return "fake"; }
+        };
+    }
+
+    private ModelFallback fallback(ModelFallback.Mode mode) {
+        return new ModelFallback(ref, () -> List.of("claude-sonnet-4-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"), List.of(), mode);
+    }
+
+    @Test
+    void aRetiredClaudeModelIsReplacedByTheNewestOfTheSameTier() {
+        var chat = new ModelFallbackLlmChat(claude(false), fallback(ModelFallback.Mode.AUTO));
+        assertThat(chat.complete(ChatRequest.ofUser(null, "hi")).answer()).isEqualTo("ok on claude-sonnet-5-5");   // sonnet stays sonnet: not opus, not haiku
+        assertThat(used).containsExactly("claude-sonnet-4-5", "claude-sonnet-5-5");
+        assertThat(ref.configured()).isEqualTo("claude-sonnet-4-5");
+    }
+
+    @Test
+    void aStreamThatFailsBeforeItsFirstWordIsRetriedButOneThatAlreadySpokeIsNot() {
+        var early = new ModelFallbackLlmChat(claude(false), fallback(ModelFallback.Mode.AUTO));
+        assertThat(early.stream(null, "hi").collectList().block()).containsExactly(new StreamChunk.Text("fine"));
+
+        ref.reset();
+        used.clear();
+        var late = new ModelFallbackLlmChat(claude(true), fallback(ModelFallback.Mode.AUTO));
+        assertThatThrownBy(() -> late.stream(null, "hi").collectList().block()).hasMessageContaining("model not found");   // no restart: words would repeat
+        assertThat(used).containsExactly("claude-sonnet-4-5");
+    }
+
+    @Test
+    void suggestModeLeavesTheErrorAndTheModelAloneAndRecordsTheProposal() {
+        var chat = new ModelFallbackLlmChat(claude(false), fallback(ModelFallback.Mode.SUGGEST));
+        assertThatThrownBy(() -> chat.complete(ChatRequest.ofUser(null, "hi"))).hasMessageContaining("not_found_error");
+        assertThat(ref.get()).isEqualTo("claude-sonnet-4-5");
+        assertThat(ref.suggestion()).contains("claude-sonnet-5-5");
+    }
+}
