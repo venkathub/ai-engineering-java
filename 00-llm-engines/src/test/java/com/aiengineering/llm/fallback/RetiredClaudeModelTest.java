@@ -61,8 +61,26 @@ class RetiredClaudeModelTest {
         ref.reset();
         used.clear();
         var late = new ModelFallbackLlmChat(claude(true), fallback(ModelFallback.Mode.AUTO));
-        assertThatThrownBy(() -> late.stream(null, "hi").collectList().block()).hasMessageContaining("model not found");   // no restart: words would repeat
-        assertThat(used).containsExactly("claude-sonnet-4-5");
+        var heard = new ArrayList<String>();
+        assertThatThrownBy(() -> late.stream(null, "hi").doOnNext(c -> heard.add(c.toString())).collectList().block()).hasMessageContaining("model not found");   // no restart: words would repeat
+        assertThat(used).containsExactly("claude-sonnet-4-5");                       // not opened a second time
+        assertThat(heard).hasSize(1);                                                // the reader heard "partial" once, never twice
+        assertThat(ref.get()).isEqualTo("claude-sonnet-5-5");                        // but the model is replaced, so the next request works
+        assertThat(late.stream(null, "hi").collectList().block()).containsExactly(new StreamChunk.Text("fine"));
+        assertThat(used).containsExactly("claude-sonnet-4-5", "claude-sonnet-5-5");
+    }
+
+    @Test
+    void aLateFailureThatIsNotAModelGoneAnswerChangesNothing() {
+        var chat = new ModelFallbackLlmChat(new LlmChat() {
+            @Override public ChatOutcome complete(ChatRequest request) { throw new UnsupportedOperationException(); }
+            @Override public Flux<StreamChunk> stream(String system, String userText) {
+                return Flux.<StreamChunk>just(new StreamChunk.Text("partial")).concatWith(Flux.error(new LlmHttpException(503, "model service unavailable", null)));
+            }
+            @Override public String activeProvider() { return "fake"; }
+        }, new ModelFallback(ref, () -> { throw new AssertionError("must not even list models"); }, List.of(), ModelFallback.Mode.AUTO));
+        assertThatThrownBy(() -> chat.stream(null, "hi").collectList().block()).hasMessageContaining("unavailable");
+        assertThat(ref.get()).isEqualTo("claude-sonnet-4-5");
     }
 
     @Test
