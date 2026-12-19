@@ -1,5 +1,5 @@
 meta {
-  name: Render prompt (free)
+  name: Render the prompt (free)
   type: http
   seq: 1
 }
@@ -11,20 +11,15 @@ post {
 }
 
 body:json {
-  {
-    "text": "Spring AI lets Java developers call LLMs, build RAG pipelines and use tools with familiar Spring idioms.",
-    "role": "technical writer",
-    "maxWords": 20,
-    "version": "v1"
-  }
+  {"text":"Spring AI lets Java developers call LLMs.","role":"lawyer","maxWords":25}
 }
 
 assert {
   res.status: eq 200
+  res.body.template: eq summarize
+  res.body.text: contains You are a lawyer.
 }
 
 docs {
-  Shows the exact prompt text built from template + variables. No LLM call.
-
-  Try: Switch version to v2 and compare the rendered prompts.
+  The exact prompt that would be sent. No model call, no cost.
 }

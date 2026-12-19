@@ -16,7 +16,17 @@ spring:
       chat:
         options:
           model: claude-sonnet-5-5            # WHICH model: change here, not in code
-          max-tokens: 1024                    # WHY: caps cost + latency per call
+          max-tokens: 4096                    # WHY: caps cost + latency per call. Hidden reasoning shares this cap with the visible answer, so 1024 can return no text
+app:
+  llm:
+    # WHICH ENGINE talks to the model: "springai" (Spring AI ChatClient, the default) or "plain" (no Spring AI: the 00-plain-llm toolkit
+    # speaks HTTP to Anthropic directly). Same ports, same behaviour, different adapter. Restart after changing.
+    engine: ${LLM_ENGINE:springai}
+lab:
+  security:
+    api-key: ${LAB_API_KEY:}           # empty = no key needed. When set, send it in the X-Lab-Key header.
+    rate-limit-per-minute: 120         # per client address; 0 turns the limit off
+    open-get-paths: /engine              # readable without the key (GET only); everything else except the page and tooling is guarded
 logging:
   # LEARNING MODE: follow one request end to end by searching the console for its trace id (shown as [xxxxxxxx]).
   # Lines: trace.http (request in/out) | trace.observation (indented AI layers + timings) | SimpleLoggerAdvisor (full prompt/response) | our own steps.

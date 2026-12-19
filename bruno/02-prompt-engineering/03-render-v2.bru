@@ -1,0 +1,25 @@
+meta {
+  name: Render a chosen version (free)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{host}}:8082/prompts/render
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"x","version":"v2"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.version: eq v2
+  res.body.source: eq requested
+}
+
+docs {
+  A requested version wins over the active one and over A/B.
+}

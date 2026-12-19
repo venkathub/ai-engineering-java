@@ -39,7 +39,7 @@ public class ChatController {
         return chat.stream(q).map(ChatController::toEvent);
     }
 
-    private static ServerSentEvent<String> toEvent(StreamChunk chunk) {
+    static ServerSentEvent<String> toEvent(StreamChunk chunk) {
         return switch (chunk) {
             case StreamChunk.Text t -> ServerSentEvent.<String>builder(t.text()).build();
             case StreamChunk.Usage u -> ServerSentEvent.<String>builder("{\"in\":" + u.in() + ",\"out\":" + u.out() + "}").event("usage").build();

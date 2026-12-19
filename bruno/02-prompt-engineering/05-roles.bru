@@ -1,0 +1,25 @@
+meta {
+  name: Same text, two roles
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{host}}:8082/roles
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"The server restarted twice overnight because memory ran out.","roles":["lawyer","kindergarten teacher"],"maxWords":30}
+}
+
+assert {
+  res.status: eq 200
+  res.body[1].usage.inputTokens: gt 0
+  res.body[0].role: eq lawyer
+}
+
+docs {
+  One call per role on the same text.
+}

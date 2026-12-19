@@ -1,0 +1,91 @@
+package com.aiengineering.llm_fundamentals.infrastructure.springai;
+
+import com.aiengineering.llm_fundamentals.domain.model.ChatOutcome;
+import com.aiengineering.llm_fundamentals.domain.model.StreamChunk;
+import reactor.core.publisher.Flux;
+import com.aiengineering.llm_fundamentals.domain.port.OpenAiChat;
+import io.micrometer.observation.ObservationRegistry;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * {@link OpenAiChat} through Spring AI's {@link OpenAiChatModel}.
+ * <ul>
+ *   <li><b>Which</b>: per-request options REPLACE the model default, so every options object here sets {@code model(...)}.</li>
+ *   <li><b>How</b>: the chat model is built lazily on first use and wired to the shared observation registry, so its calls appear in the trace.</li>
+ *   <li><b>Who</b>: needs {@code OPENAI_API_KEY}; a missing key fails THIS call only.</li>
+ * </ul>
+ */
+@Component
+public class SpringAiOpenAiChat implements OpenAiChat {
+    private final String baseUrl;
+    private final String key;
+    private final String model;
+    private final ObservationRegistry registry;
+    private final java.time.Duration readTimeout;
+    private final int retries;
+    private volatile OpenAiChatModel chatModel;
+
+    @org.springframework.beans.factory.annotation.Autowired   // two constructors: tell Spring which one it may call
+    public SpringAiOpenAiChat(@Value("${spring.ai.openai.api-key:missing}") String key,
+                              @Value("${lab.openai-model:gpt-4o-mini}") String model,
+                              @Value("${lab.http.read-timeout-ms:60000}") int readTimeoutMs,
+                              @Value("${lab.http.max-attempts:3}") int maxAttempts,
+                              ObservationRegistry registry) {
+        this(key, model, null, readTimeoutMs, maxAttempts, registry);
+    }
+
+    /** A gateway that speaks the OpenAI API (OpenCode, AICredits): same adapter, other base URL, key and model. */
+    public SpringAiOpenAiChat(String key, String model, String baseUrl, int readTimeoutMs, int maxAttempts, ObservationRegistry registry) {
+        this.baseUrl = baseUrl;
+        this.readTimeout = java.time.Duration.ofMillis(readTimeoutMs);
+        this.retries = Math.max(0, maxAttempts - 1);
+        this.key = key;
+        this.model = model;
+        this.registry = registry;
+    }
+
+    @Override
+    public ChatOutcome call(String prompt, Double temperature, Double topP) {
+        var options = OpenAiChatOptions.builder().model(model);
+        if (temperature != null) options.temperature(temperature);
+        if (topP != null) options.topP(topP);
+        return ChatResponses.toOutcome(chatModel().call(new Prompt(prompt, options.build())));
+    }
+
+    @Override
+    public Flux<StreamChunk> stream(String prompt, Double temperature, Double topP) {
+        var options = OpenAiChatOptions.builder().model(model).streamUsage(true);
+        if (temperature != null) options.temperature(temperature);
+        if (topP != null) options.topP(topP);
+        var last = new java.util.concurrent.atomic.AtomicReference<org.springframework.ai.chat.metadata.Usage>();
+        Flux<StreamChunk> pieces = Flux.defer(() -> chatModel().stream(new Prompt(prompt, options.build())))
+                .doOnNext(r -> {
+                    var u = r.getMetadata() == null ? null : r.getMetadata().getUsage();
+                    if (u != null && u.getTotalTokens() != null && u.getTotalTokens() > 0) last.set(u);
+                })
+                .filter(r -> r.getResult() != null && r.getResult().getOutput() != null && r.getResult().getOutput().getText() != null
+                        && !r.getResult().getOutput().getText().isEmpty())
+                .map(r -> (StreamChunk) new StreamChunk.Text(r.getResult().getOutput().getText()));
+        return pieces.concatWith(Flux.defer(() -> {
+            var u = last.get();
+            return u == null ? Flux.<StreamChunk>empty() : Flux.just(new StreamChunk.Usage(u.getPromptTokens(), u.getCompletionTokens()));
+        }));
+    }
+
+    private OpenAiChatModel chatModel() {
+        if (key == null || key.isBlank() || "missing".equals(key)) throw new IllegalStateException("No API key is set for this provider (see .env)");
+        if (chatModel == null) {
+            var base = OpenAiChatOptions.builder().apiKey(key).model(model).timeout(readTimeout).maxRetries(retries);
+            if (baseUrl != null && !baseUrl.isBlank()) base.baseUrl(baseUrl);
+            chatModel = OpenAiChatModel.builder()
+                    .options(base.build())
+                    .observationRegistry(registry)
+                    .build();
+        }
+        return chatModel;
+    }
+}

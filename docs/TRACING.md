@@ -55,7 +55,7 @@ Code: shared library `00-trace-logging` (auto-configured into every module).
 Under every model step the API journal shows where its time went:
 
 ```
-Claude claude-sonnet-5-5   1.9 s   32 in / 11 out tokens   end_turn
+Claude claude-sonnet-5-5   via plain Java   1.9 s   32 in / 11 out tokens   end_turn
   via api.anthropic.com   HTTP 200   1.1 s
   phases   prepare 618 ms  |  network 1.1 s  |  finish 162 ms   (first call to api.anthropic.com since the app started: includes one-time Java warm-up)
 ```

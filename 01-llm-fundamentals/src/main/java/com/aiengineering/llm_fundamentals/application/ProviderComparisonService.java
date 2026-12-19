@@ -4,7 +4,7 @@ import com.aiengineering.llm_fundamentals.domain.model.ChatOutcome;
 import com.aiengineering.llm_fundamentals.domain.model.ProviderResult;
 import com.aiengineering.llm_fundamentals.domain.port.ChatProvider;
 import com.aiengineering.llm_fundamentals.domain.rule.Inputs;
-import com.aiengineering.llm_fundamentals.shared.Redact;
+import com.aiengineering.labguards.Redact;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -36,6 +36,13 @@ public class ProviderComparisonService {
         List<ProviderResult> out = new ArrayList<>();
         for (ChatProvider p : registry.all()) out.add(timed(p, prompt));
         return out;
+    }
+
+    /** One provider, streamed. The provider id comes from the registry, so an unknown id is a clear error and not a guess. */
+    public reactor.core.publisher.Flux<com.aiengineering.llm_fundamentals.domain.model.StreamChunk> stream(String providerId, String prompt) {
+        Inputs.question(prompt, Inputs.QUESTION_LAB);
+        log.debug("stream: provider {} (streamed)", providerId);
+        return registry.get(providerId).stream(prompt);
     }
 
     private ProviderResult timed(ChatProvider p, String prompt) {

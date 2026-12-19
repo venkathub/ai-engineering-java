@@ -229,6 +229,17 @@ final class ApiJournal {
     }
 
     /** One plain-words line for a step, or null for internal plumbing that would only confuse a learner. */
+    /** Which implementation served a model call, as the lab's engine switch names it; null when the app has no switch (modules 04 and up). */
+    private static String engineLabel(String engine, String provider) {
+        if (engine == null || engine.isBlank()) return null;
+        return switch (engine) {
+            case "springai" -> "Spring AI";
+            case "plain" -> "plain Java";
+            case "sdk" -> provider != null && java.util.Set.of("openai", "opencode", "aicredits").contains(provider) ? "OpenAI SDK" : "Anthropic SDK";   // the official SDK is the vendor's own
+            default -> line(engine, 20);
+        };
+    }
+
     private static String stepLine(TraceStore.SpanDto sp, boolean sub) {
         Map<String, String> a = sp.attrs();
         String time = sp.durationMs() < 0 ? "still running" : human(sp.durationMs());
@@ -236,11 +247,14 @@ final class ApiJournal {
         switch (sp.name()) {
             case "gen_ai.client.operation" -> {
                 boolean embed = "embedding".equals(a.get("gen_ai.operation.name")) || "embeddings".equals(a.get("gen_ai.operation.name"));
-                StringBuilder r = new StringBuilder(embed ? "Embedding model " : provider(a) + " ").append(line(a.getOrDefault("gen_ai.request.model", "model"), 60)).append("   ").append(time);
+                StringBuilder r = new StringBuilder(embed ? "Embedding model " : provider(a) + " ").append(line(a.getOrDefault("gen_ai.request.model", "model"), 60));
+                String engine = engineLabel(a.get("app.llm.engine"), a.get("gen_ai.system"));
+                if (engine != null) r.append("   via ").append(engine);
+                r.append("   ").append(time);
                 String in = a.get("gen_ai.usage.input_tokens"), out = a.get("gen_ai.usage.output_tokens");
                 if (in != null || out != null) r.append("   ").append(in == null ? "?" : line(in, 12)).append(" in").append(embed ? " tokens" : " / " + (out == null ? "?" : line(out, 12)) + " out tokens");
                 String fin = a.get("gen_ai.response.finish_reasons");
-                if (fin != null && !fin.isBlank()) r.append("   ").append(line(fin.replaceAll("[\\[\\]\"]", ""), 40));
+                if (fin != null && !fin.isBlank()) r.append("   ").append(line(fin.replaceAll("[\\[\\]\"]", "").toLowerCase(java.util.Locale.ROOT), 40));   // providers differ in case (STOP vs stop)
                 return r.append(err).toString();
             }
             case "db.vector.client.operation" -> { return "Vector search" + (a.containsKey("db.system") ? " (" + line(a.get("db.system"), 30) + ")" : "") + "   " + time + err; }
@@ -266,7 +280,7 @@ final class ApiJournal {
     private static String provider(Map<String, String> a) {
         String sys = a.get("gen_ai.system");
         if (sys == null) return "Model";
-        return switch (sys) { case "anthropic" -> "Claude"; case "openai" -> "OpenAI"; default -> line(sys, 20); };
+        return switch (sys) { case "anthropic" -> "Claude"; case "openai" -> "OpenAI"; case "opencode" -> "OpenCode"; case "aicredits" -> "AICredits"; default -> line(sys, 20); };
     }
 
     private static String statusWord(int s) {
@@ -407,7 +421,7 @@ final class ApiJournal {
 
     private static final Pattern JSON_SECRET = Pattern.compile(
             "(?i)(\"(?:api[-_]?key|password|passwd|secret|authorization|access[-_]?token|refresh[-_]?token|token|x-lab-key)\"\\s*:\\s*)\"(?:\\\\.|[^\"\\\\])*\"");
-    private static final Pattern KEY_TOKEN = Pattern.compile("\\bsk-[A-Za-z0-9_-]{16,}");
+    private static final Pattern KEY_TOKEN = Pattern.compile("\\boc_sk_[A-Za-z0-9_-]{16,}|\\bsk-[A-Za-z0-9_-]{16,}");
     private static final Pattern BEARER = Pattern.compile("(?i)\\bbearer\\s+[A-Za-z0-9._~+/=-]{8,}");
     private static final Pattern QUERY_SECRET = Pattern.compile(
             "(?i)((?:^|&)(?:api[-_]?key|key|password|secret|token|access[-_]?token)=)[^&]*");

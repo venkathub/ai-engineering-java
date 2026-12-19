@@ -1,0 +1,25 @@
+meta {
+  name: Classify few-shot
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{host}}:8082/classify
+  body: json
+  auth: none
+}
+
+body:json {
+  {"ticket":"I was charged twice this month","fewShot":true}
+}
+
+assert {
+  res.status: eq 200
+  res.body.examplesUsed: eq 3
+  res.body.label: eq BILLING
+}
+
+docs {
+  Three worked examples first. More input tokens, steadier format.
+}

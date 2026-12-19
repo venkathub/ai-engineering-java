@@ -1,149 +1,172 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>03 - Structured Output - Playground</title>
+<title>03 Structured output</title><link rel="stylesheet" href="/labkit/lab.css">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2230;--mut:#667085;--line:#e2e5ea;--acc:#3b5bdb;--ok:#2f9e44;--bad:#e03131;--warn:#e8890c}
-@media(prefers-color-scheme:dark){:root{--bg:#12141a;--card:#1b1f29;--ink:#e8eaf0;--mut:#9aa3b2;--line:#2c3240;--acc:#7c93ff}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-header{padding:1.2rem 1.5rem;border-bottom:1px solid var(--line);background:var(--card)}
-h1{margin:0 0 .2rem;font-size:1.35rem}.sub{color:var(--mut)}
-nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.7rem 1.5rem;border-bottom:1px solid var(--line)}
-nav a{padding:.15rem .55rem;border:1px solid var(--line);border-radius:999px;color:var(--mut);text-decoration:none;font-size:.8rem;background:var(--card)}
-nav a.cur{background:var(--acc);color:#fff;border-color:var(--acc)}
-main{max-width:900px;margin:1rem auto;padding:0 1rem}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:1rem}
-.card h2{margin:0;font-size:1.05rem}.m{font:600 .75rem ui-monospace,monospace;padding:.1rem .4rem;border-radius:4px;background:var(--acc);color:#fff;margin-right:.4rem}
-.path{font-family:ui-monospace,monospace;color:var(--mut);font-size:.85rem}
-.badge{font-size:.7rem;padding:.05rem .45rem;border-radius:999px;border:1px solid var(--line);margin-left:.4rem}
-.badge.free{color:var(--ok);border-color:var(--ok)}.badge.cost{color:var(--warn);border-color:var(--warn)}
-.tip{background:rgba(59,91,219,.08);border-left:3px solid var(--acc);padding:.35rem .6rem;margin:.6rem 0;font-size:.85rem;border-radius:0 6px 6px 0}
-label{display:block;font-size:.8rem;color:var(--mut);margin:.55rem 0 .15rem}
-input[type=text],input[type=number],textarea{width:100%;padding:.45rem .55rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
-textarea{min-height:5.2rem;font-family:ui-monospace,monospace;font-size:.85rem}
-button{margin-top:.7rem;padding:.45rem 1rem;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
-button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc);margin-left:.4rem}
-button:disabled{opacity:.5;cursor:wait}
-pre{margin:.7rem 0 0;padding:.7rem;border-radius:6px;background:var(--bg);border:1px solid var(--line);white-space:pre-wrap;word-break:break-word;max-height:380px;overflow:auto;font-size:.85rem}
-.meta{font-size:.78rem;margin-top:.5rem;color:var(--mut)}.s2{color:var(--ok)}.s4{color:var(--warn)}.s5{color:var(--bad)}
-#health{font-size:.8rem}.up{color:var(--ok)}.down{color:var(--bad)}
-</style></head><body>
-<header><h1>03 - Structured Output</h1><div class="sub">Turn messy text into a typed Java record, then validate it. LLM output is untrusted input.</div>
-<div class="sub" style="margin-top:.4rem">Needs: <b>ANTHROPIC_API_KEY</b> &middot; Port 8083 &middot; <span id="health">checking...</span></div></header>
-<nav id="nav"></nav><main id="main"></main>
-<script>
-const M = {"dir": "03-structured-output", "port": 8083, "title": "03 - Structured Output", "intro": "Turn messy text into a typed Java record, then validate it. LLM output is untrusted input.", "needs": "ANTHROPIC_API_KEY", "requests": [{"id": "extract", "name": "Extract invoice", "method": "POST", "path": "/extract", "desc": "Text in, typed InvoiceData out, plus validation violations.", "fields": [{"name": "text", "default": "ACME Corp - Invoice INV-2041 dated 3 Mar. 2 x Widget @ 15.00, 1 x Gadget @ 20.00. Total due: 50.00 USD", "type": "area", "in": "b", "label": "text"}], "cost": "LLM", "body": "json", "kind": "http", "mcp": null, "tip": "Then try text that is NOT an invoice and watch violations appear.", "asserts": [], "status": 200}]};
-const MODS = [{"dir": "01-llm-fundamentals", "port": 8081, "title": "01 - LLM Fundamentals"}, {"dir": "02-prompt-engineering", "port": 8082, "title": "02 - Prompt Engineering"}, {"dir": "03-structured-output", "port": 8083, "title": "03 - Structured Output"}, {"dir": "04-chat-memory", "port": 8084, "title": "04 - Chat Memory"}, {"dir": "05-embeddings", "port": 8085, "title": "05 - Embeddings"}, {"dir": "06-rag-basics", "port": 8086, "title": "06 - RAG Basics"}, {"dir": "07-rag-advanced", "port": 8087, "title": "07 - Advanced RAG"}, {"dir": "08-tool-calling", "port": 8088, "title": "08 - Tool Calling"}, {"dir": "09-agents", "port": 8089, "title": "09 - Agents & Workflows"}, {"dir": "10-mcp-server", "port": 8090, "title": "10 - MCP Server"}, {"dir": "11-mcp-client", "port": 8091, "title": "11 - MCP Client"}, {"dir": "12-guardrails-security", "port": 8092, "title": "12 - Guardrails & Security"}, {"dir": "13-evaluation", "port": 8093, "title": "13 - Evaluation"}, {"dir": "14-observability-cost", "port": 8094, "title": "14 - Observability & Cost"}, {"dir": "15-resilience-caching", "port": 8095, "title": "15 - Resilience & Caching"}, {"dir": "16-multimodal", "port": 8096, "title": "16 - Multimodal (Vision)"}, {"dir": "17-multi-provider", "port": 8097, "title": "17 - Multi-Provider"}, {"dir": "18-capstone-support-desk", "port": 8098, "title": "18 - Capstone Support Desk"}];
-const $ = (s, el=document) => el.querySelector(s);
-document.getElementById('nav').innerHTML = MODS.map(m => `<a class="${m.dir===M.dir?'cur':''}" href="http://localhost:${m.port}/" title="${m.title}">${m.dir.split('-')[0]}</a>`).join('');
-fetch('/actuator/health').then(r=>r.json()).then(j=>{const h=$('#health');h.textContent=j.status;h.className=j.status==='UP'?'up':'down'}).catch(()=>{$('#health').textContent='unreachable';$('#health').className='down'});
-let mcpSession = null;
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.tabs button{font:inherit;font-size:13px;border:1px solid var(--line2);background:var(--surface);color:var(--text);border-radius:8px;padding:5px 11px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--core);border-color:var(--core);color:#fff}.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px}.row>div{flex:1 1 130px;min-width:0}.row input,.row select{width:100%;box-sizing:border-box}
+.pre{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--soft);font:12.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
+.vio{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--badbg);color:var(--bad);font-size:13px}.good{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--okbg);color:var(--ok);font-size:13px}
+.verdict{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;margin-left:6px}.verdict.bad{background:var(--badbg);color:var(--bad)}.verdict.ok{background:var(--okbg);color:var(--ok)}
+.kv{font-size:12.5px;color:var(--muted);margin-top:4px}.cmp h3{margin:0 0 4px;font-size:13.5px}
+</style></head>
+<body><div class="lab-wrap">
+<!-- WHAT: typed output from an LLM: the JSON schema, extraction into records, rules plus retry, enums, lists, and what a broken reply looks like.
+     WHY: code downstream needs data, not prose. A reply that parses can still be wrong, so every result here is checked against business rules.
+     WHEN: station 03 on the Core line, after prompt engineering. WHERE: needs ANTHROPIC_API_KEY; the "free" buttons call no model. -->
+<div class="top"><span class="line-chip" style="background:var(--core)"></span><h1>03 Structured output</h1>
+  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span class="badge" id="eng" hidden></span><span style="flex:1"></span>
+  <button class="btn sm" id="mb" type="button" aria-expanded="false">Course map</button></div>
+<div id="map" hidden></div>
+<div class="grid2">
+  <div class="stack">
+    <div class="card">
+      <div role="tablist" class="tabs" aria-label="Concepts" id="tabs"></div>
+      <div class="err" id="err" hidden></div>
 
-function field(req, f) {
-  const id = `${req.id}__${f.name}`;
-  let input;
-  if (f.type === 'area' || f.type === 'lines' || f.type === 'json') input = `<textarea id="${id}"></textarea>`;
-  else if (f.type === 'check') input = `<input type="checkbox" id="${id}">`;
-  else if (f.type === 'file') input = `<input type="file" id="${id}">`;
-  else input = `<input type="${f.type==='number'?'number':'text'}" step="any" id="${id}">`;
-  const hint = f.type==='lines' ? ' (one per line)' : f.type==='json' ? ' (JSON)' : '';
-  return `<label for="${id}">${f.label}${hint}</label>${input}`;
-}
-function val(req, f) {
-  const el = document.getElementById(`${req.id}__${f.name}`);
-  if (f.type === 'check') return el.checked;
-  if (f.type === 'file') return el.files[0] || null;
-  if (f.type === 'lines') return el.value.split('\n').map(s=>s.trim()).filter(Boolean);
-  if (f.type === 'json') return JSON.parse(el.value);
-  if (f.type === 'number') return el.value === '' ? null : Number(el.value);
-  return el.value;
-}
-function render() {
-  $('#main').innerHTML = M.requests.map(req => `
-   <div class="card" id="c_${req.id}">
-    <h2><span class="m">${req.method}</span>${req.name}<span class="badge ${req.cost==='free'?'free':'cost'}">${req.cost==='free'?'free':req.cost+' (costs tokens)'}</span></h2>
-    <div class="path">${req.path}</div><p style="margin:.4rem 0">${req.desc}</p>
-    ${req.tip?`<div class="tip">Try: ${req.tip}</div>`:''}
-    ${req.fields.map(f=>field(req,f)).join('')}
-    <button data-run="${req.id}">Send</button><button class="sec" data-curl="${req.id}">Copy curl</button>
-    <div class="meta" id="m_${req.id}"></div><pre id="o_${req.id}" hidden></pre>
-   </div>`).join('');
-  M.requests.forEach(req => req.fields.forEach(f => {
-    const el = document.getElementById(`${req.id}__${f.name}`);
-    if (f.type==='check') el.checked = !!f.default; else if (f.type!=='file') el.value = f.type==='lines' ? String(f.default) : f.default;
-  }));
-  document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => run(M.requests.find(r=>r.id===b.dataset.run), b));
-  document.querySelectorAll('[data-curl]').forEach(b => b.onclick = () => copyCurl(M.requests.find(r=>r.id===b.dataset.curl)));
-}
-function build(req) {
-  let path = req.path, q = new URLSearchParams(), body = {};
-  const parts = new FormData();
-  for (const f of req.fields) {
-    const v = val(req, f);
-    if (f.in === 'p') path = path.replace(`{${f.name}}`, encodeURIComponent(v));
-    else if (f.in === 'q') { if (v !== null && v !== '') q.append(f.name, v); }
-    else { if (v !== null && v !== '') body[f.name] = v; if (v !== null) parts.append(f.name, f.type==='file'?v:String(v)); }
-  }
-  const url = path + (q.toString() ? '?' + q : '');
-  return {url, body, parts};
-}
-function show(req, status, ms, text) {
-  const m = $('#m_'+req.id), o = $('#o_'+req.id);
-  m.innerHTML = `<span class="s${String(status)[0]}">HTTP ${status}</span> &middot; ${ms} ms`;
-  let shown = text; try { shown = JSON.stringify(JSON.parse(text), null, 2); } catch {}
-  o.textContent = shown; o.hidden = false;
-}
-function sseJson(text) { // MCP answers as SSE ("data: {...}") or plain JSON
-  const line = text.split('\n').find(l => l.startsWith('data:'));
-  return line ? line.slice(5).trim() : text;
-}
-async function mcp(method, params, sessionNeeded=true) {
-  const headers = {'Content-Type':'application/json','Accept':'application/json, text/event-stream'};
-  if (mcpSession) headers['Mcp-Session-Id'] = mcpSession;
-  const res = await fetch('/mcp', {method:'POST', headers, body: JSON.stringify(method.startsWith('notifications/') ? {jsonrpc:'2.0',method,params} : {jsonrpc:'2.0',id:Date.now(),method,params})});
-  const sid = res.headers.get('Mcp-Session-Id'); if (sid) mcpSession = sid;
-  return {res, text: await res.text()};
-}
-async function run(req, btn) {
-  btn.disabled = true; const t0 = performance.now();
+      <section data-p="schema" role="tabpanel">
+        <div class="why"><b>The schema is part of every prompt.</b> Spring AI turns your record into a JSON schema and appends it to the prompt, so you pay for it as input tokens on every call. Free to look at.</div>
+        <div class="btns"><button class="btn primary" id="sch" type="button">Show the schemas</button><span class="free">free</span></div>
+        <div id="schout"></div>
+      </section>
+
+      <section data-p="inv" role="tabpanel" hidden>
+        <div class="why"><b>Typed extraction + rules + retry.</b> Text in, an <code>InvoiceData</code> record out. A reply can parse and still be wrong (a missing currency, an invented number), so rules check it. With retry on, the problems are sent back once.</div>
+        <label class="f" for="itxt">Invoice text</label><textarea id="itxt" maxlength="20000"></textarea>
+        <div class="chips" id="ichips"></div>
+        <label class="f"><input type="checkbox" id="iretry"> Retry once with the problems named</label>
+        <div class="btns"><button class="btn primary" id="iex" type="button">Extract</button><span class="cost">1 call, or 2 with retry</span></div>
+        <div id="iout"></div>
+      </section>
+
+      <section data-p="tri" role="tabpanel" hidden>
+        <div class="why"><b>Enums.</b> A closed set (<code>BILLING, TECHNICAL, ACCOUNT, OTHER</code>) goes into the schema as the allowed values. An unknown value fails parsing instead of slipping through as free text.</div>
+        <label class="f" for="tmsg">Support message</label><textarea id="tmsg" maxlength="20000"></textarea>
+        <div class="chips" id="tchips"></div>
+        <label class="f"><input type="checkbox" id="tretry"> Retry once with the problems named</label>
+        <div class="btns"><button class="btn primary" id="tri" type="button">Triage</button><span class="cost">1 call, or 2 with retry</span></div>
+        <div id="tout"></div>
+      </section>
+
+      <section data-p="lst" role="tabpanel" hidden>
+        <div class="why"><b>Lists and missing values.</b> One text can hold zero, one or many items. Owner and due are <code>null</code> when the notes do not say, and an empty list is a valid answer. Try the notes with no tasks.</div>
+        <label class="f" for="ltxt">Meeting notes</label><textarea id="ltxt" maxlength="20000"></textarea>
+        <div class="chips" id="lchips"></div>
+        <div class="btns"><button class="btn primary" id="lex" type="button">Extract action items</button><span class="cost">1 call</span></div>
+        <div id="lout"></div>
+      </section>
+
+      <section data-p="bad" role="tabpanel" hidden>
+        <div class="why"><b>Failure modes (free).</b> Paste what a model might reply and see how the real parser reacts. Real replies arrive with fences, chatty prose, strings where numbers belong, or values missing.</div>
+        <label class="f" for="ptxt">A model reply</label><textarea id="ptxt" maxlength="20000"></textarea>
+        <div class="chips" id="pchips"></div>
+        <div class="btns"><button class="btn primary" id="pbtn" type="button">Parse it</button><span class="free">free</span></div>
+        <div id="pout"></div>
+      </section>
+    </div>
+  </div>
+  <div class="card" id="insp"></div>
+</div>
+</div>
+<script src="/labkit/lab.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const showErr = m => { const e = $('#err'); e.textContent = m || ''; e.hidden = !m; };
+// Access key: only needed when the server runs with LAB_API_KEY. Save it once in the browser console: localStorage.labKey = 'your key'
+const keyHdr = () => { const k = localStorage.getItem('labKey'); return k ? {'X-Lab-Key': k} : {}; };
+const tokens = u => u ? u.inputTokens + ' in / ' + u.outputTokens + ' out tokens' : '';
+fetch('/actuator/health').then(r => r.json()).then(j => { $('#dot').className = 'dot ' + (j.status === 'UP' ? 'up' : 'down'); $('#dt').textContent = j.status === 'UP' ? 'running on :' + location.port : j.status; }).catch(() => { $('#dt').textContent = 'unreachable'; });
+Lab.courseMap($('#map'), '03');
+$('#mb').addEventListener('click', () => { const h = $('#map').hidden; $('#map').hidden = !h; $('#mb').setAttribute('aria-expanded', String(h)); });
+const ins = Lab.inspector($('#insp'));
+
+const TABS = [['schema', 'Schema'], ['inv', 'Invoice + retry'], ['tri', 'Enums'], ['lst', 'Lists'], ['bad', 'Failure modes']];
+TABS.forEach(([id, label], i) => { const b = el('button', '', label); b.type = 'button'; b.role = 'tab'; b.dataset.t = id; b.setAttribute('aria-selected', String(i === 0)); $('#tabs').append(b); });
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; showErr('');
+  document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  document.querySelectorAll('section[data-p]').forEach(s => { s.hidden = s.dataset.p !== b.dataset.t; }); });
+
+async function api(url, body, buttons) {
+  showErr(''); (buttons || []).forEach(b => b.disabled = true); ins.busy();
   try {
-    const {url, body, parts} = build(req);
-    if (req.kind === 'mcp') {
-      if (!mcpSession && req.mcp.method !== 'initialize') {
-        await mcp('initialize', {protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'playground',version:'1'}});
-        await mcp('notifications/initialized', {});
-      }
-      const params = req.mcp.tool ? {name: req.mcp.tool, arguments: body} : req.mcp.params;
-      const {res, text} = await mcp(req.mcp.method, params);
-      if (req.mcp.method === 'initialize') await mcp('notifications/initialized', {});
-      show(req, res.status, Math.round(performance.now()-t0), sseJson(text) + (mcpSession ? `\n\n(session: ${mcpSession})` : ''));
-    } else if (req.kind === 'stream') {
-      const res = await fetch(url, {headers:{Accept:'text/event-stream'}});
-      const o = $('#o_'+req.id); o.hidden = false; o.textContent = '';
-      const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
-      while (true) { const {done, value} = await rd.read(); if (done) break;
-        buf += dec.decode(value, {stream:true}); const lines = buf.split('\n'); buf = lines.pop();
-        for (const l of lines) if (l.startsWith('data:')) o.textContent += l.slice(5).replace(/^ /,''); else if (l==='') {} }
-      $('#m_'+req.id).innerHTML = `<span class="s${String(res.status)[0]}">HTTP ${res.status}</span> &middot; ${Math.round(performance.now()-t0)} ms (streamed)`;
-    } else {
-      const opt = {method: req.method, headers: {}};
-      if (req.method !== 'GET' && req.body === 'json') { opt.headers['Content-Type']='application/json'; opt.body = JSON.stringify(body); }
-      else if (req.body === 'text') { opt.headers['Content-Type']='text/plain'; opt.body = String(Object.values(body)[0] ?? ''); }
-      else if (req.body === 'multipart') opt.body = parts;
-      const res = await fetch(url, opt); const text = await res.text();
-      show(req, res.status, Math.round(performance.now()-t0), text);
-      const tid = res.headers.get('X-Trace-Id');
-      if (tid) $('#m_'+req.id).innerHTML += ` &middot; trace id <b>${tid}</b> (search it in the IntelliJ console)`;
-    }
-  } catch (e) { show(req, 'ERR', Math.round(performance.now()-t0), String(e)); }
-  btn.disabled = false;
+    const r = await Lab.call(url, body === undefined ? {headers: keyHdr()} : {method: 'POST', headers: {'Content-Type': 'application/json', ...keyHdr()}, body: JSON.stringify(body)});
+    if (!r.ok) { const m = (r.json && r.json.error) || ('HTTP ' + r.status); showErr(r.status === 401 ? m + " In the browser console run: localStorage.labKey = 'your key'" : m); ins.empty(); return null; }
+    const t = await Lab.loadTrace(r.traceId); if (t && t.spans && t.spans.length) ins.show(t); else ins.empty('This call used no model, so there is no model trace. That is the point of the free buttons.');
+    return r.json;
+  } catch (e) { showErr('Request failed: ' + e.message); ins.empty(); return null; }
+  finally { (buttons || []).forEach(b => b.disabled = false); }
 }
-function copyCurl(req) {
-  const {url, body} = build(req); let c = `curl -s -X ${req.method} 'http://localhost:${M.port}${url}'`;
-  if (req.kind === 'mcp') c = '# MCP needs a session; use the page or Bruno collection';
-  else if (req.method !== 'GET' && req.body === 'json') c += ` -H 'Content-Type: application/json' -d '${JSON.stringify(body).replace(/'/g,"'\\''")}'`;
-  else if (req.body === 'text') c += ` -H 'Content-Type: text/plain' -d '${String(Object.values(body)[0]??'').replace(/'/g,"'\\''")}'`;
-  else if (req.body === 'multipart') c += ' -F file=@yourfile  # adjust field name';
-  navigator.clipboard.writeText(c); $('#m_'+req.id).textContent = 'curl copied to clipboard';
+function samples(box, target, list) { list.forEach(([label, text]) => { const c = el('button', 'chip', label); c.type = 'button'; c.addEventListener('click', () => { target.value = text; }); box.append(c); }); }
+const val = (id, what) => { const v = $(id).value.trim(); if (!v) { showErr('Enter ' + what + ' first.'); return null; } return v; };
+
+// ---- 1 schema
+$('#sch').addEventListener('click', async () => { const r = await api('/schemas', undefined, [$('#sch')]); if (!r) return; const box = $('#schout'); box.replaceChildren();
+  r.forEach(x => { box.append(el('h2', '', x.name + '  (about ' + x.approxTokens + ' tokens)'), el('div', 'kv', x.description), el('div', 'pre', JSON.stringify(JSON.parse(x.jsonSchema), null, 2))); });
+  box.append(el('div', 'kv', 'Token estimate is characters / 4. Compare it with the input tokens of a real call on the other tabs.')); });
+
+// ---- outcome renderer shared by the three extraction tabs
+function drawOutcome(box, r, fmt) {
+  box.replaceChildren();
+  box.append(el('div', r.valid ? 'good' : 'vio', r.valid ? 'Valid: every rule passed.' : 'Not valid: ' + r.violations.join('; ')));
+  if (r.value !== null && r.value !== undefined) { box.append(el('h2', '', 'Result'), el('div', 'pre', fmt ? fmt(r.value) : JSON.stringify(r.value, null, 2))); }
+  box.append(el('h2', '', 'Attempts (' + r.attempts.length + ')'));
+  r.attempts.forEach((a, i) => { const t = 'Attempt ' + (i + 1) + ': ' + (a.error ? 'could not parse (' + a.error + ')' : a.violations.length ? 'broke ' + a.violations.length + ' rule(s): ' + a.violations.join('; ') : 'all rules passed') + (a.usage.inputTokens ? '  [' + tokens(a.usage) + ']' : ''); box.append(el('div', 'kv', t)); });
+  box.append(el('div', 'kv', 'Total: ' + tokens(r.usage)));
 }
-render();
+
+// ---- 2 invoice
+const INV = 'ACME Corp - Invoice INV-2041 dated 3 Mar. 2 x Widget @ 15.00, 1 x Gadget @ 20.00. Total due: 50.00 USD';
+const NOCUR = 'Invoice INV-77 from Blue Bay Traders. 3 pallets of tea. Amount payable: 1,240.50';
+const NOTINV = 'Hi team, lunch is at 1pm on Friday. Please bring your own mug.';
+$('#itxt').value = INV; samples($('#ichips'), $('#itxt'), [['Clean invoice', INV], ['No currency stated', NOCUR], ['Not an invoice', NOTINV]]);
+$('#iex').addEventListener('click', async () => { const t = val('#itxt', 'invoice text'); if (!t) return; const r = await api('/extract', {text: t, retry: $('#iretry').checked}, [$('#iex')]); if (r) drawOutcome($('#iout'), r); });
+
+// ---- 3 triage
+$('#tmsg').value = 'I was charged twice this month and support has not replied for three days.';
+samples($('#tchips'), $('#tmsg'), [['Billing, urgent', 'I was charged twice this month and support has not replied for three days.'], ['Technical', 'The export button does nothing on Safari. Chrome works.'], ['Just a question', 'Do you plan to add a dark mode?'], ['Vague', 'it is broken']]);
+$('#tri').addEventListener('click', async () => { const t = val('#tmsg', 'a message'); if (!t) return; const r = await api('/triage', {message: t, retry: $('#tretry').checked}, [$('#tri')]); if (r) drawOutcome($('#tout'), r); });
+
+// ---- 4 list
+const NOTES = 'Standup 12 Mar. Asha will send the revised deck to the client by Friday. Ravi to book the review room. We agreed the launch date is still open. Someone needs to update the runbook.';
+const CHAT = 'Great energy today. Everyone agreed the demo went well and the team lunch was nice.';
+$('#ltxt').value = NOTES; samples($('#lchips'), $('#ltxt'), [['Notes with tasks', NOTES], ['Notes with no tasks', CHAT]]);
+$('#lex').addEventListener('click', async () => { const t = val('#ltxt', 'meeting notes'); if (!t) return; const r = await api('/actions', {notes: t, retry: false}, [$('#lex')]); if (!r) return;
+  drawOutcome($('#lout'), r, v => v.length ? v.map((a, i) => (i + 1) + '. ' + a.task + '\n   owner: ' + (a.owner === null ? 'null (not stated)' : a.owner) + '   due: ' + (a.due === null ? 'null (not stated)' : a.due)).join('\n') : '[] (an empty list is valid: no action items)'); });
+
+// ---- 5 failure modes
+const GOOD = '{"vendor":"ACME","invoiceNumber":"INV-2041","total":50.00,"currency":"USD","lineItems":["2 x Widget"]}';
+const P = [['Perfect JSON', GOOD], ['Wrapped in a fence', '```json\n' + GOOD + '\n```'], ['Chatty prefix', 'Sure! Here is the invoice you asked for:\n' + GOOD],
+  ['Number as text', '{"vendor":"ACME","invoiceNumber":"INV-2041","total":"fifty dollars","currency":"USD"}'], ['Missing fields', '{"vendor":"ACME"}'], ['Lower-case currency', '{"vendor":"ACME","invoiceNumber":"1","total":5,"currency":"usd"}'], ['Cut off', '{"vendor":"ACME","invoiceNumber":"INV-20']];
+$('#ptxt').value = P[1][1]; samples($('#pchips'), $('#ptxt'), P);
+$('#pbtn').addEventListener('click', async () => { const t = val('#ptxt', 'a reply'); if (!t) return; const r = await api('/parse', {text: t}, [$('#pbtn')]); if (!r) return; const box = $('#pout'); box.replaceChildren();
+  if (!r.ok) { box.append(el('div', 'vio', 'Cannot parse: ' + r.error), el('div', 'kv', 'In the real flow this triggers a retry with feedback, or a human review. It never reaches business code.')); return; }
+  if (r.fencesRemoved) box.append(el('div', 'kv', 'A markdown fence was found and stripped before parsing.'));
+  box.append(el('div', r.violations.length ? 'vio' : 'good', r.violations.length ? 'Parsed, but breaks rules: ' + r.violations.join('; ') : 'Parsed and every rule passed.'), el('div', 'pre', JSON.stringify(r.invoice, null, 2)));
+  box.append(el('div', 'kv', 'Parsing is not validation: a reply can fit the type and still be unusable.')); });
+// Engine switch: the badge is a dropdown. Changing it calls POST URL, applies to the whole running app and is not saved (a restart returns to LLM_ENGINE).
+(function () {
+  const URL_ = '/engine', LABELS = {springai: 'Spring AI', plain: 'plain Java', sdk: 'official SDK'};
+  const st = document.createElement('style');
+  st.textContent = '#eng select{background:transparent;color:inherit;border:0;font:inherit;cursor:pointer;outline:none}#eng select option{color:#111;background:#fff}';
+  document.head.appendChild(st);
+  const e = document.getElementById('eng'), hdr = () => { const k = localStorage.getItem('labKey'); return k ? {'X-Lab-Key': k} : {}; };
+  function draw(j) {
+    e.innerHTML = 'engine: <select aria-label="Engine that talks to the model"></select>';
+    const sel = e.querySelector('select');
+    for (const n of j.available) { const o = document.createElement('option'); o.value = n; o.textContent = LABELS[n] || n; o.selected = n === j.engine; sel.appendChild(o); }
+    e.title = 'Which engine talks to the model: ' + j.description + '. Change it here; it applies to the whole running app until restart.';
+    e.hidden = false;
+    sel.onchange = async () => {
+      sel.disabled = true;
+      try {
+        const r = await fetch(URL_, {method: 'POST', headers: {'Content-Type': 'application/json', ...hdr()}, body: JSON.stringify({engine: sel.value})});
+        const b = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error((b && b.error) || ('HTTP ' + r.status + (r.status === 401 ? " - set localStorage.labKey = 'your key'" : '')));
+        draw(b);
+      } catch (err) { alert('Could not switch engine: ' + err.message); sel.value = j.engine; sel.disabled = false; }
+    };
+  }
+  fetch(URL_, {headers: hdr()}).then(r => r.json()).then(draw).catch(() => { /* badge stays hidden */ });
+})();
 </script></body></html>

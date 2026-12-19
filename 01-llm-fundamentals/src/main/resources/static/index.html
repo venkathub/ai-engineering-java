@@ -64,8 +64,28 @@
 .srange{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;margin:6px 0}.srange input[type=range]{flex:1;min-width:110px;width:auto;padding:0}
 .prow2{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:4px 0;font-size:13px}
 .rolerow{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:6px;margin:4px 0;align-items:start}.rolerow select{width:auto}
-.rgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-@media (max-width:520px){.rgrid{grid-template-columns:1fr}}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:8px;margin-top:10px}
+/* long answers stay compact inside a card (fade at the bottom); the full text opens in the popup window */
+.rcard,.tcard,.scard{min-width:0}
+.rcard .tans,.tcard .tans{max-height:9.5em;overflow:hidden;font-size:14px;line-height:1.5}
+.rcard .tans.clip,.tcard .tans.clip{-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.rcard .tkbox{min-height:0;max-height:11em;overflow:auto}
+/* popup window (one shared <dialog>) + the small button that opens it */
+.xhost{position:relative}
+.xhost>.small.muted:first-child{padding-right:26px}
+.xbtn{position:absolute;top:4px;right:4px;width:24px;height:24px;padding:0;line-height:1;font-size:14px;border:1px solid var(--line2);border-radius:6px;background:var(--surface);color:var(--muted);cursor:pointer;opacity:.75}
+.xbtn:hover,.xbtn:focus-visible{opacity:1;color:var(--text);border-color:var(--accent)}
+.tkbox.xhost{padding-right:32px}
+dialog#pop{width:min(780px,94vw);max-height:86vh;padding:0;border:1px solid var(--line2);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 18px 50px rgba(0,0,0,.45)}
+dialog#pop::backdrop{background:rgba(0,0,0,.55)}
+dialog#pop[open]{display:flex;flex-direction:column}
+.phead{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line2)}
+.phead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.pbody{padding:12px 16px 16px;overflow:auto;min-height:0}
+.pbody .xbtn,.pbody .tipb,.pbody .btn{display:none}   /* a copy is read-only: its buttons would do nothing */
+.pbody *{max-height:none!important}
+.pbody .tans,.pbody .tkbox{overflow:visible!important;-webkit-mask-image:none!important;mask-image:none!important;font-size:16px;line-height:1.7}
+.pbody .rcard,.pbody .tcard,.pbody .scard{border:0;padding:0}
 .rcard{border:1px solid var(--line2);border-radius:10px;padding:8px 10px}.rcard .tans{white-space:pre-wrap}
 .bud{position:relative;height:18px;background:var(--soft);border-radius:6px;overflow:hidden;margin:4px 0}
 .bud i{position:absolute;left:0;top:0;bottom:0;display:block}
@@ -126,7 +146,7 @@
 <!-- WHAT: first contact with a language model. WHY: see tokens, streaming, temperature and cost with your own eyes before building anything bigger.
      WHEN: start of the course. WHERE: station 01 on the Core GenAI line. -->
 <div class="top"><span class="line-chip" style="background:var(--core)"></span><h1>01 LLM fundamentals</h1>
-  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span style="flex:1"></span>
+  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span class="badge" id="eng" hidden></span><span style="flex:1"></span>
   <button class="btn sm" id="mb" type="button" aria-expanded="false">Course map</button></div>
 <div id="map" hidden></div>
 
@@ -246,11 +266,11 @@
         <div class="rgrid" id="rout"></div>
       </div>
       <div class="tp" data-p="prov" hidden>
-        <div class="why" data-short="One abstraction, any provider: which one answers is configuration.">Your code talks to one abstraction (<span class="mono">ChatClient</span>); <b>which provider answers is configuration</b>. This tab sends one prompt to both Claude and OpenAI so you can compare them.</div>
+        <div class="why" data-short="One abstraction, any provider: which one answers is configuration.">Your code talks to one abstraction (<span class="mono">ChatClient</span>); <b>which provider answers is configuration</b>. This tab sends one prompt to every provider that is set up (Claude and OpenAI, plus OpenCode and AICredits when their keys are in <span class="mono">.env</span>) so you can compare them, then streams any one of them.</div>
         <div class="goal" id="pinfo">Loading...</div>
         <label class="f" for="pq" style="margin-top:0">Prompt</label><input type="text" id="pq" value="Explain what a token is in two sentences." maxlength="500">
-        <div class="btns"><button class="btn primary" id="prun" type="button">Compare providers</button><span class="cost small muted">1 call each</span></div>
-        <div class="rgrid" id="pout"></div>
+        <div class="btns"><button class="btn primary" id="prun" type="button">Compare providers</button><span class="cost small muted">1 call per provider</span></div>
+        <div class="rgrid" id="pcards"></div>
         <div id="pnote"></div>
       </div>
     </div>
@@ -262,6 +282,7 @@
       <button class="btn sm" type="button" data-t="journey" aria-pressed="false">Journey</button>
       <button class="btn sm" type="button" data-t="timeline" aria-pressed="false">Timeline</button>
       <button class="btn sm" type="button" data-t="xray" aria-pressed="false">What the model received</button>
+      <button class="btn sm" type="button" id="ropen" style="margin-left:auto" title="Open the current trace view in a popup window">Open in window</button>
     </div>
     <div id="ctx" class="ctx" hidden></div>
     <div class="body">
@@ -798,10 +819,36 @@ function drawProvInfo() {
   if (!MODEL) return;
   $('#pinfo').replaceChildren(el('b', '', 'Active provider: '), document.createTextNode((MODEL.provider || '?') + ' \u00b7 ' + (MODEL.model || '?')), Tip.btn('It is chosen by spring.ai.model.chat in application.yml; module 17 switches it with Spring profiles. This tab builds a second, OpenAI model just for the comparison.'));
 }
+/* Streams one provider into its own card: same SSE reading as the Stream button, same chunk colours. */
+async function streamProvider(p, q, card, btn) {
+  const id = p.provider.toLowerCase(); btn.disabled = true;
+  const box = el('div', 'tkbox'); card.append(box); const t0 = performance.now(); let n = 0, usage = null, first = 0;
+  const act = Trace.begin('Provider stream', p.provider + ': ' + q, 'The same prompt streamed from ' + p.provider + ' through whichever engine is selected.'); const a = Live.start('Provider stream', 'GET /lab/provider-stream (' + id + ')', q);
+  try {
+    const res = await fetch('/lab/provider-stream?provider=' + encodeURIComponent(id) + '&q=' + encodeURIComponent(q));
+    if (!res.ok) { box.textContent = 'HTTP ' + res.status; Trace.fail(act, 'HTTP ' + res.status); a.fail('HTTP ' + res.status); return; }
+    const tid = res.headers.get('X-Trace-Id'), rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const {done, value} = await rd.read(); if (done) break;
+      buf += dec.decode(value, {stream: true});
+      let i; while ((i = buf.indexOf('\n\n')) >= 0) {
+        const ev = buf.slice(0, i); buf = buf.slice(i + 2); let name = 'message'; const data = [];
+        ev.split('\n').forEach(l => { if (l.startsWith('event:')) name = l.slice(6).trim(); else if (l.startsWith('data:')) data.push(l.slice(l.charAt(5) === ' ' ? 6 : 5)); });
+        if (!data.length) continue;
+        if (name === 'usage') { try { usage = JSON.parse(data.join('')); } catch (e) { /* ignore a malformed usage event */ } continue; }
+        if (!n) first = performance.now() - t0; n++;
+        box.appendChild(el('span', 'tk new c' + ((n - 1) % PAL), data.join('\n'))); a.set('chunk ' + n);
+      }
+    }
+    card.append(el('div', 'small tdist', 'first words ' + fms(first) + ' \u00b7 ' + n + ' chunks' + (usage ? ' \u00b7 ' + nf(usage.in) + ' in / ' + nf(usage.out) + ' out' : '') + ' \u00b7 total ' + fms(performance.now() - t0)));
+    await Trace.add(act, 'GET /lab/provider-stream', tid); a.done(p.provider + ': ' + n + ' chunks'); showLink(a, act);
+  } catch (e) { box.textContent = 'Stream failed: ' + e.message; Trace.fail(act, e.message); a.fail(e.message); }
+  finally { btn.disabled = false; }
+}
 $('#prun').addEventListener('click', async () => {
   const q = $('#pq').value.trim(); if (!q) { showErr('Enter a prompt first.'); return; } showErr(''); $('#prun').disabled = true;
-  const box = $('#pout'); box.replaceChildren(); $('#pnote').replaceChildren(); box.append(el('div', 'small muted', 'Asking both providers...'));
-  const act = Trace.begin('Providers', q, 'One request, two provider calls, run one after the other.'); const a = Live.start('Providers', 'Claude vs OpenAI', q); a.note('request sent; the server calls Anthropic, then OpenAI');
+  const box = $('#pcards'); box.replaceChildren(); $('#pnote').replaceChildren(); box.append(el('div', 'small muted', 'Asking every provider...'));
+  const act = Trace.begin('Providers', q, 'One request, one call per provider, run one after the other.'); const a = Live.start('Providers', 'Provider comparison', q); a.note('request sent; the server calls each provider in turn');
   try {
     const r = await Lab.call('/lab/providers?q=' + encodeURIComponent(q));
     if (!r.ok || !Array.isArray(r.json)) { box.replaceChildren(); showErr(explain(r)); Trace.fail(act, 'HTTP ' + r.status); a.fail('HTTP ' + r.status); return; }
@@ -810,14 +857,79 @@ $('#prun').addEventListener('click', async () => {
       const c = el('div', 'rcard'); c.append(el('div', 'small muted', p.provider + ' \u00b7 ' + p.model));
       if (p.ok) { c.append(el('div', 'tans', p.answer || '(no text returned)'), el('div', 'small tdist', nf(p.inputTokens) + ' tokens in \u00b7 ' + nf(p.outputTokens) + ' out \u00b7 ' + fms(p.ms))); a.note(p.provider + ' answered in ' + fms(p.ms) + ' (' + p.inputTokens + ' in, ' + p.outputTokens + ' out)'); }
       else { failed++; c.append(el('div', 'verdict warn', p.error || 'failed')); a.note(p.provider + ' failed after ' + fms(p.ms)); }
+      if (p.ok) {   // the provider id the server streams by is its display name in lower case (anthropic, openai, opencode, aicredits)
+        const sb = el('button', 'btn sm', 'Stream this one'); sb.type = 'button'; sb.addEventListener('click', () => streamProvider(p, q, c, sb)); c.append(sb);
+      }
       box.append(c);
     });
+    if (r.json.length < 4) $('#pnote').append(el('div', 'small muted', 'OpenCode and AICredits join the comparison when OPENCODE_API_KEY / AICREDITS_API_KEY are set in .env (restart the module).'));
     if (failed) { const pn = el('div', 'small muted'); Tip.set(pn, 'A failing provider does not stop the other one.', 'Fix the key named in the error (OPENAI_API_KEY lives in .env), restart the module, and run again. The OpenAI model name comes from lab.openai-model in application.yml.'); $('#pnote').append(pn); }
     else { const pn = el('div', 'small muted'); Tip.set(pn, 'Compare the answers, token counts and latency.', 'Same prompt, two providers. Each provider has its own tokenizer, so token counts differ even for the same text.'); $('#pnote').append(pn); }
-    await Trace.add(act, 'GET /lab/providers', r.traceId); failed ? a.done(r.json.length - failed + ' of ' + r.json.length + ' providers answered') : a.done('both providers answered'); showLink(a, act);
+    await Trace.add(act, 'GET /lab/providers', r.traceId); failed ? a.done(r.json.length - failed + ' of ' + r.json.length + ' providers answered') : a.done('all ' + r.json.length + ' providers answered'); showLink(a, act);
   } catch (e) { box.replaceChildren(); showErr('Comparison failed: ' + e.message); Trace.fail(act, e.message); a.fail(e.message); }
   finally { $('#prun').disabled = false; }
 });
 
+/* ---- Pop: one shared popup window. Any result card gets a small button that shows a read-only copy of it at full size.
+   The copy is cloned DOM (never an HTML string), so server text cannot inject markup. */
+const Pop = (() => {
+  const dlg = document.createElement('dialog'); dlg.id = 'pop'; dlg.setAttribute('aria-labelledby', 'ptitle');
+  const head = el('div', 'phead'), title = el('b'); title.id = 'ptitle';
+  const copy = el('button', 'btn sm', 'Copy text'), close = el('button', 'btn sm', 'Close'); copy.type = close.type = 'button';
+  const body = el('div', 'pbody'); head.append(title, copy, close); dlg.append(head, body); document.body.append(dlg);
+  close.addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });   // a click on the dimmed backdrop closes it (Esc closes natively)
+  copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(body.innerText); copy.textContent = 'Copied'; } catch (e) { copy.textContent = 'Copy failed'; } setTimeout(() => { copy.textContent = 'Copy text'; }, 1200); });
+  function open(heading, node) { Tip.hide(true); title.textContent = heading; const c = node.cloneNode(true); [c, ...c.querySelectorAll('[id]')].forEach(x => x.removeAttribute('id')); body.replaceChildren(c); dlg.showModal(); body.scrollTop = 0; }
+  const label = n => (n.matches('#out') ? 'Answer' : (n.querySelector(':scope > .small.muted') || {}).textContent) || 'Result';
+  function host(n) {
+    if (n.querySelector(':scope > .xbtn')) return;
+    n.classList.add('xhost'); const b = el('button', 'xbtn', '\u2922'); b.type = 'button'; b.title = 'Open in a window'; b.setAttribute('aria-label', 'Open in a window');
+    b.addEventListener('click', e => { e.stopPropagation(); open(label(n), n); }); n.append(b);
+  }
+  // Cards are created by many different handlers, so one observer finds them all (and re-adds the button when a handler rebuilds a card).
+  const SEL = '.rcard,.tcard,.scard,#out,.tkbox';
+  function scan() {
+    document.querySelectorAll('#left ' + SEL.split(',').join(', #left ')).forEach(n => {
+      const inCard = n.matches('.tkbox') && n.closest('.rcard,.tcard,.scard');
+      if (inCard || n.classList.contains('empty') || !n.textContent.trim()) return;
+      host(n);
+    });
+    document.querySelectorAll('#left .rcard .tans, #left .tcard .tans').forEach(t => t.classList.toggle('clip', t.scrollHeight > t.clientHeight + 2));
+  }
+  let queued = false; new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; scan(); }); }).observe($('#left'), {childList: true, subtree: true, characterData: true});
+  return {open, scan};
+})();
+$('#ltabs').addEventListener('click', () => requestAnimationFrame(Pop.scan));   // cards built in a hidden tab can only be measured once it is shown
+$('#ropen').addEventListener('click', () => {
+  const on = document.querySelector('#rtabs [data-t][aria-pressed="true"]'), live = on && on.dataset.t === 'live';
+  Pop.open(on ? on.textContent : 'Trace', live ? $('#live') : $('#insp'));
+});
+
 Tip.scan();   // every [data-short] block becomes: one-line summary + (i) popover with the full text
+// Engine switch: the badge is a dropdown. Changing it calls POST URL, applies to the whole running app and is not saved (a restart returns to LLM_ENGINE).
+(function () {
+  const URL_ = '/lab/engine', LABELS = {springai: 'Spring AI', plain: 'plain Java', sdk: 'official SDK'};
+  const st = document.createElement('style');
+  st.textContent = '#eng select{background:transparent;color:inherit;border:0;font:inherit;cursor:pointer;outline:none}#eng select option{color:#111;background:#fff}';
+  document.head.appendChild(st);
+  const e = document.getElementById('eng'), hdr = () => { const k = localStorage.getItem('labKey'); return k ? {'X-Lab-Key': k} : {}; };
+  function draw(j) {
+    e.innerHTML = 'engine: <select aria-label="Engine that talks to the model"></select>';
+    const sel = e.querySelector('select');
+    for (const n of j.available) { const o = document.createElement('option'); o.value = n; o.textContent = LABELS[n] || n; o.selected = n === j.engine; sel.appendChild(o); }
+    e.title = 'Which engine talks to the model: ' + j.description + '. Change it here; it applies to the whole running app until restart.';
+    e.hidden = false;
+    sel.onchange = async () => {
+      sel.disabled = true;
+      try {
+        const r = await fetch(URL_, {method: 'POST', headers: {'Content-Type': 'application/json', ...hdr()}, body: JSON.stringify({engine: sel.value})});
+        const b = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error((b && b.error) || ('HTTP ' + r.status + (r.status === 401 ? " - set localStorage.labKey = 'your key'" : '')));
+        draw(b);
+      } catch (err) { alert('Could not switch engine: ' + err.message); sel.value = j.engine; sel.disabled = false; }
+    };
+  }
+  fetch(URL_, {headers: hdr()}).then(r => r.json()).then(draw).catch(() => { /* badge stays hidden */ });
+})();
 </script></body></html>

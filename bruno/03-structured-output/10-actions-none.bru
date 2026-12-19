@@ -1,0 +1,24 @@
+meta {
+  name: Action items: none
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{host}}:8083/actions
+  body: json
+  auth: none
+}
+
+body:json {
+  {"notes":"Great energy today. Everyone agreed the demo went well and the team lunch was nice."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.valid: eq true
+}
+
+docs {
+  An empty list is a valid answer.
+}

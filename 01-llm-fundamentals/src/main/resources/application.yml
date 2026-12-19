@@ -27,10 +27,26 @@ spring:
       embedding:
         options:
           model: text-embedding-3-small
+app:
+  llm:
+    # WHICH ENGINE talks to the model: "springai" (Spring AI ChatClient, the default) or "plain" (no Spring AI: the 00-plain-llm toolkit
+    # speaks HTTP to Anthropic directly). Same ports, same behaviour, different adapter. Restart after changing.
+    engine: ${LLM_ENGINE:springai}
 lab:
   # Providers + Sampling tabs only: the OpenAI chat model used for the side-by-side comparison and the temperature runs.
   # Verified on 2026-12-18 (traces show gpt-4o-mini serving the calls). Model names change over time: edit it if OpenAI rejects it.
   openai-model: gpt-4o-mini
+  # OpenAI-compatible gateways. Each shows up as one more provider ONLY when its key is set in .env. base-url has no /v1 (the clients add it).
+  # Model ids are the gateway's own names and change over time: edit them if the gateway rejects one.
+  gateways:
+    opencode:                            # https://opencode.ai/docs/console/harnesses (pay-as-you-go; Go plan: .../inference/go/openai)
+      api-key: ${OPENCODE_API_KEY:}
+      base-url: ${OPENCODE_BASE_URL:https://opencode.ai/inference/openai}
+      model: ${OPENCODE_MODEL:deepseek-v4.1-flash}
+    aicredits:                           # https://aicredits.in/docs/quickstart (needs credits in the wallet, else HTTP 402)
+      api-key: ${AICREDITS_API_KEY:}
+      base-url: ${AICREDITS_BASE_URL:https://api.aicredits.in}
+      model: ${AICREDITS_MODEL:deepseek/deepseek-v4.1-flash}
   # Calls made by this module's own code (direct Claude HTTP calls, OpenAI): never wait forever, retry only what can succeed later.
   http:
     connect-timeout-ms: 5000
@@ -41,6 +57,7 @@ lab:
   security:
     api-key: ${LAB_API_KEY:}           # empty = no key needed. When set, send it in the X-Lab-Key header.
     rate-limit-per-minute: 120         # per client address; 0 turns the limit off
+    guarded-paths: /chat, /lab/          # ONLY these paths (and what is below them) need the key; empty = guard every API path
 logging:
   # LEARNING MODE: follow one request end to end by searching the console for its trace id (shown as [xxxxxxxx]).
   # Lines: trace.http (request in/out) | trace.observation (indented AI layers + timings) | SimpleLoggerAdvisor (full prompt/response) | our own steps.

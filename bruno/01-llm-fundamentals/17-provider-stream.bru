@@ -1,0 +1,27 @@
+meta {
+  name: Stream one provider (SSE)
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{host}}:8081/lab/provider-stream?provider=openai&q=Count%20from%201%20to%205%2C%20one%20number%20per%20line.
+  body: none
+  auth: none
+}
+
+params:query {
+  provider: openai
+  q: Count from 1 to 5, one number per line.
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The same Server-Sent Events shape as /chat/stream (text pieces, then a "usage" event), for any registered provider.
+  provider = anthropic | openai | opencode | aicredits (the last two exist only when OPENCODE_API_KEY / AICREDITS_API_KEY is set in .env).
+
+  Try: Switch the engine (15-engine / 19-engine-switch) and stream again: Spring AI, plain Java and the official SDK all stream.
+}

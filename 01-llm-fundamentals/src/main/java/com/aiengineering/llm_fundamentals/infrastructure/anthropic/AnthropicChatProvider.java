@@ -34,4 +34,9 @@ public class AnthropicChatProvider implements ChatProvider {
     public ChatOutcome call(String prompt) {
         return llm.complete(ChatRequest.ofUser(null, prompt));
     }
+
+    @Override
+    public reactor.core.publisher.Flux<com.aiengineering.llm_fundamentals.domain.model.StreamChunk> stream(String prompt) {
+        return llm.stream(null, prompt);
+    }
 }

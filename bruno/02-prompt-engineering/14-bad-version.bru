@@ -1,0 +1,24 @@
+meta {
+  name: Unknown version is a 400
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{host}}:8082/summarize
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"x","version":"v99"}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains Unknown version
+}
+
+docs {
+  Lists the versions that do exist.
+}

@@ -22,5 +22,7 @@ assert {
 docs {
   Two plain runs. Claude Sonnet 5.5 ignores temperature (Spring AI logs a warning and drops it), so both runs are identical requests.
 
+  With the plain or sdk engine (LLM_ENGINE, or the dropdown in the page) the temperature IS sent, and Claude Sonnet 5.5 rejects it: this request then answers 502 with the provider's message. That difference is the lesson.
+
   Try: Look for 'does not support temperature' in the console log.
 }

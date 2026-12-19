@@ -1,0 +1,25 @@
+meta {
+  name: Parse a fenced reply (free)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{host}}:8083/parse
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"```json\n{\"vendor\":\"ACME\",\"invoiceNumber\":\"1\",\"total\":9.5,\"currency\":\"USD\"}\n```"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.ok: eq true
+  res.body.fencesRemoved: eq true
+}
+
+docs {
+  The fence is stripped, then the real parser runs.
+}
