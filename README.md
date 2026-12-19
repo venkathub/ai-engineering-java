@@ -104,7 +104,7 @@ This is a **learning project**. It is safe to run on your own machine; it is not
 
 ## Verified vs. not verified
 - Verified live with real keys: every request in the Bruno collection passes against all 18 running modules (17/17 folders plus capstone), and the pages were exercised in a browser for guard check, MCP session, streaming and image upload.
-- Verified here (2026-12-18): all 20 modules build and 118 tests pass in the working tree (65 in an earlier fresh-clone run without API keys, plus those added for the API journal), including a real pgvector container (Docker). Module 01 alone has 49 tests (architecture rules, HTTP contract, access guard, the Claude adapter against a fake server).
+- Verified here (2026-12-18): all 20 modules build and 120 tests pass in the working tree (65 in an earlier fresh-clone run without API keys, plus those added for the API journal), including a real pgvector container (Docker). Module 01 alone has 51 tests (architecture rules, HTTP contract, access guard, the Claude adapter against a fake server).
 - Verified against the Spring AI 2.1.1 jars: advisor API, MCP property names, chat-memory/pgvector/model property names, `@Retryable`/`@ConcurrencyLimit`/`@EnableResilientMethods`.
 - NOT verified (needs your keys/accounts): live calls to Claude/OpenAI/Ollama/Bedrock, MCP client-to-server round trip, vision, Kubernetes manifest, Docker image build.
 - Model ids (`claude-sonnet-5-5`, `gpt-4o-mini`, Bedrock id) are examples: confirm them in the provider docs. Module 01's cost estimator uses list prices read from the providers' official pages on 2026-12-18 (they change, and exclude discounts); pricing elsewhere is left empty on purpose.

@@ -62,7 +62,7 @@ Not in this module on purpose: real authentication and per-user quotas (use Spri
 | `AnthropicHttpClientTest` | the adapter against a fake Anthropic server on localhost: headers, parsing, error mapping, retry rules, timeouts, caching and the trace span |
 
 Live API checks (these call real models and cost a few cents): start the module, then
-`python3 tools/bruno_check.py bruno/01-llm-fundamentals --port 8081` replays all 13 Bruno requests and evaluates every `assert` (status and body fields). It needs no Bruno CLI. Edit the assertions in `tools/playground_spec.py` and run `python3 tools/gen_playground.py`.
+`python3 tools/bruno_check.py bruno/01-llm-fundamentals --port 8081` replays all 14 Bruno requests and evaluates every `assert` (status and body fields). It needs no Bruno CLI. Edit the assertions in `tools/playground_spec.py` and run `python3 tools/gen_playground.py`.
 
 ## Known limits (honest list)
 

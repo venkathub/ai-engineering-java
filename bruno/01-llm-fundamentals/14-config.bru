@@ -1,0 +1,20 @@
+meta {
+  name: Configured max-tokens (free)
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{host}}:8081/lab/config
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.maxTokens: gt 0
+}
+
+docs {
+  The output cap the module sends with every request. Reasoning and the visible answer share it, so a small value can leave no text at all (see the Limits tab).
+}
