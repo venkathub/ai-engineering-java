@@ -19,6 +19,9 @@ import java.util.TreeSet;
  *       claude-3-5 is 3.5). A candidate must have exactly the same words and the same vendor prefix ({@code deepseek/}), must not be a dated
  *       snapshot ({@code -2025-11-13}), and must be newer; the newest wins. If nothing is newer, the closest older one is used.
  *       Variants such as {@code -free}, {@code -transcribe} or {@code -codex} add a word, so they never match by accident.</li>
+ *   <li><b>Last resort</b>: when the provider no longer offers ANY model of that kind (gpt-4-turbo has no "turbo" left), the newest plain model of
+ *       the same vendor family is used instead (the newest bare {@code gpt-N}). It is a different kind of model, so {@link #sameKind} tells
+ *       the caller to say so in the notice. Families with no plain model (claude-sonnet has no bare "claude") still get no swap.</li>
  *   <li><b>Limit</b>: this is a naming heuristic, not knowledge of what the vendor recommends. Behaviour and price can differ, so the swap
  *       is always reported (see {@link ModelRef#notice()}); pin a model, or list explicit fallbacks, in configuration to override it.</li>
  * </ul>
@@ -38,7 +41,7 @@ public final class ModelSuccessor {
         List<Integer> version = new ArrayList<>();
         boolean snapshot = false;
         for (String t : name.split("[-_:]")) {
-            if (t.isEmpty()) continue;
+            if (t.isEmpty() || t.equals("latest")) continue;                // "claude-3-5-sonnet-latest" is the alias of the same kind as claude-3-5-sonnet
             if (t.matches("\\d{4,}")) { snapshot = true; break; }          // 20241022, 2025-11-13, 1214: a dated snapshot, everything after is the date
             if (t.matches("v?\\d+(\\.\\d+)*[a-z]?")) {                     // 5, 4o, v4.1, 5.4
                 String digits = t.replaceAll("^v", "").replaceAll("[a-z]$", "");
@@ -77,6 +80,25 @@ public final class ModelSuccessor {
                 .thenComparing(c -> parse(c).snapshot() ? 0 : 1);
         var newer = same.stream().filter(c -> compare(parse(c).version(), old.version()) > 0).max(best);
         if (newer.isPresent()) return newer.get();
-        return same.stream().max(best).orElse(null);                       // nothing newer: the closest older sibling
+        if (!same.isEmpty()) return same.stream().max(best).orElse(null);  // nothing newer: the closest older sibling
+        return lastResort(retired, old, available, best);
+    }
+
+    /** True when {@code successor} has the same words and vendor as {@code retired}; false for a last-resort pick. */
+    public static boolean sameKind(String retired, String successor) {
+        Parsed a = parse(retired), b = parse(successor);
+        return a.vendor().equals(b.vendor()) && a.words().equals(b.words());
+    }
+
+    /** No model of the same kind is left: the newest plain, undated model of the family (first word of the id), e.g. gpt-4-turbo gives gpt-5.5. */
+    private static String lastResort(String retired, Parsed old, Collection<String> available, Comparator<String> best) {
+        String name = retired.toLowerCase(Locale.ROOT).strip();
+        name = name.substring(name.lastIndexOf('/') + 1);
+        String family = name.split("[-_:]")[0];
+        if (family.isEmpty() || family.matches("v?\\d.*")) return null;
+        return available.stream().filter(c -> !c.equals(retired)).filter(c -> {
+            Parsed p = parse(c);
+            return p.vendor().equals(old.vendor()) && p.words().equals(Set.of(family)) && !p.snapshot() && !p.version().isEmpty();
+        }).max(best).orElse(null);
     }
 }

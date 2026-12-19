@@ -68,4 +68,16 @@ class ModelFallbackTest {
         assertThat(fb.recover("gpt-4o-mini", GONE)).isTrue();      // a second caller that still holds the old failure just retries
         assertThat(ref.get()).isEqualTo("gpt-6-mini");
     }
+
+    @Test
+    void digitsInsideAModelOrRequestIdAreNotHttpStatusCodes() {
+        // Real Anthropic answer for a retired model whose id contains "502" (2025 0219): it used to be read as a 502 outage and never recovered.
+        assertThat(ModelGone.looksRetired(new RuntimeException("404 model: claude-3-7-sonnet-20250219 was not found. It was retired on 2026-02-19 "
+                + "(request_id: req_011CiBCyw6HtLChBKvmYUrab, path: /v1/messages, type: not_found_error)"))).isTrue();
+        assertThat(ModelGone.looksRetired(new RuntimeException("404 model: claude-x-1-4290401500-0 was not found"))).isTrue();
+        // ... while the real codes still mean "not a retirement", with or without punctuation around them.
+        assertThat(ModelGone.looksRetired(new RuntimeException("status=502 model gateway error"))).isFalse();
+        assertThat(ModelGone.looksRetired(new RuntimeException("HTTP 429: model rate limit"))).isFalse();
+        assertThat(ModelGone.looksRetired(new RuntimeException("model claude-3-7-sonnet-20250219: 503 service unavailable"))).isFalse();
+    }
 }

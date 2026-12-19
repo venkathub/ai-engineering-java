@@ -66,11 +66,16 @@ public final class ModelRef implements Supplier<String> {
     public String suggestion() { return suggestion; }
 
     /** Atomically replaces {@code expected} (the model that just failed) so two racing calls do not switch twice. */
-    public boolean replace(String expected, String successor, String why) {
+    public boolean replace(String expected, String successor, String why) { return replace(expected, successor, why, true); }
+
+    /** @param sameKind false when the successor is a different kind of model (last-resort pick): the notice then says so */
+    public boolean replace(String expected, String successor, String why, boolean sameKind) {
         if (!current.compareAndSet(expected, successor)) return false;
         this.suggestion = null;
-        this.notice = "'" + expected + "' is no longer available on " + provider + " (" + why + "); using '" + successor
-                + "', the newest of the same kind in its model list. To choose yourself, set the model (or fallbacks) in configuration.";
+        this.notice = "'" + expected + "' is no longer available on " + provider + " (" + why + "); using '" + successor + "', "
+                + (sameKind ? "the newest of the same kind in its model list."
+                            : "the newest plain model of its family: the provider offers no model of the same kind, so behaviour and price may differ.")
+                + " To choose yourself, set the model (or fallbacks) in configuration.";
         save(successor);
         return true;
     }
