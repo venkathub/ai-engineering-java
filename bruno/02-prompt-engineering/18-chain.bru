@@ -1,0 +1,26 @@
+meta {
+  name: Prompt chain (rewrite then classify)
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{host}}:8082/chain
+  body: json
+  auth: none
+}
+
+body:json {
+  {"ticket":"Hi!! I was charged TWICE for the Pro plan (49.00 each) and the app freezes on login. Fix it NOW"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.steps[1].name: isString
+  res.body.label: isString
+  res.body.usage.inputTokens: gt 0
+}
+
+docs {
+  Two calls: the first output is the second input. Compare usage with a single /classify call.
+}

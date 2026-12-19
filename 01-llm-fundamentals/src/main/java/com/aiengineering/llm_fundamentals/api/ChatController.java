@@ -43,6 +43,8 @@ public class ChatController {
         return switch (chunk) {
             case StreamChunk.Text t -> ServerSentEvent.<String>builder(t.text()).build();
             case StreamChunk.Usage u -> ServerSentEvent.<String>builder("{\"in\":" + u.in() + ",\"out\":" + u.out() + "}").event("usage").build();
+            // Only sent when a request carries a schema (module 03); module 01 never does, but the switch must stay exhaustive.
+            case StreamChunk.Stop s -> ServerSentEvent.<String>builder(String.valueOf(s.reason())).event("stop").build();
         };
     }
 }

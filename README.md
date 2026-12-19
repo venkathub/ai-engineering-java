@@ -67,6 +67,10 @@ Each of these modules can talk to the model in three ways, behind the same ports
 | HTTP, retries, JSON | the framework | you write them (retry loop, SSE reader, JSON) | the SDK: typed request/response classes, built-in retries, streaming events |
 | Prompt templates (02) | Spring AI `PromptTemplate` | `Templates.render`, 25 lines | reuses the plain renderer (the SDK has no templates) |
 | Structured output (03) | `responseEntity()` + `BeanOutputConverter` | `RecordSchema` + `RecordJson` | reuses the plain schema and parser |
+| Prompt caching (`/cached`, 02) | `AnthropicChatOptions.cacheOptions(SYSTEM_ONLY)` | top-level `cache_control` in the request body | `cacheControl(...)` on the request params |
+| Streamed structured output (03) | `outputSchema` + `stream()` | `output_config.format` + SSE reader | `OutputConfig` + streaming events |
+| Second provider for 02 and 03 (`/provider`, badge in the page) | `OpenAiChatOptions.outputSchema(...)` | `response_format: json_schema` + `OpenAiChatCompletions.chat` | `ResponseFormatJsonSchema` on `ChatCompletionCreateParams` |
+| Provider-native output (`mode: native`, 02 and 03) | `AnthropicChatOptions.outputSchema(...)` | `output_config.format` in the request body | `OutputConfig` / `JsonOutputFormat` on the request params |
 | Classpath | Spring AI | no Spring, no Spring AI | no Spring, no Spring AI |
 
 How it is wired: **every model call lives in one module, `00-llm-engines`.** It owns the `LlmChat` and `OpenAiChat` contracts, the three engines, the engine switch (`/engine` and `/lab/engine`), the keys, URLs, timeouts and retries, the raw Claude client (models, token counting, sampling), and the retired-model fallback. It is a Spring Boot auto-configuration: add the dependency and the beans exist. Each contract has one `@Primary` router (built on `00-plain-llm`'s `EngineRouter`, a JDK dynamic proxy) that forwards every call to the engine selected at that moment. Modules 01 to 03 keep only their own topic.

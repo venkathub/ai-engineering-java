@@ -14,7 +14,9 @@ import com.anthropic.core.JsonValue;
 import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.models.messages.Message;
+import com.anthropic.models.messages.JsonOutputFormat;
 import com.anthropic.models.messages.MessageCreateParams;
+import com.anthropic.models.messages.OutputConfig;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 
@@ -95,7 +97,8 @@ public final class AnthropicSdk {
             String text = m.content().stream().flatMap(b -> b.text().stream()).map(t -> t.text()).reduce("", String::concat);
             String stop = m.stopReason().map(s -> s.asString()).orElse("");
             Spans.modelDone(obs, m.usage().inputTokens(), m.usage().outputTokens(), stop);
-            return new Reply(text, m.usage().inputTokens(), m.usage().outputTokens(), stop);
+            return new Reply(text, m.usage().inputTokens(), m.usage().outputTokens(), stop,
+                    m.usage().cacheReadInputTokens().orElse(0L), m.usage().cacheCreationInputTokens().orElse(0L));
         } catch (AnthropicServiceException e) {
             obs.error(e);
             throw new LlmHttpException(e.statusCode(), "Anthropic answered HTTP " + e.statusCode() + ": " + scrub(e.getMessage()), e);
@@ -112,12 +115,16 @@ public final class AnthropicSdk {
         Observation obs = Spans.model(registry, "sdk", model.get(), req.maxTokens(), req.temperature());
         Spans.prompt(obs, req.system(), req.turns());
         StringBuilder all = new StringBuilder();
-        long[] tokens = new long[2];
+        long[] tokens = new long[4];   // in, out, cache read, cache write
         String[] stop = {""};
         try (Observation.Scope ignored = obs.openScope();
              var response = client().messages().createStreaming(params(req))) {
             response.stream().forEach(ev -> {
-                ev.messageStart().ifPresent(s -> tokens[0] = s.message().usage().inputTokens());
+                ev.messageStart().ifPresent(s -> {
+                    tokens[0] = s.message().usage().inputTokens();
+                    tokens[2] = s.message().usage().cacheReadInputTokens().orElse(0L);
+                    tokens[3] = s.message().usage().cacheCreationInputTokens().orElse(0L);
+                });
                 ev.contentBlockDelta().flatMap(d -> d.delta().text()).ifPresent(t -> {
                     all.append(t.text());
                     onText.accept(t.text());
@@ -128,7 +135,7 @@ public final class AnthropicSdk {
                 });
             });
             Spans.modelDone(obs, tokens[0], tokens[1], stop[0]);
-            return new Reply(all.toString(), tokens[0], tokens[1], stop[0]);
+            return new Reply(all.toString(), tokens[0], tokens[1], stop[0], tokens[2], tokens[3]);
         } catch (AnthropicServiceException e) {
             obs.error(e);
             throw new LlmHttpException(e.statusCode(), "Anthropic answered HTTP " + e.statusCode() + ": " + scrub(e.getMessage()), e);
@@ -149,7 +156,18 @@ public final class AnthropicSdk {
         }
         // The SDK has no typed setter for temperature in this version, so it goes in as an extra body property.
         if (req.temperature() != null) b.putAdditionalBodyProperty("temperature", JsonValue.from(req.temperature()));
+        if (req.jsonSchema() != null) b.outputConfig(outputConfig(req.jsonSchema()));   // provider-native structured output
+        if (req.cache()) b.cacheControl(com.anthropic.models.messages.CacheControlEphemeral.builder().build());   // automatic prompt caching
         return b.build();
+    }
+
+    /** The schema text as the SDK's typed {@code output_config.format}: the SDK sends {@code type: json_schema} itself. */
+    @SuppressWarnings("unchecked")
+    static OutputConfig outputConfig(String jsonSchema) {
+        var schema = JsonOutputFormat.Schema.builder();
+        new tools.jackson.databind.json.JsonMapper().readValue(jsonSchema, java.util.Map.class)
+                .forEach((k, v) -> schema.putAdditionalProperty((String) k, JsonValue.from(v)));
+        return OutputConfig.builder().format(JsonOutputFormat.builder().schema(schema.build()).build()).build();
     }
 
     private static String scrub(String s) {

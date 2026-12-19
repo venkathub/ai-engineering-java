@@ -154,6 +154,103 @@ public final class OpenAiSdk {
         }
     }
 
+    /**
+     * The full-featured call (system text, several turns, output cap, optional strict JSON schema), mirror of
+     * {@code OpenAiChatCompletions.chat}. A refusal ({@code message.refusal}) is reported as stop reason {@code refusal} with empty text;
+     * input tokens exclude the cached ones, which are reported separately (OpenAI's {@code prompt_tokens} includes them).
+     */
+    public com.aiengineering.plainllm.Reply chat(com.aiengineering.plainllm.MessagesRequest req) {
+        Observation obs = Spans.model(registry, provider, "sdk", model.get(), null, req.temperature());
+        Spans.prompt(obs, promptText(req));
+        try (Observation.Scope ignored = obs.openScope()) {
+            ChatCompletion c = client().chat().completions().create(chatParams(req, false));
+            var choice = c.choices().get(0);
+            String refusal = choice.message().refusal().orElse("");
+            long prompt = c.usage().map(u -> u.promptTokens()).orElse(0L), out = c.usage().map(u -> u.completionTokens()).orElse(0L);
+            long cached = c.usage().flatMap(u -> u.promptTokensDetails()).flatMap(d -> d.cachedTokens()).orElse(0L);
+            String stop = refusal.isEmpty() ? choice.finishReason().asString() : "refusal";
+            Spans.modelDone(obs, prompt, out, stop);
+            return new com.aiengineering.plainllm.Reply(refusal.isEmpty() ? choice.message().content().orElse("") : "", Math.max(0, prompt - cached), out, stop, cached, 0);
+        } catch (OpenAIServiceException e) {
+            obs.error(e);
+            throw new LlmHttpException(e.statusCode(), provider + " answered HTTP " + e.statusCode() + ": " + scrub(e.getMessage()), e);
+        } catch (OpenAIException e) {
+            obs.error(e);
+            throw new LlmHttpException(0, provider + " SDK call failed: " + scrub(e.getMessage()), e);
+        } catch (RuntimeException e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
+        }
+    }
+
+    /** {@link #chat} as a stream. */
+    public com.aiengineering.plainllm.Reply chatStream(com.aiengineering.plainllm.MessagesRequest req, java.util.function.Consumer<String> onText) {
+        Observation obs = Spans.model(registry, provider, "sdk", model.get(), null, req.temperature());
+        Spans.prompt(obs, promptText(req));
+        StringBuilder all = new StringBuilder();
+        long[] n = new long[3];   // prompt, completion, cached
+        String[] stop = {""};
+        boolean[] refused = {false};
+        try (Observation.Scope ignored = obs.openScope()) {
+            try (var response = client().chat().completions().createStreaming(chatParams(req, true))) {
+                response.stream().forEach(chunk -> {
+                    for (var choice : chunk.choices()) {
+                        choice.delta().refusal().filter(t -> !t.isEmpty()).ifPresent(t -> refused[0] = true);
+                        choice.delta().content().filter(t -> !t.isEmpty()).ifPresent(t -> { all.append(t); onText.accept(t); });
+                        choice.finishReason().ifPresent(f -> stop[0] = f.asString());
+                    }
+                    chunk.usage().ifPresent(u -> {
+                        n[0] = u.promptTokens();
+                        n[1] = u.completionTokens();
+                        n[2] = u.promptTokensDetails().flatMap(d -> d.cachedTokens()).orElse(0L);
+                    });
+                });
+            }
+            if (refused[0]) stop[0] = "refusal";
+            Spans.modelDone(obs, n[0], n[1], stop[0]);
+            return new com.aiengineering.plainllm.Reply(all.toString(), Math.max(0, n[0] - n[2]), n[1], stop[0], n[2], 0);
+        } catch (OpenAIServiceException e) {
+            obs.error(e);
+            throw new LlmHttpException(e.statusCode(), provider + " answered HTTP " + e.statusCode() + ": " + scrub(e.getMessage()), e);
+        } catch (OpenAIException e) {
+            obs.error(e);
+            throw new LlmHttpException(0, provider + " SDK stream failed: " + scrub(e.getMessage()), e);
+        } catch (RuntimeException e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private ChatCompletionCreateParams chatParams(com.aiengineering.plainllm.MessagesRequest req, boolean stream) {
+        ChatCompletionCreateParams.Builder b = ChatCompletionCreateParams.builder().model(model.get()).maxCompletionTokens((long) req.maxTokens());
+        if (req.system() != null && !req.system().isBlank()) b.addSystemMessage(req.system());
+        for (var t : req.turns()) {
+            if ("assistant".equals(t.role())) b.addAssistantMessage(t.content()); else b.addUserMessage(t.content());
+        }
+        if (req.temperature() != null) b.temperature(req.temperature());
+        if (req.jsonSchema() != null) {
+            var schema = com.openai.models.ResponseFormatJsonSchema.JsonSchema.Schema.builder();
+            new tools.jackson.databind.json.JsonMapper().readValue(req.jsonSchema(), java.util.Map.class)
+                    .forEach((k, v) -> schema.putAdditionalProperty((String) k, com.openai.core.JsonValue.from(v)));
+            b.responseFormat(com.openai.models.ResponseFormatJsonSchema.builder().jsonSchema(
+                    com.openai.models.ResponseFormatJsonSchema.JsonSchema.builder().name("reply").strict(true).schema(schema.build()).build()).build());
+        }
+        if (stream) b.streamOptions(com.openai.models.chat.completions.ChatCompletionStreamOptions.builder().includeUsage(true).build());
+        return b.build();
+    }
+
+    private static String promptText(com.aiengineering.plainllm.MessagesRequest req) {
+        StringBuilder sb = new StringBuilder();
+        if (req.system() != null) sb.append(req.system()).append("\n\n");
+        for (var t : req.turns()) sb.append(t.content()).append('\n');
+        return sb.toString();
+    }
+
     private static String scrub(String s) {
         return s == null ? "" : KEY_LIKE.matcher(s).replaceAll("sk-***");
     }

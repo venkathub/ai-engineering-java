@@ -35,7 +35,10 @@ class LlmEnginesWiringTest {
     void theClaudeChatIsOneRouterAndFollowsTheEngineSwitch() {
         app.run(ctx -> {
             assertThat(ctx).hasNotFailed();
-            assertThat(ctx.getBean(LlmChat.class)).isInstanceOf(ModelFallbackLlmChat.class);   // the @Primary one: router wrapped by the retired-model fallback
+            // the @Primary one: the provider switch (this app also has the OpenAI adapters) around the Claude router wrapped by the retired-model fallback
+            assertThat(ctx.getBean(LlmChat.class)).isInstanceOf(com.aiengineering.llm.chat.ProviderLlmChat.class);
+            assertThat(ctx.getBean(com.aiengineering.llm.chat.ProviderSwitch.class).current()).isEqualTo("anthropic");   // Claude unless the page switches it
+            assertThat(ctx.getBean(com.aiengineering.llm.chat.ProviderSwitch.class).available()).containsExactly("anthropic", "openai");
             assertThat(ctx.getBean(EngineSwitch.class).current()).isEqualTo("springai");
         });
     }

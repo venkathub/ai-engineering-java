@@ -32,6 +32,19 @@ class EngineSwitchConfig {
         return new RouterTracing(recorder);
     }
 
+    /** Which provider answers modules 02 and 03: OpenAI is on offer only when the OpenAI adapters are on the classpath. */
+    @Bean
+    com.aiengineering.llm.chat.ProviderSwitch providerSwitch(org.springframework.beans.factory.ObjectProvider<com.aiengineering.llm.chat.OpenAiChat> openAi) {
+        return new com.aiengineering.llm.chat.ProviderSwitch(openAi.getIfAvailable() == null
+                ? java.util.List.of(com.aiengineering.llm.chat.ProviderSwitch.ANTHROPIC)
+                : java.util.List.of(com.aiengineering.llm.chat.ProviderSwitch.ANTHROPIC, com.aiengineering.llm.chat.ProviderSwitch.OPENAI));
+    }
+
+    @Bean
+    com.aiengineering.llm.api.ProviderController providerController(com.aiengineering.llm.chat.ProviderSwitch providers) {
+        return new com.aiengineering.llm.api.ProviderController(providers);
+    }
+
     @Bean
     EngineController engineController(EngineSwitch engines) {
         return new EngineController(engines);

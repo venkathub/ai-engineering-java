@@ -26,6 +26,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PlainLlmTest {
     enum Kind { A, B }
     record Item(String name, BigDecimal price, Kind kind, List<String> tags) {}
+    record Address(String city, Kind kind) {}
+    record Customer(String name, Address home, List<Address> others) {}
+    record Node(String label, List<Node> children) {}
+    record Person(String name, @com.aiengineering.plainllm.json.MayBeAbsent Address home, Address work) {}
 
     HttpServer server;
     final List<String> bodies = new ArrayList<>();
@@ -212,5 +216,104 @@ class PlainLlmTest {
                 java.util.Map.of("kind", "memory", "text", "assistant: hi Ravi"),
                 java.util.Map.of("kind", "you", "text", "who am I?")));
         assertThat(String.join(" ", tags)).doesNotContain("Ravi").doesNotContain("Be brief");
+    }
+
+    // ------------------------------------------------------------------ provider-native structured output
+
+    @Test
+    void theStrictSchemaIsWhatTheProviderGrammarAccepts() {
+        String s = RecordSchema.strictOf(Item.class);
+        assertThat(s).startsWith("{\"type\":\"object\"").endsWith("\"additionalProperties\":false}")
+                .contains("\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}")      // "not in the text" is anyOf [X, null]
+                .contains("\"kind\":{\"anyOf\":[{\"type\":\"string\",\"enum\":[\"A\",\"B\"]},{\"type\":\"null\"}]}")
+                .contains("\"tags\":{\"anyOf\":[{\"type\":\"array\",\"items\":{\"type\":\"string\"}},{\"type\":\"null\"}]}")
+                .contains("\"required\":[\"name\",\"price\",\"kind\",\"tags\"]")
+                .doesNotContain("\"type\":[");                                                               // the plain form's type arrays are not used
+        assertThat(RecordSchema.strictList(Item.class)).startsWith("{\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"items\":{\"type\":\"object\"")
+                .endsWith("\"required\":[\"items\"],\"additionalProperties\":false}");
+        // both are valid JSON
+        assertThat(new tools.jackson.databind.json.JsonMapper().readTree(RecordSchema.strictList(Item.class)).path("required").size()).isEqualTo(1);
+    }
+
+    @Test
+    void aSchemaGoesToTheApiAsOutputConfigFormat() {
+        String schema = RecordSchema.strictOf(Item.class);
+        client(1).send(new MessagesRequest(null, List.of(new Turn("user", "hi")), 100, null, schema));
+        var body = new tools.jackson.databind.json.JsonMapper().readTree(bodies.get(0));
+        assertThat(body.path("output_config").path("format").path("type").asString()).isEqualTo("json_schema");
+        assertThat(body.path("output_config").path("format").path("schema").path("additionalProperties").asBoolean(true)).isFalse();
+        assertThat(body.path("output_config").path("format").path("schema").path("required").size()).isEqualTo(4);
+        assertThat(body.has("temperature")).isFalse();
+    }
+
+    @Test
+    void withoutASchemaTheRequestHasNoOutputConfig() {
+        client(1).send(MessagesRequest.of(null, "hi", 100));
+        assertThat(bodies.get(0)).doesNotContain("output_config");
+    }
+
+    @Test
+    void aListInsideTheItemsWrapperIsReadBack() {
+        assertThat(RecordJson.readItems("{\"items\":[{\"name\":\"a\",\"price\":1.5,\"kind\":\"A\",\"tags\":null}]}", Item.class))
+                .extracting(Item::name, Item::price).containsExactly(org.assertj.core.groups.Tuple.tuple("a", new BigDecimal("1.5")));
+        assertThat(RecordJson.readItems("{\"items\":[]}", Item.class)).isEmpty();
+        assertThatThrownBy(() -> RecordJson.readItems("{\"other\":1}", Item.class)).isInstanceOf(JsonReplyException.class).hasMessageContaining("items");
+        assertThatThrownBy(() -> RecordJson.readItems("{\"items\":[{\"kind\":\"Z\"}]}", Item.class)).isInstanceOf(JsonReplyException.class);
+    }
+
+    @Test
+    void nestedRecordsAndListsOfRecordsAreInlinedStrictAtEveryLevel() {
+        String s = RecordSchema.strictOf(Customer.class);
+        var root = new tools.jackson.databind.json.JsonMapper().readTree(s);
+        var home = root.path("properties").path("home");
+        assertThat(home.path("type").asString()).isEqualTo("object");                      // a nested record is a required object, not nullable
+        assertThat(home.path("additionalProperties").asBoolean(true)).isFalse();
+        assertThat(home.path("required").size()).isEqualTo(2);
+        var others = root.path("properties").path("others").path("anyOf").get(0);          // a list may be null, its elements are strict objects
+        assertThat(others.path("type").asString()).isEqualTo("array");
+        assertThat(others.path("items").path("additionalProperties").asBoolean(true)).isFalse();
+        assertThat(RecordSchema.strictList(Customer.class)).contains("\"home\":{\"type\":\"object\"");
+    }
+
+    @Test
+    void aRecursiveTypeIsRefusedWithTheCyclePathNotAStackOverflow() {
+        assertThatThrownBy(() -> RecordSchema.strictOf(Node.class)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cannot be recursive").hasMessageContaining("Node > Node");
+        assertThatThrownBy(() -> RecordSchema.strictList(Node.class)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void enumNamesAreReadIgnoringCaseButAnUnknownNameStillFails() {
+        assertThat(RecordJson.read("{\"city\":\"Pune\",\"kind\":\"a\"}", Address.class).kind()).isEqualTo(Kind.A);
+        assertThat(RecordJson.read("{\"city\":\"Pune\",\"kind\":\"B\"}", Address.class).kind()).isEqualTo(Kind.B);
+        assertThatThrownBy(() -> RecordJson.read("{\"city\":\"Pune\",\"kind\":\"C\"}", Address.class)).isInstanceOf(JsonReplyException.class);
+    }
+
+    @Test
+    void aNestedReplyParsesIntoNestedRecords() {
+        var c = RecordJson.read("{\"name\":\"Asha\",\"home\":{\"city\":\"Pune\",\"kind\":\"A\"},\"others\":[{\"city\":\"Goa\",\"kind\":\"b\"}]}", Customer.class);
+        assertThat(c.home().city()).isEqualTo("Pune");
+        assertThat(c.others()).extracting(Address::city).containsExactly("Goa");
+    }
+
+    @Test
+    void anOptionalNestedRecordMayBeNullWhileAPlainOneStaysRequired() {
+        var root = new tools.jackson.databind.json.JsonMapper().readTree(RecordSchema.strictOf(Person.class));
+        var home = root.path("properties").path("home");
+        assertThat(home.has("anyOf")).isTrue();                                                       // @MayBeAbsent: object or null
+        assertThat(home.path("anyOf").get(0).path("type").asString()).isEqualTo("object");
+        assertThat(home.path("anyOf").get(0).path("additionalProperties").asBoolean(true)).isFalse();
+        assertThat(home.path("anyOf").get(1).path("type").asString()).isEqualTo("null");
+        assertThat(root.path("properties").path("work").path("type").asString()).isEqualTo("object"); // not annotated: required object
+        assertThat(RecordJson.read("{\"name\":\"A\",\"home\":null,\"work\":{\"city\":\"Pune\",\"kind\":\"A\"}}", Person.class).home()).isNull();
+    }
+
+    @Test
+    void cacheControlIsSentOnlyWhenAsked() {
+        client(1).send(new MessagesRequest("sys", List.of(new Turn("user", "hi")), 100, null, null, true));
+        client(1).send(new MessagesRequest("sys", List.of(new Turn("user", "hi")), 100, null));
+        var first = new tools.jackson.databind.json.JsonMapper().readTree(bodies.get(0));
+        assertThat(first.path("cache_control").path("type").asString()).isEqualTo("ephemeral");
+        assertThat(bodies.get(1)).doesNotContain("cache_control");
     }
 }

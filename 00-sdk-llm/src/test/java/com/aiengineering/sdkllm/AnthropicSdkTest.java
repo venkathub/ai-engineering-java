@@ -135,4 +135,20 @@ class AnthropicSdkTest {
                 .isInstanceOfSatisfying(LlmHttpException.class, e -> assertThat(e.status()).isEqualTo(401));
         assertThat(hits.get()).isZero();
     }
+
+    @Test
+    void aSchemaGoesToTheApiAsOutputConfigFormat() {
+        String schema = "{\"type\":\"object\",\"properties\":{\"label\":{\"type\":\"string\",\"enum\":[\"A\",\"B\"]}},\"required\":[\"label\"],\"additionalProperties\":false}";
+        sdk(0).send(new MessagesRequest(null, List.of(new com.aiengineering.plainllm.Turn("user", "hi")), 64, null, schema));
+        var body = new tools.jackson.databind.json.JsonMapper().readTree(bodies.get(0));
+        assertThat(body.path("output_config").path("format").path("type").asString()).isEqualTo("json_schema");
+        assertThat(body.path("output_config").path("format").path("schema").path("properties").path("label").path("enum").size()).isEqualTo(2);
+        assertThat(body.path("output_config").path("format").path("schema").path("additionalProperties").asBoolean(true)).isFalse();
+    }
+
+    @Test
+    void noSchemaMeansNoOutputConfig() {
+        sdk(0).send(MessagesRequest.of(null, "hi", 10));
+        assertThat(bodies.get(0)).doesNotContain("output_config");
+    }
 }

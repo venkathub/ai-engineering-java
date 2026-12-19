@@ -1,0 +1,23 @@
+meta {
+  name: Bad mode is a 400
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{host}}:8082/classify
+  body: json
+  auth: none
+}
+
+body:json {
+  {"ticket":"x","mode":"nativ"}
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  A typo in mode is rejected.
+}

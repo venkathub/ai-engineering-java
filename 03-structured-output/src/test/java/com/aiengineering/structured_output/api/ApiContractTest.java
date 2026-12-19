@@ -6,6 +6,7 @@ import com.aiengineering.structured_output.application.ActionItemService;
 import com.aiengineering.structured_output.application.InvoiceService;
 import com.aiengineering.structured_output.application.ParseService;
 import com.aiengineering.structured_output.application.SchemaService;
+import com.aiengineering.structured_output.application.StructuredLlms;
 import com.aiengineering.structured_output.application.TriageService;
 import com.aiengineering.structured_output.application.ValidatingExtractor;
 import com.aiengineering.structured_output.domain.model.ActionItem;
@@ -34,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.hamcrest.Matchers.containsString;
 
@@ -62,13 +65,20 @@ class ApiContractTest {
     private final com.aiengineering.plainllm.engine.EngineSwitch engines = new com.aiengineering.plainllm.engine.EngineSwitch(com.aiengineering.plainllm.engine.EngineSwitch.ALL, "springai");
     private MockMvc mvc;
     private FakeLlm llm;
+    private FakeLlm nativeLlm;
+    /** Streams whatever events the test queues. */
+    private final java.util.concurrent.atomic.AtomicReference<List<com.aiengineering.structured_output.domain.model.StreamEvent>> streamed = new java.util.concurrent.atomic.AtomicReference<>(List.of());
+    private final com.aiengineering.structured_output.domain.port.StructuredStream streamPort = (system, user, type, list) -> reactor.core.publisher.Flux.fromIterable(streamed.get());
 
     @BeforeEach
     void wire() {
         llm = new FakeLlm();
+        nativeLlm = new FakeLlm();
+        var llms = new StructuredLlms(llm, nativeLlm);
         var loop = new ValidatingExtractor();
         mvc = MockMvcBuilders.standaloneSetup(
-                        new ExtractionController(new InvoiceService(llm, loop), new TriageService(llm, loop), new ActionItemService(llm, loop)),
+                        new ExtractionController(new InvoiceService(llms, loop), new TriageService(llms, loop), new ActionItemService(llms, loop),
+                                new com.aiengineering.structured_output.application.StreamingExtractionService(streamPort)),
                         new EngineController(engines),
                         new SchemaController(new SchemaService(new BeanSchemaProvider()), new ParseService(new BeanJsonCodec())))
                 .setControllerAdvice(new ApiExceptionHandler()).build();
@@ -205,5 +215,88 @@ class ApiContractTest {
                 .andExpect(jsonPath("$.error").value(containsString("springai, plain, sdk")));
         mvc.perform(post("/engine").contentType("application/json").content("{}")).andExpect(status().isBadRequest());
         mvc.perform(get("/engine")).andExpect(jsonPath("$.engine").value("springai"));
+    }
+
+    // ------------------------------------------------------------------ provider-native mode
+
+    @Test
+    void theDefaultModeIsPromptAndNativeIsChosenPerRequest() throws Exception {
+        llm.queue.add(good());
+        mvc.perform(json("/extract", "{\"text\":\"Invoice\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("prompt"));
+        nativeLlm.queue.add(good());
+        mvc.perform(json("/extract", "{\"text\":\"Invoice\",\"mode\":\"native\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("native")).andExpect(jsonPath("$.valid").value(true))
+                .andExpect(jsonPath("$.value.vendor").value("ACME"));
+        assertThat(llm.users).hasSize(1);
+        assertThat(nativeLlm.users).hasSize(1);
+    }
+
+    @Test
+    void nativeModeWorksForEveryUseCase() throws Exception {
+        nativeLlm.queue.add(new Triage(Category.BILLING, Priority.HIGH, "Charged twice."));
+        mvc.perform(json("/triage", "{\"message\":\"I was charged twice\",\"mode\":\"NATIVE\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("native")).andExpect(jsonPath("$.value.category").value("BILLING"));
+        nativeLlm.queue.add(List.of(new ActionItem("Ann", "send report", "Friday")));
+        mvc.perform(json("/actions", "{\"notes\":\"Ann sends the report Friday\",\"mode\":\"native\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("native")).andExpect(jsonPath("$.value[0].owner").value("Ann"));
+    }
+
+    @Test
+    void aWrongModeIsA400NotASilentDefault() throws Exception {
+        mvc.perform(json("/extract", "{\"text\":\"Invoice\",\"mode\":\"nativ\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("mode must be")));
+        assertThat(llm.users).isEmpty();
+        assertThat(nativeLlm.users).isEmpty();
+    }
+
+    @Test
+    void schemasShowBothFormsOfEveryType() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/schemas"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].nativeSchema").value(org.hamcrest.Matchers.containsString("\"additionalProperties\":false")))
+                .andExpect(jsonPath("$[0].jsonSchema").exists())
+                .andExpect(jsonPath("$[1].nativeSchema").value(org.hamcrest.Matchers.containsString("\"enum\"")));
+    }
+
+    // ------------------------------------------------------------------ streamed extraction (server-sent events)
+
+    private String sse(String url, String body) throws Exception {
+        var started = mvc.perform(json(url, body)).andExpect(request().asyncStarted()).andReturn();
+        return mvc.perform(asyncDispatch(started)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void extractStreamSendsDeltasThenTheValidatedResult() throws Exception {
+        var ok = new InvoiceData("ACME", "INV-1", new BigDecimal("50.00"), "USD", List.of());
+        streamed.set(List.of(new com.aiengineering.structured_output.domain.model.StreamEvent.Delta("{\"vendor\":"),
+                new com.aiengineering.structured_output.domain.model.StreamEvent.Delta("\"ACME\"}"),
+                new com.aiengineering.structured_output.domain.model.StreamEvent.Parsed(ok, new Usage(500, 40))));
+        String body = sse("/extract/stream", "{\"text\":\"Invoice\"}");
+        assertThat(body).contains("event:delta").contains("\"text\":\"{\\\"vendor\\\":\"").contains("event:result")
+                .contains("\"valid\":true").contains("\"vendor\":\"ACME\"").contains("\"inputTokens\":500");
+        assertThat(body.indexOf("event:delta")).isLessThan(body.indexOf("event:result"));
+    }
+
+    @Test
+    void aStreamedValueThatBreaksARuleIsStillAResultWithTheViolations() throws Exception {
+        var noCurrency = new InvoiceData("ACME", "INV-1", new BigDecimal("50.00"), null, List.of());
+        streamed.set(List.of(new com.aiengineering.structured_output.domain.model.StreamEvent.Parsed(noCurrency, new Usage(1, 1))));
+        String body = sse("/extract/stream", "{\"text\":\"Invoice\"}");
+        assertThat(body).contains("event:result").contains("\"valid\":false").contains("currency");
+    }
+
+    @Test
+    void triageAndActionsStreamToo() throws Exception {
+        streamed.set(List.of(new com.aiengineering.structured_output.domain.model.StreamEvent.Parsed(new Triage(Category.BILLING, Priority.HIGH, "Charged twice."), new Usage(1, 1))));
+        assertThat(sse("/triage/stream", "{\"message\":\"charged twice\"}")).contains("event:result").contains("BILLING");
+        streamed.set(List.of(new com.aiengineering.structured_output.domain.model.StreamEvent.Parsed(List.of(new ActionItem("Ann", "send", null)), new Usage(1, 1))));
+        assertThat(sse("/actions/stream", "{\"notes\":\"Ann sends it\"}")).contains("event:result").contains("\"owner\":\"Ann\"");
+    }
+
+    @Test
+    void aProblemEventCarriesTheMessageAndABadRequestIsAPlain400() throws Exception {
+        streamed.set(List.of(new com.aiengineering.structured_output.domain.model.StreamEvent.Problem("the model stopped with 'refusal'")));
+        assertThat(sse("/extract/stream", "{\"text\":\"Invoice\"}")).contains("event:problem").contains("refusal");
+        mvc.perform(json("/extract/stream", "{\"text\":\" \"}")).andExpect(status().isBadRequest());
     }
 }

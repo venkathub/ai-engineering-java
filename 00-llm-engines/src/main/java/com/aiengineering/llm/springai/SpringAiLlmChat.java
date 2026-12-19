@@ -7,6 +7,8 @@ import com.aiengineering.llm.chat.StreamChunk;
 import com.aiengineering.llm.chat.LlmChat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.anthropic.AnthropicCacheOptions;
+import org.springframework.ai.anthropic.AnthropicCacheStrategy;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -66,18 +68,29 @@ public class SpringAiLlmChat implements LlmChat {
         var options = options();
         if (req.maxTokens() != null) options.maxTokens(req.maxTokens());
         if (req.temperature() != null) options.temperature(req.temperature());
+        if (req.jsonSchema() != null) options.outputSchema(req.jsonSchema());   // provider-native structured output (output_config.format)
+        if (req.cache()) options.cacheOptions(AnthropicCacheOptions.builder().strategy(AnthropicCacheStrategy.SYSTEM_ONLY).build());   // prompt caching on the system block
         spec = spec.options(options);
         return ChatResponses.toOutcome(spec.call().chatResponse());
     }
 
     @Override
-    public Flux<StreamChunk> stream(String system, String userText) {
+    public Flux<StreamChunk> stream(ChatRequest req) {
         // The provider reports token usage on (one of) the last chunks; remember the latest non-empty value.
         AtomicReference<Usage> usage = new AtomicReference<>();
+        AtomicReference<String> finish = new AtomicReference<>();
         var spec = client.prompt();
-        if (system != null && !system.isBlank()) spec = spec.system(system);
-        Flux<StreamChunk> pieces = spec.options(options()).user(userText).stream().chatResponse()
+        if (req.system() != null && !req.system().isBlank()) spec = spec.system(req.system());
+        var options = options();
+        if (req.maxTokens() != null) options.maxTokens(req.maxTokens());
+        if (req.temperature() != null) options.temperature(req.temperature());
+        if (req.jsonSchema() != null) options.outputSchema(req.jsonSchema());
+        Flux<StreamChunk> pieces = spec.options(options).messages(toMessages(req.messages())).stream().chatResponse()
                 .doOnNext(r -> {
+                    if (r.getResult() != null && r.getResult().getMetadata() != null && r.getResult().getMetadata().getFinishReason() != null
+                            && !r.getResult().getMetadata().getFinishReason().isBlank()) {
+                        finish.set(r.getResult().getMetadata().getFinishReason());
+                    }
                     if (r.getMetadata() != null && r.getMetadata().getUsage() != null
                             && r.getMetadata().getUsage().getTotalTokens() != null
                             && r.getMetadata().getUsage().getTotalTokens() > 0) {
@@ -98,7 +111,8 @@ public class SpringAiLlmChat implements LlmChat {
             log.debug("stream: provider usage in={} out={}", u.getPromptTokens(), u.getCompletionTokens());
             return Flux.just(new StreamChunk.Usage(u.getPromptTokens(), u.getCompletionTokens()));
         });
-        return pieces.concatWith(usageChunk).doOnComplete(() -> log.debug("stream: provider finished the stream"));
+        Flux<StreamChunk> stopChunk = Flux.defer(() -> req.jsonSchema() != null && finish.get() != null ? Flux.just(new StreamChunk.Stop(finish.get())) : Flux.empty());
+        return pieces.concatWith(usageChunk).concatWith(stopChunk).doOnComplete(() -> log.debug("stream: provider finished the stream"));
     }
 
     @Override

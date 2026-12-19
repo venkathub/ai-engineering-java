@@ -1,0 +1,25 @@
+meta {
+  name: Reason step by step (provider-native)
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{host}}:8082/reason
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question":"A bat and a ball cost 1.10 total. The bat costs 1.00 more than the ball. How much is the ball?","stepByStep":true,"mode":"native"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.output: eq native
+  res.body.answer: isString
+}
+
+docs {
+  Steps and answer come back as JSON fields, so there is no ANSWER: marker to split. Prompt wording matters: 'think step by step' plus a steps field was refused (reasoning_extraction) in a live test.
+}

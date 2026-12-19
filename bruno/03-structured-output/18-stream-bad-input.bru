@@ -1,0 +1,23 @@
+meta {
+  name: Streamed bad input is a plain 400
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{host}}:8083/extract/stream
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":" "}
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  Input is validated before any event is sent, so a bad request is an ordinary 400, not a broken stream.
+}

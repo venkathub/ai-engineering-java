@@ -1,0 +1,23 @@
+meta {
+  name: Bad mode is a 400
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{host}}:8083/extract
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"x","mode":"nativ"}
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  A typo in mode is rejected, never silently treated as prompt.
+}

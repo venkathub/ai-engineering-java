@@ -27,6 +27,6 @@ public class SchemaService {
 
     private SchemaInfo info(String name, String description, Class<?> type) {
         String schema = schemas.jsonSchema(type);
-        return new SchemaInfo(name, description, schema, Math.max(1, schema.length() / 4));
+        return new SchemaInfo(name, description, schema, Math.max(1, schema.length() / 4), schemas.nativeSchema(type));
     }
 }

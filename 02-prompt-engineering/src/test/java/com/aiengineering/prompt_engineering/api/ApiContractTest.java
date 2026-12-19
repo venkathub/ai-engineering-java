@@ -63,7 +63,9 @@ class ApiContractTest {
                         new PromptController(prompts),
                         new ClassifyController(new ClassifyService(llm, new ClasspathExampleStore())),
                         new EngineController(engines),
-                        new TechniqueController(new ReasoningService(llm, store, renderer), new RoleService(prompts), new DelimiterService(prompts, llm, store, renderer)))
+                        new TechniqueController(new ReasoningService(llm, store, renderer), new RoleService(prompts), new DelimiterService(prompts, llm, store, renderer),
+                                new com.aiengineering.prompt_engineering.application.ChainService(llm, new ClassifyService(llm, new ClasspathExampleStore())),
+                                new com.aiengineering.prompt_engineering.application.CachingService(llm, store)))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
     }
@@ -233,5 +235,47 @@ class ApiContractTest {
                 .andExpect(jsonPath("$.error").value(containsString("springai, plain, sdk")));
         mvc.perform(post("/engine").contentType("application/json").content("{}")).andExpect(status().isBadRequest());
         mvc.perform(get("/engine")).andExpect(jsonPath("$.engine").value("plain"));
+    }
+
+    // ------------------------------------------------------------------ provider-native mode
+
+    @Test
+    void classifyAndReasonTakeAnOptionalNativeModeAndAWrongOneIsA400() throws Exception {
+        llm.reply = r -> "{\"label\":\"TECHNICAL\"}";
+        mvc.perform(json("/classify", "{\"ticket\":\"app crashes\",\"mode\":\"native\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.label").value("TECHNICAL")).andExpect(jsonPath("$.mode").value("native"));
+        llm.reply = r -> "{\"steps\":[\"a\"],\"answer\":\"42\"}";
+        mvc.perform(json("/reason", "{\"question\":\"q\",\"stepByStep\":true,\"mode\":\"native\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value("42")).andExpect(jsonPath("$.output").value("native"));
+        mvc.perform(json("/classify", "{\"ticket\":\"x\",\"mode\":\"nativ\"}")).andExpect(status().isBadRequest());
+        mvc.perform(json("/classify", "{\"ticket\":\"x\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("prompt"));
+    }
+
+    // ------------------------------------------------------------------ chaining and caching
+
+    @Test
+    void chainRunsTwoStepsAndReturnsEveryLinkAndTheTotalCost() throws Exception {
+        llm.reply = r -> r.system().startsWith("Rewrite") ? "Customer was charged twice for the Pro plan." : "BILLING";
+        mvc.perform(json("/chain", "{\"ticket\":\"Hi!! you charged me TWICE for Pro, fix it\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.steps.length()").value(2))
+                .andExpect(jsonPath("$.steps[0].output").value("Customer was charged twice for the Pro plan."))
+                .andExpect(jsonPath("$.steps[1].input").value("Customer was charged twice for the Pro plan."))
+                .andExpect(jsonPath("$.label").value("BILLING"))
+                .andExpect(jsonPath("$.usage.inputTokens").value(40))
+                .andExpect(jsonPath("$.mode").value("prompt"));
+        mvc.perform(json("/chain", "{\"ticket\":\" \"}")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cachedSendsTheCacheFlagOnlyWhenAskedAndReportsTheCounters() throws Exception {
+        mvc.perform(json("/cached", "{\"question\":\"Can I get a refund?\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.requested").value(false)).andExpect(jsonPath("$.note").value(org.hamcrest.Matchers.containsString("not asked for")));
+        mvc.perform(json("/cached", "{\"question\":\"Can I get a refund?\",\"cache\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.requested").value(true));
+        assertThat(llm.requests.get(0).cache()).isFalse();
+        assertThat(llm.requests.get(1).cache()).isTrue();
+        assertThat(llm.requests.get(1).system()).contains("SUPPORT POLICY HANDBOOK");
+        mvc.perform(json("/cached", "{\"question\":\" \"}")).andExpect(status().isBadRequest());
     }
 }

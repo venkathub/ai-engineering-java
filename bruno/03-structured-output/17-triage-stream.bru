@@ -1,0 +1,23 @@
+meta {
+  name: Triage streamed (native, SSE)
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{host}}:8083/triage/stream
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"I was charged twice this month and nobody replies"}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Same event shape as /extract/stream.
+}

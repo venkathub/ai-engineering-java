@@ -25,6 +25,32 @@ public class PlainOpenAiChat implements OpenAiChat {
     }
 
     @Override
+    public ChatOutcome complete(com.aiengineering.llm.chat.ChatRequest req) {
+        var r = client.chat(request(req));
+        return new ChatOutcome(r.text(), r.inputTokens(), r.outputTokens(), r.stopReason(), r.cacheReadTokens(), r.cacheWriteTokens());
+    }
+
+    @Override
+    public Flux<StreamChunk> stream(com.aiengineering.llm.chat.ChatRequest req) {
+        return Flux.<StreamChunk>create(MdcCarry.wrap(sink -> {
+            try {
+                var r = client.chatStream(request(req), piece -> sink.next(new StreamChunk.Text(piece)));
+                if (r.inputTokens() > 0 || r.outputTokens() > 0) sink.next(new StreamChunk.Usage(r.inputTokens(), r.outputTokens()));
+                if (req.jsonSchema() != null) sink.next(new StreamChunk.Stop(r.stopReason()));
+                sink.complete();
+            } catch (RuntimeException e) {
+                sink.error(e);
+            }
+        })).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private static com.aiengineering.plainllm.MessagesRequest request(com.aiengineering.llm.chat.ChatRequest req) {
+        return new com.aiengineering.plainllm.MessagesRequest(req.system(),
+                req.messages().stream().map(m -> new com.aiengineering.plainllm.Turn(m.role(), m.content())).toList(),
+                req.maxTokens() != null ? req.maxTokens() : 4096, req.temperature(), req.jsonSchema(), req.cache());
+    }
+
+    @Override
     public Flux<StreamChunk> stream(String prompt, Double temperature, Double topP) {
         return Flux.<StreamChunk>create(MdcCarry.wrap(sink -> {
             try {

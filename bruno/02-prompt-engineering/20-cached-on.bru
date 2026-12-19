@@ -1,0 +1,25 @@
+meta {
+  name: Long system prompt, with cache
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{host}}:8082/cached
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question":"Can I get a refund after 45 days if the service was down for two days?","cache":true}
+}
+
+assert {
+  res.status: eq 200
+  res.body.requested: eq true
+  res.body.promptTokens: gt 1000
+}
+
+docs {
+  Run it twice. First a cache WRITE (or a READ if an earlier run stored the same prefix), then a READ. The cache lives a few minutes; read/write counters are the only proof.
+}

@@ -11,4 +11,10 @@ public class BeanSchemaProvider implements SchemaProvider {
     public String jsonSchema(Class<?> type) {
         return new BeanOutputConverter<>(type).getJsonSchema();
     }
+
+    /** The native form is the same whichever engine answers: the provider's grammar takes one strict dialect, not Spring AI's converter output. */
+    @Override
+    public String nativeSchema(Class<?> type) {
+        return com.aiengineering.plainllm.json.RecordSchema.strictOf(type);
+    }
 }

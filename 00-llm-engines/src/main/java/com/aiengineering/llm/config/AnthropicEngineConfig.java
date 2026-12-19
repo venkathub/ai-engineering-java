@@ -77,9 +77,14 @@ class AnthropicEngineConfig {
     /** The one {@link LlmChat} the apps inject ({@code @Primary}): routes to the selected engine, and replaces a retired model once. */
     @Bean
     @Primary
-    LlmChat llmChat(EngineSwitch engines, SpringAiLlmChat springai, PlainLlmChat plain, SdkLlmChat sdk, ModelFallback anthropicModelFallback) {
+    LlmChat llmChat(EngineSwitch engines, SpringAiLlmChat springai, PlainLlmChat plain, SdkLlmChat sdk, ModelFallback anthropicModelFallback,
+                    com.aiengineering.llm.chat.ProviderSwitch providers,
+                    org.springframework.beans.factory.ObjectProvider<com.aiengineering.llm.chat.OpenAiChat> openAi) {
         springai.withModel(anthropicModelFallback.ref());
         LlmChat routed = EngineRouter.route(LlmChat.class, engines, Map.of("springai", springai, "plain", plain, "sdk", sdk));
-        return new ModelFallbackLlmChat(routed, anthropicModelFallback);
+        LlmChat claude = new ModelFallbackLlmChat(routed, anthropicModelFallback);
+        // Only an app that also has the OpenAI adapters (see OpenAiEngineConfig) can be switched to OpenAI.
+        var oa = openAi.getIfAvailable();
+        return oa == null ? claude : new com.aiengineering.llm.chat.ProviderLlmChat(providers, claude, new com.aiengineering.llm.chat.OpenAiLlmChat(oa));
     }
 }

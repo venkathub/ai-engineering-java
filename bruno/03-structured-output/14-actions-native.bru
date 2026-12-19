@@ -1,0 +1,25 @@
+meta {
+  name: Actions list (provider-native)
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{host}}:8083/actions
+  body: json
+  auth: none
+}
+
+body:json {
+  {"notes":"Ravi will update the docs by Monday. Meena to book the venue.","mode":"native"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.mode: eq native
+  res.body.value[1].task: isString
+}
+
+docs {
+  A native schema must be an object at the top, so the list travels as {items:[...]} and is unwrapped by the app.
+}

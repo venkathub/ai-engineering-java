@@ -60,6 +60,49 @@ public class SpringAiOpenAiChat implements OpenAiChat {
     }
 
     @Override
+    public ChatOutcome complete(com.aiengineering.llm.chat.ChatRequest req) {
+        return ChatResponses.toOutcome(chatModel().call(prompt(req, false)));
+    }
+
+    @Override
+    public Flux<StreamChunk> stream(com.aiengineering.llm.chat.ChatRequest req) {
+        var last = new java.util.concurrent.atomic.AtomicReference<org.springframework.ai.chat.metadata.Usage>();
+        var finish = new java.util.concurrent.atomic.AtomicReference<String>();
+        Flux<StreamChunk> pieces = Flux.defer(() -> chatModel().stream(prompt(req, true)))
+                .doOnNext(r -> {
+                    var meta = r.getResult() == null ? null : r.getResult().getMetadata();
+                    if (meta != null && meta.getFinishReason() != null && !meta.getFinishReason().isBlank()) finish.set(meta.getFinishReason());
+                    var u = r.getMetadata() == null ? null : r.getMetadata().getUsage();
+                    if (u != null && u.getTotalTokens() != null && u.getTotalTokens() > 0) last.set(u);
+                })
+                .filter(r -> r.getResult() != null && r.getResult().getOutput() != null && r.getResult().getOutput().getText() != null
+                        && !r.getResult().getOutput().getText().isEmpty())
+                .map(r -> (StreamChunk) new StreamChunk.Text(r.getResult().getOutput().getText()));
+        return pieces.concatWith(Flux.defer(() -> {
+            var tail = new java.util.ArrayList<StreamChunk>();
+            var u = last.get();
+            if (u != null) tail.add(new StreamChunk.Usage(ChatResponses.uncachedInput(u), u.getCompletionTokens()));
+            if (req.jsonSchema() != null) tail.add(new StreamChunk.Stop(finish.get()));
+            return Flux.fromIterable(tail);
+        }));
+    }
+
+    private Prompt prompt(com.aiengineering.llm.chat.ChatRequest req, boolean stream) {
+        var messages = new java.util.ArrayList<org.springframework.ai.chat.messages.Message>();
+        if (req.system() != null && !req.system().isBlank()) messages.add(new org.springframework.ai.chat.messages.SystemMessage(req.system()));
+        for (var m : req.messages()) {
+            messages.add("assistant".equals(m.role()) ? new org.springframework.ai.chat.messages.AssistantMessage(m.content())
+                    : new org.springframework.ai.chat.messages.UserMessage(m.content()));
+        }
+        var options = OpenAiChatOptions.builder().model(model.get());
+        if (req.maxTokens() != null) options.maxCompletionTokens(req.maxTokens());
+        if (req.temperature() != null) options.temperature(req.temperature());
+        if (req.jsonSchema() != null) options.outputSchema(req.jsonSchema());   // OpenAI: response_format json_schema, strict
+        if (stream) options.streamUsage(true);
+        return new Prompt(messages, options.build());
+    }
+
+    @Override
     public Flux<StreamChunk> stream(String prompt, Double temperature, Double topP) {
         var options = OpenAiChatOptions.builder().model(model.get()).streamUsage(true);
         if (temperature != null) options.temperature(temperature);

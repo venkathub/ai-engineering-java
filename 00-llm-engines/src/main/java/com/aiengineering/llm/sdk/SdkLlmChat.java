@@ -36,17 +36,19 @@ public class SdkLlmChat implements LlmChat {
     @Override
     public ChatOutcome complete(ChatRequest req) {
         var r = sdk.send(new MessagesRequest(req.system(), req.messages().stream().map(m -> new Turn(m.role(), m.content())).toList(),
-                req.maxTokens() != null ? req.maxTokens() : defaultMaxTokens, req.temperature()));
-        return new ChatOutcome(r.text(), r.inputTokens(), r.outputTokens(), r.stopReason());
+                req.maxTokens() != null ? req.maxTokens() : defaultMaxTokens, req.temperature(), req.jsonSchema(), req.cache()));
+        return new ChatOutcome(r.text(), r.inputTokens(), r.outputTokens(), r.stopReason(), r.cacheReadTokens(), r.cacheWriteTokens());
     }
 
     @Override
-    public Flux<StreamChunk> stream(String system, String userText) {
+    public Flux<StreamChunk> stream(ChatRequest req) {
         return Flux.<StreamChunk>create(MdcCarry.wrap(sink -> {
             try {
-                var r = sdk.stream(new MessagesRequest(system, List.of(new Turn("user", userText)), defaultMaxTokens, null),
+                var r = sdk.stream(new MessagesRequest(req.system(), req.messages().stream().map(m -> new Turn(m.role(), m.content())).toList(),
+                                req.maxTokens() != null ? req.maxTokens() : defaultMaxTokens, req.temperature(), req.jsonSchema(), req.cache()),
                         piece -> sink.next(new StreamChunk.Text(piece)));
                 if (r.inputTokens() > 0 || r.outputTokens() > 0) sink.next(new StreamChunk.Usage(r.inputTokens(), r.outputTokens()));
+                if (req.jsonSchema() != null) sink.next(new StreamChunk.Stop(r.stopReason()));
                 sink.complete();
             } catch (RuntimeException e) {
                 sink.error(e);

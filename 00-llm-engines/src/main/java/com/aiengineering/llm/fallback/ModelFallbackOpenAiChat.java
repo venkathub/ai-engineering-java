@@ -39,6 +39,22 @@ public class ModelFallbackOpenAiChat implements OpenAiChat {
     }
 
     @Override
+    public ChatOutcome complete(com.aiengineering.llm.chat.ChatRequest request) {
+        String used = fallback.modelNow();
+        try {
+            return delegate.complete(request);
+        } catch (RuntimeException e) {
+            if (!fallback.recover(used, e)) throw e;
+            return delegate.complete(request);
+        }
+    }
+
+    @Override
+    public Flux<StreamChunk> stream(com.aiengineering.llm.chat.ChatRequest request) {
+        return StreamRecovery.of(fallback, () -> delegate.stream(request));
+    }
+
+    @Override
     public Flux<StreamChunk> stream(String prompt, Double temperature, Double topP) {
         return StreamRecovery.of(fallback, () -> delegate.stream(prompt, temperature, topP));
     }

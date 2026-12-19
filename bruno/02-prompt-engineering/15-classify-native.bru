@@ -1,0 +1,25 @@
+meta {
+  name: Classify (provider-native)
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{host}}:8082/classify
+  body: json
+  auth: none
+}
+
+body:json {
+  {"ticket":"My card was charged twice","fewShot":true,"mode":"native"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.mode: eq native
+  res.body.label: isString
+}
+
+docs {
+  The label is an enum in the schema sent to the provider, so UNPARSEABLE can only come from a refusal or a token cut-off.
+}
