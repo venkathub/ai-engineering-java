@@ -34,10 +34,13 @@ class EngineSwitchConfig {
 
     /** Which provider answers modules 02 and 03: OpenAI is on offer only when the OpenAI adapters are on the classpath. */
     @Bean
-    com.aiengineering.llm.chat.ProviderSwitch providerSwitch(org.springframework.beans.factory.ObjectProvider<com.aiengineering.llm.chat.OpenAiChat> openAi) {
-        return new com.aiengineering.llm.chat.ProviderSwitch(openAi.getIfAvailable() == null
-                ? java.util.List.of(com.aiengineering.llm.chat.ProviderSwitch.ANTHROPIC)
-                : java.util.List.of(com.aiengineering.llm.chat.ProviderSwitch.ANTHROPIC, com.aiengineering.llm.chat.ProviderSwitch.OPENAI));
+    com.aiengineering.llm.chat.ProviderSwitch providerSwitch(org.springframework.beans.factory.ObjectProvider<com.aiengineering.llm.chat.OpenAiChat> openAi,
+                                                           org.springframework.beans.factory.ObjectProvider<com.aiengineering.llm.chat.GatewayChats> gateways) {
+        java.util.List<String> names = new java.util.ArrayList<>(java.util.List.of(com.aiengineering.llm.chat.ProviderSwitch.ANTHROPIC));
+        if (openAi.getIfAvailable() != null) names.add(com.aiengineering.llm.chat.ProviderSwitch.OPENAI);
+        var gw = gateways.getIfAvailable(() -> com.aiengineering.llm.chat.GatewayChats.NONE);
+        names.addAll(gw.byId().keySet());                                    // OpenCode, AICredits...: only those with a key exist here
+        return new com.aiengineering.llm.chat.ProviderSwitch(names, gw.labels());
     }
 
     @Bean

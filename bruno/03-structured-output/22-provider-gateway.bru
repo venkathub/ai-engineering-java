@@ -1,0 +1,20 @@
+meta {
+  name: Provider list names the gateways
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{host}}:8083/provider
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.labels.anthropic: eq Claude
+}
+
+docs {
+  "available" also lists opencode and aicredits when OPENCODE_API_KEY / AICREDITS_API_KEY are in .env; "labels" has the names the page's dropdown shows. POST {"provider":"opencode"} sends the whole app there (same engines, same prompts and schemas).
+}

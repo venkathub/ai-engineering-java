@@ -19,6 +19,9 @@ app:
       version: v2              # challenger version for an A/B test; empty = no test
       percent: 0               # share of userKeys (0 to 100) that get the challenger. 0 = test off
 lab:
+  # Also offer the OpenAI-compatible gateways that have a key in .env (OpenCode, AICredits) in the provider dropdown. Defaults live in 00-llm-engines.
+  provider-switch:
+    gateways: true
   security:
     api-key: ${LAB_API_KEY:}           # empty = no key needed. When set, send it in the X-Lab-Key header.
     rate-limit-per-minute: 120         # per client address; 0 turns the limit off

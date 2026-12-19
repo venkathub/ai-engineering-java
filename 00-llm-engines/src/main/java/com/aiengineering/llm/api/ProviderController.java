@@ -37,6 +37,7 @@ public class ProviderController {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("provider", providers.current());
         m.put("available", providers.available());
+        m.put("labels", providers.labels());
         return m;
     }
 }

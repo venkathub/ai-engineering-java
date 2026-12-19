@@ -174,4 +174,23 @@ class OpenAiStructuredOutputTest {
         assertThat(chat.activeProvider()).isEqualTo("openai");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> sw.select("gemini")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("provider must be one of");
     }
+
+    @Test
+    void anyNumberOfOtherProvidersCanBeSwitchedBetweenByTheirOwnId() {
+        var sw = new ProviderSwitch(List.of(ProviderSwitch.ANTHROPIC, ProviderSwitch.OPENAI, "opencode"), java.util.Map.of("opencode", "OpenCode"));
+        LlmChat claude = req -> new ChatOutcome("from claude", 1L, 1L, "end_turn");
+        LlmChat gateway = new LlmChat() {
+            @Override public ChatOutcome complete(ChatRequest r) { return new ChatOutcome("from gateway", 1L, 1L, "stop"); }
+            @Override public String activeProvider() { return "opencode"; }
+        };
+        var chat = new ProviderLlmChat(sw, claude, java.util.Map.of("opencode", gateway));
+        var req = new ChatRequest("s", List.of(new Msg("user", "hi")), 50);
+        assertThat(sw.labels()).containsEntry("opencode", "OpenCode").containsEntry("anthropic", "Claude").containsEntry("openai", "OpenAI");
+        sw.select("opencode");
+        assertThat(chat.complete(req).answer()).isEqualTo("from gateway");
+        assertThat(chat.activeProvider()).isEqualTo("opencode");
+        sw.select(ProviderSwitch.ANTHROPIC);
+        assertThat(chat.complete(req).answer()).isEqualTo("from claude");
+        assertThat(new OpenAiLlmChat(engines().get(0), "aicredits").activeProvider()).isEqualTo("aicredits");
+    }
 }

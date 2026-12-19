@@ -14,7 +14,17 @@ public sealed interface StreamEvent {
     record Parsed(Object value, Usage usage) implements StreamEvent {}
 
     /** The final answer: parsed value, the rule violations (empty = valid) and the tokens. There is no retry on a stream. */
-    record Result(Object value, List<String> violations, boolean valid, Usage usage) implements StreamEvent {}
+    record Result(Object value, List<String> violations, boolean valid, Usage usage, int attempts) implements StreamEvent {
+        /** A single-attempt result. */
+        public Result(Object value, List<String> violations, boolean valid, Usage usage) {
+            this(value, violations, valid, usage, 1);
+        }
+    }
+    /**
+     * The first attempt finished but broke a rule, and a retry was asked for: a SECOND stream starts, with these problems named to the model. A reader must
+     * throw away the text it has shown so far (it belongs to the failed attempt). Sent only when {@code retry} is on.
+     */
+    record Retry(List<String> violations, Usage usage) implements StreamEvent {}
 
     /** The stream ended without a usable value (refusal, token limit, cut-off or invalid JSON, upstream failure). */
     record Problem(String message) implements StreamEvent {}

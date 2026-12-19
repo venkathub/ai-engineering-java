@@ -36,7 +36,7 @@
         <div class="chips" id="ichips"></div>
         <label class="f"><input type="checkbox" id="iretry"> Retry once with the problems named</label>
         <label class="f"><input type="checkbox" id="natI"> Provider-native output <span class="muted">(the schema is sent to the provider (Claude or OpenAI, see the badge) as a request field, not written into the prompt)</span></label>
-        <label class="f"><input type="checkbox" id="strI"> Stream the reply as it is written <span class="muted">(native only, no retry)</span></label>
+        <label class="f"><input type="checkbox" id="strI"> Stream the reply as it is written <span class="muted">(native only; with the retry box ticked, a rule failure starts a second stream)</span></label>
         <div class="btns"><button class="btn primary" id="iex" type="button">Extract</button><button class="btn" id="icmp" type="button">Compare prompt vs native</button><span class="cost">1 call, 2 with retry, 2 to compare</span></div>
         <div id="iout"></div>
       </section>
@@ -47,7 +47,7 @@
         <div class="chips" id="tchips"></div>
         <label class="f"><input type="checkbox" id="tretry"> Retry once with the problems named</label>
         <label class="f"><input type="checkbox" id="natT"> Provider-native output <span class="muted">(the schema is sent to the provider (Claude or OpenAI, see the badge) as a request field, not written into the prompt)</span></label>
-        <label class="f"><input type="checkbox" id="strT"> Stream the reply as it is written <span class="muted">(native only, no retry)</span></label>
+        <label class="f"><input type="checkbox" id="strT"> Stream the reply as it is written <span class="muted">(native only; with the retry box ticked, a rule failure starts a second stream)</span></label>
         <div class="btns"><button class="btn primary" id="tri" type="button">Triage</button><button class="btn" id="tcmp" type="button">Compare prompt vs native</button><span class="cost">1 call, 2 with retry, 2 to compare</span></div>
         <div id="tout"></div>
       </section>
@@ -56,9 +56,10 @@
         <div class="why"><b>Lists and missing values.</b> One text can hold zero, one or many items. Owner and due are <code>null</code> when the notes do not say, and an empty list is a valid answer. Try the notes with no tasks.</div>
         <label class="f" for="ltxt">Meeting notes</label><textarea id="ltxt" maxlength="20000"></textarea>
         <div class="chips" id="lchips"></div>
+        <label class="f"><input type="checkbox" id="lretry"> Retry once with the problems named</label>
         <label class="f"><input type="checkbox" id="natL"> Provider-native output <span class="muted">(the schema is sent to the provider (Claude or OpenAI, see the badge) as a request field, not written into the prompt)</span></label>
-        <label class="f"><input type="checkbox" id="strL"> Stream the reply as it is written <span class="muted">(native only, no retry)</span></label>
-        <div class="btns"><button class="btn primary" id="lex" type="button">Extract action items</button><button class="btn" id="lcmp" type="button">Compare prompt vs native</button><span class="cost">1 call, 2 to compare</span></div>
+        <label class="f"><input type="checkbox" id="strL"> Stream the reply as it is written <span class="muted">(native only; with the retry box ticked, a rule failure starts a second stream)</span></label>
+        <div class="btns"><button class="btn primary" id="lex" type="button">Extract action items</button><button class="btn" id="lcmp" type="button">Compare prompt vs native</button><span class="cost">1 call, 2 with retry or to compare</span></div>
         <div id="lout"></div>
       </section>
 
@@ -124,18 +125,22 @@ async function run(k, url, body, buttons, out, fmt) {
 // Streamed extraction: server-sent events delta* then result|problem. The growing text is a JSON FRAGMENT; it only means something once the stream ends.
 async function streamRun(url, body, buttons, out, fmt) {
   showErr(''); buttons.forEach(b => b.disabled = true); ins.busy(); out.replaceChildren();
-  const live = el('div', 'pre', ''), status = el('div', 'kv', 'Streaming: the JSON below is the model writing it, piece by piece. It is not valid JSON, and nothing is checked, until the stream ends.');
+  let live = el('div', 'pre', ''); const status = el('div', 'kv', 'Streaming: the JSON below is the model writing it, piece by piece. It is not valid JSON, and nothing is checked, until the stream ends.');
   out.append(status, live);
   const t0 = performance.now(); let first = null, pieces = 0, tid = null;
   const handle = block => {
     let ev = 'message'; const data = [];
     block.split(/\r?\n/).forEach(l => { if (l.startsWith('event:')) ev = l.slice(6).trim(); else if (l.startsWith('data:')) data.push(l.slice(5).replace(/^ /, '')); });
     if (!data.length) return; const d = JSON.parse(data.join('\n'));
-    if (ev === 'delta') { pieces++; if (first === null) first = performance.now() - t0; live.textContent += d.text; }
+    if (ev === 'retry') {   // attempt 1 broke a rule: keep its text, struck out, and start a fresh box for attempt 2
+      live.style.opacity = '0.55'; live.style.textDecoration = 'line-through';
+      out.insertBefore(el('div', 'vio', 'Attempt 1 broke these rules: ' + d.violations.join('; ') + '. Asking again with the problems named (attempt 2, a second stream).'), live.nextSibling);
+      live = el('div', 'pre', ''); out.append(live); }
+    else if (ev === 'delta') { pieces++; if (first === null) first = performance.now() - t0; live.textContent += d.text; }
     else if (ev === 'result') { const ms = Math.round(performance.now() - t0);
       status.textContent = 'Stream finished: first piece after ' + Math.round(first) + ' ms, last after ' + ms + ' ms, ' + pieces + ' pieces. Now parsed and checked.';
       out.append(el('div', d.valid ? 'good' : 'vio', d.valid ? 'Valid: every rule passed.' : 'Not valid: ' + d.violations.join('; ')),
-        el('h2', '', 'Result'), el('div', 'pre', fmt ? fmt(d.value) : JSON.stringify(d.value, null, 2)), el('div', 'kv', 'Total: ' + tokens(d.usage) + '. A stream has no retry: use the normal button with retry for that.')); }
+        el('h2', '', 'Result'), el('div', 'pre', fmt ? fmt(d.value) : JSON.stringify(d.value, null, 2)), el('div', 'kv', 'Total: ' + tokens(d.usage) + (d.attempts > 1 ? ' (both attempts added up).' : '.') + (d.attempts > 1 ? ' Took ' + d.attempts + ' attempts.' : ' One attempt.'))); }
     else if (ev === 'problem') { status.textContent = 'Stream ended without a usable value.'; out.append(el('div', 'vio', d.message)); }
   };
   try {
@@ -194,7 +199,7 @@ const NOTES = 'Standup 12 Mar. Asha will send the revised deck to the client by 
 const CHAT = 'Great energy today. Everyone agreed the demo went well and the team lunch was nice.';
 $('#ltxt').value = NOTES; samples($('#lchips'), $('#ltxt'), [['Notes with tasks', NOTES], ['Notes with no tasks', CHAT]]);
 const LISTFMT = v => v.length ? v.map((a, i) => (i + 1) + '. ' + a.task + '\n   owner: ' + (a.owner === null ? 'null (not stated)' : a.owner) + '   due: ' + (a.due === null ? 'null (not stated)' : a.due)).join('\n') : '[] (an empty list is valid: no action items)';
-$('#lex').addEventListener('click', () => { const t = val('#ltxt', 'meeting notes'); if (t) run('L', '/actions', {notes: t, retry: false}, [$('#lex'), $('#lcmp')], $('#lout'), LISTFMT); });
+$('#lex').addEventListener('click', () => { const t = val('#ltxt', 'meeting notes'); if (t) run('L', '/actions', {notes: t, retry: $('#lretry').checked}, [$('#lex'), $('#lcmp')], $('#lout'), LISTFMT); });
 $('#lcmp').addEventListener('click', () => { const t = val('#ltxt', 'meeting notes'); if (t) compare('/actions', {notes: t, retry: false}, [$('#lex'), $('#lcmp')], $('#lout'), LISTFMT); });
 
 // ---- 5 failure modes

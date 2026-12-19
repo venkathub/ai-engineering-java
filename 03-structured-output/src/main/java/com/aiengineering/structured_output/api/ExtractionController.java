@@ -69,22 +69,24 @@ public class ExtractionController {
 
     /**
      * The same three use cases, streamed: server-sent events {@code delta} ({@code {"text":...}}, a fragment of JSON), then one {@code result}
-     * ({@code value, violations, valid, usage}) or one {@code problem} ({@code message}). Always provider-native (only that path has JSON worth
-     * streaming); no retry; the rules run when the stream ends. A bad request is a plain 400 before any event is sent.
+     * ({@code value, violations, valid, usage, attempts}) or one {@code problem} ({@code message}). Always provider-native (only that path has JSON
+     * worth streaming); the rules run when the stream ends. With {@code retry: true} a rule failure sends a {@code retry} event ({@code violations, usage})
+     * and a second stream follows (its {@code delta}s replace the first attempt's text); {@code usage} in the result is the sum. A bad request is a plain
+     * 400 before any event is sent.
      */
     @PostMapping(value = "/extract/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<Map<String, Object>>> extractStream(@RequestBody ExtractRequest r) {
-        return events(streaming.invoice(r.text()));
+        return events(streaming.invoice(r.text(), Boolean.TRUE.equals(r.retry())));
     }
 
     @PostMapping(value = "/triage/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<Map<String, Object>>> triageStream(@RequestBody TriageRequest r) {
-        return events(streaming.triage(r.message()));
+        return events(streaming.triage(r.message(), Boolean.TRUE.equals(r.retry())));
     }
 
     @PostMapping(value = "/actions/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<Map<String, Object>>> actionsStream(@RequestBody ActionsRequest r) {
-        return events(streaming.actions(r.notes()));
+        return events(streaming.actions(r.notes(), Boolean.TRUE.equals(r.retry())));
     }
 
     static Flux<ServerSentEvent<Map<String, Object>>> events(Flux<StreamEvent> in) {
@@ -96,8 +98,10 @@ public class ExtractionController {
                 m.put("violations", x.violations());
                 m.put("valid", x.valid());
                 m.put("usage", x.usage());
+                m.put("attempts", x.attempts());
                 yield sse("result", m);
             }
+            case StreamEvent.Retry r -> sse("retry", Map.of("violations", r.violations(), "usage", r.usage()));
             case StreamEvent.Problem p -> sse("problem", Map.of("message", p.message()));
             case StreamEvent.Parsed p -> sse("problem", Map.of("message", "internal: unparsed event leaked"));   // the service always converts it
         });
