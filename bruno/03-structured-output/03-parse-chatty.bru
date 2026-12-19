@@ -1,0 +1,25 @@
+meta {
+  name: Parse a chatty reply (free)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{host}}:8083/parse
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"Sure! Here is the invoice you asked for."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.ok: eq false
+  res.body.error: isString
+}
+
+docs {
+  Prose is not JSON: the parser refuses and says why.
+}

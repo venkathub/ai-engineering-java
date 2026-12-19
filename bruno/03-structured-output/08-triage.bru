@@ -1,0 +1,25 @@
+meta {
+  name: Triage (enums)
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{host}}:8083/triage
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"I was charged twice this month and support has not replied for three days."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.valid: eq true
+  res.body.value.category: eq BILLING
+}
+
+docs {
+  Two enums and a summary.
+}

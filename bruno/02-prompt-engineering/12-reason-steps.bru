@@ -1,0 +1,25 @@
+meta {
+  name: Reason: step by step
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{host}}:8082/reason
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question":"A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much is the ball?","stepByStep":true}
+}
+
+assert {
+  res.status: eq 200
+  res.body.mode: eq step-by-step
+  res.body.answer: isString
+}
+
+docs {
+  Steps first, then a final ANSWER line that the server splits off.
+}

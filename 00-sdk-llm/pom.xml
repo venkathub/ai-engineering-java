@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Official-SDK engine: the Anthropic Java SDK driven directly, with NO Spring and NO Spring AI.
+     WHY a module: like 00-plain-llm, it keeps "SDK without a framework" honest (the compiler cannot let it use Spring).
+     The SDK separates the API surface (anthropic-java-core) from the HTTP transport (normally anthropic-java-client-okhttp).
+     That transport artifact is not in the offline Maven cache, so this module supplies its own transport on the JDK HttpClient. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.aiengineering</groupId>
+    <artifactId>ai-engineering-java</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>00-sdk-llm</artifactId>
+  <name>00-sdk-llm</name>
+
+  <dependencies>
+    <dependency><groupId>com.aiengineering</groupId><artifactId>00-plain-llm</artifactId><version>${project.version}</version></dependency>
+    <dependency>
+      <groupId>com.anthropic</groupId><artifactId>anthropic-java-core</artifactId><version>3.18.0</version>
+      <exclusions>
+        <!-- The SDK's JSON-schema generator (used only for its own structured-output helper, which this lab does not call) is pinned to 4.38.0.
+             Spring AI needs 5.0.0 of the same library; keeping both breaks Spring AI's schema generation at runtime. -->
+        <exclusion><groupId>com.github.victools</groupId><artifactId>jsonschema-generator</artifactId></exclusion>
+        <exclusion><groupId>com.github.victools</groupId><artifactId>jsonschema-module-jackson</artifactId></exclusion>
+        <exclusion><groupId>com.github.victools</groupId><artifactId>jsonschema-module-swagger-2</artifactId></exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>com.openai</groupId><artifactId>openai-java-core</artifactId><version>4.101.0</version>
+      <exclusions>
+        <!-- Same reason as for the Anthropic SDK: its pinned jsonschema-generator would clash with Spring AI's. Not used here. -->
+        <exclusion><groupId>com.github.victools</groupId><artifactId>jsonschema-generator</artifactId></exclusion>
+        <exclusion><groupId>com.github.victools</groupId><artifactId>jsonschema-module-jackson</artifactId></exclusion>
+        <exclusion><groupId>com.github.victools</groupId><artifactId>jsonschema-module-swagger-2</artifactId></exclusion>
+      </exclusions>
+    </dependency>
+    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.assertj</groupId><artifactId>assertj-core</artifactId><scope>test</scope></dependency>
+  </dependencies>
+</project>

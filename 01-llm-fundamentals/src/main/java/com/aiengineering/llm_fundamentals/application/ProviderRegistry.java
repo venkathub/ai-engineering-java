@@ -20,6 +20,7 @@ public class ProviderRegistry {
 
     public ChatProvider get(String id) {
         return providers.stream().filter(p -> p.id().equals(id)).findFirst()
-                .orElseThrow(() -> new IllegalStateException("No provider registered with id '" + id + "'."));
+                .orElseThrow(() -> new IllegalArgumentException("No provider named '" + id + "'. Available: "
+                        + providers.stream().map(ChatProvider::id).toList()));
     }
 }

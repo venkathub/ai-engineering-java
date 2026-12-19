@@ -33,6 +33,11 @@ import java.util.List;
 public class TraceAutoConfiguration {
 
     @Bean
+    SpringAiEngineFilter springAiEngineFilter() {
+        return new SpringAiEngineFilter();
+    }
+
+    @Bean
     TraceStore traceStore() { return new TraceStore(); }
 
     @Bean

@@ -1,0 +1,25 @@
+meta {
+  name: Classify zero-shot
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{host}}:8082/classify
+  body: json
+  auth: none
+}
+
+body:json {
+  {"ticket":"I was charged twice this month","fewShot":false}
+}
+
+assert {
+  res.status: eq 200
+  res.body.examplesUsed: eq 0
+  res.body.label: isString
+}
+
+docs {
+  Instruction only, no examples.
+}

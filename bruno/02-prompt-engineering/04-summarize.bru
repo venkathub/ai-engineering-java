@@ -1,0 +1,25 @@
+meta {
+  name: Summarize with template
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{host}}:8082/summarize
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"Spring AI lets Java developers call LLMs, build RAG pipelines and use tools with familiar Spring idioms.","role":"technical writer","maxWords":20,"version":"v2"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: isString
+  res.body.usage.inputTokens: gt 0
+}
+
+docs {
+  Renders the template, then asks the model. Token usage comes back with the answer.
+}

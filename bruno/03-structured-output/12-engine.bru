@@ -1,0 +1,25 @@
+meta {
+  name: Which engine answers (free)
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{host}}:8083/engine
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.engine: isString
+  res.body.available[0]: eq springai
+  res.body.available[1]: eq plain
+  res.body.available[2]: eq sdk
+  res.body.description: isString
+}
+
+docs {
+  The engine that serves model calls right now: springai (Spring AI), plain (JDK HttpClient) or sdk (official Anthropic Java SDK).
+  Start value: app.llm.engine / env LLM_ENGINE. No model call, no cost.
+}

@@ -1,0 +1,21 @@
+meta {
+  name: JSON schemas (free)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{host}}:8083/schemas
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[0].name: eq InvoiceData
+  res.body[0].approxTokens: gt 20
+}
+
+docs {
+  The schemas Spring AI appends to prompts, with a token estimate. No model call.
+}

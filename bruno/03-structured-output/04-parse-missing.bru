@@ -1,0 +1,25 @@
+meta {
+  name: Parse with missing fields (free)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{host}}:8083/parse
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"{\"vendor\":\"ACME\"}"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.ok: eq true
+  res.body.violations[0]: isString
+}
+
+docs {
+  Parsing succeeds, the business rules do not. Parsing is not validation.
+}

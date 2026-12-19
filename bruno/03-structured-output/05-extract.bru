@@ -1,0 +1,26 @@
+meta {
+  name: Extract invoice
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{host}}:8083/extract
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"ACME Corp - Invoice INV-2041 dated 3 Mar. 2 x Widget @ 15.00, 1 x Gadget @ 20.00. Total due: 50.00 USD"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.valid: eq true
+  res.body.value.vendor: isString
+  res.body.usage.inputTokens: gt 0
+}
+
+docs {
+  Text in, typed InvoiceData out, plus attempts and token usage.
+}

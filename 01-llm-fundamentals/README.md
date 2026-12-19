@@ -26,8 +26,7 @@ com.aiengineering.llm_fundamentals
   infrastructure/   Adapters that implement the ports.
     springai/       SpringAiLlmChat: the Spring AI ChatClient (the only class that builds ChatClient requests).
     anthropic/      AnthropicHttpClient (models, free token counts, sampling) + AnthropicChatProvider.
-    openai/         OpenAiChatProvider (second provider for the comparison).
-  shared/           Redact: strips API-key-like text from errors.
+    openai/         OpenAiChatProvider (second provider for the comparison) and GatewayChatProvider (OpenCode, AICredits).
 ```
 Dependency rule: `api -> application -> domain <- infrastructure`. `domain` imports no Spring; `application` imports no Spring AI and no HTTP types; `infrastructure` never imports `api`/`application`. `ArchitectureTest` fails the build if someone breaks it, so loose coupling is enforced, not just intended.
 
@@ -43,7 +42,7 @@ Dependency rule: `api -> application -> domain <- infrastructure`. `domain` impo
 
 | Concern | What the module does | Where |
 |---|---|---|
-| Rate limit | 120 guarded requests per minute per client address (`lab.security.rate-limit-per-minute`, 0 = off). Over the limit: HTTP 429 plus `Retry-After`. A refused request never reaches a model. | `api/LabAccessFilter`, `shared/RateLimiter` |
+| Rate limit | 120 guarded requests per minute per client address (`lab.security.rate-limit-per-minute`, 0 = off). Over the limit: HTTP 429 plus `Retry-After`. A refused request never reaches a model. | `00-lab-guards`: `LabAccessFilter`, `RateLimiter` |
 | Access key | Off by default (localhost). Set `LAB_API_KEY` and `/chat` and `/lab/**` need the header `X-Lab-Key`; otherwise 401. The page sends the key saved with `localStorage.labKey = '...'`. Constant-time comparison; the key is never logged or echoed. | `api/LabAccessFilter` |
 | Timeouts | Direct Claude calls: 5 s connect, 60 s read. Spring AI Claude calls: `spring.ai.anthropic.timeout` 60 s. OpenAI: 60 s. | `application.yml` (`lab.http.*`) |
 | Retries | Up to 3 tries on 408/429/5xx/529 and network errors, with doubling pauses (a `Retry-After` header wins, max 5 s). A 4xx such as "temperature is deprecated" is an answer and is never retried. Spring AI's Claude client retries twice by itself. | `AnthropicHttpClient` |
@@ -58,16 +57,32 @@ Not in this module on purpose: real authentication and per-user quotas (use Spri
 | `ArchitectureTest` | layer imports follow the dependency rule |
 | `ConversationPolicyTest`, `ServicesWithFakePortsTest` | rules and use cases, with plain Java fakes |
 | `ApiContractTest` | every endpoint's URL, status codes (200/400/404/502), JSON shapes and the SSE stream format, through Spring MVC; echoed keys are masked |
-| `LabAccessFilterTest`, `RateLimiterTest` | key check, 401/429, which paths are guarded, per-client counting |
+| `SecurityPolicyTest` | the real `application.yml` guards `/chat` and `/lab/**` and nothing else (filter logic is tested in `00-lab-guards`) |
+| `OpenAiChatProviderTest` | the OpenAI provider (call and stream) delegates through the routed port to whichever engine is selected; one finish-reason spelling |
+| `StaticPageTest` | every id on the page is unique (a duplicate once hid the Providers results) |
+| `GatewayConfigTest` | OpenCode and AICredits: absent without a key, present with one, answering and streaming on all three engines |
 | `AnthropicHttpClientTest` | the adapter against a fake Anthropic server on localhost: headers, parsing, error mapping, retry rules, timeouts, caching and the trace span |
 
 Live API checks (these call real models and cost a few cents): start the module, then
 `python3 tools/bruno_check.py bruno/01-llm-fundamentals --port 8081` replays all 14 Bruno requests and evaluates every `assert` (status and body fields). It needs no Bruno CLI. Edit the assertions in `tools/playground_spec.py` and run `python3 tools/gen_playground.py`.
 
+## Three engines (`app.llm.engine`)
+`springai` (default) uses `infrastructure/springai/SpringAiLlmChat`. `plain` uses `infrastructure/plain/PlainLlmChat` (the framework-free `00-plain-llm` client: JDK `HttpClient`, SSE streaming read by hand, retries, token usage). `sdk` uses `infrastructure/sdk/SdkLlmChat` (the official Anthropic Java SDK through `00-sdk-llm`, with its own typed requests, retries and stream events). All three implement the `LlmChat` port, so services, controllers and page do not change. **OpenAI follows the same switch** through the `OpenAiChat` port: `SpringAiOpenAiChat`, `PlainOpenAiChat` (`OpenAiChatCompletions`, JDK HttpClient) and `SdkOpenAiChat` (the official OpenAI Java SDK). `OpenAiChatProvider` only names the provider and delegates, so the comparison and sampling pages call OpenAI through whichever engine is selected. OpenAI is also **streamed** on all three engines (`OpenAiChat.stream`), served by `GET /lab/provider-stream?provider=&q=` in the same SSE shape as `/chat/stream`.
+
+### Other providers: OpenCode and AICredits
+Both are gateways that speak the OpenAI API, so they are not new code paths: `GatewayConfig` (the only class that knows all three engines) builds one more `OpenAiChat` per gateway with its own base URL, key and model, and `GatewayChatProvider` names it. A gateway exists only when its key is set in `.env` (`OPENCODE_API_KEY`, `AICREDITS_API_KEY`), then it appears in `/lab/providers` and in `/lab/provider-stream?provider=opencode|aicredits`. Defaults and docs are in `application.yml` under `lab.gateways`. Not verified live here (no keys for them were available): their wiring is tested against a fake server only. Spring AI labels every OpenAI-shaped call `openai` in traces, so on the `springai` engine a gateway call is named OpenAI in the journal; plain and SDK name the gateway.
+The model listing, token counting and Claude sampling adapters were already direct HTTP in every engine.
+
+**Switch at runtime, no restart:** the engine dropdown in the page header, or `GET/POST /lab/engine` with `{"engine":"plain"}` (guarded by the lab key like the other `/lab` calls). The API journal then says `via plain Java` on the model line.
+
+A difference you can see on the Sampling tab: **Spring AI silently drops `temperature` for Claude Sonnet 5.x; `plain` and `sdk` send it**, so `/lab/temperature` answers 502 with the provider's own message (`temperature is deprecated for this model`). The framework hides a rejection that the other two engines show you. That one Bruno request (`03-temp.bru`) therefore fails on `plain` and `sdk` by design; the others pass on all three engines. Tests: `PlainLlmChatTest` (fake server), `ArchitectureTest` (the engines stay independent siblings), `ApiContractTest` (the switch).
+
 ## Known limits (honest list)
 
 * Streaming is shown as network chunks, not tokens: Claude's tokenizer is private, so only the provider's own counts are exact.
 * The cost estimator multiplies the provider's token counts by list prices. Presets were read from the providers' official pages on 2026-12-18 (Claude Sonnet 5.5 $2 / $10, Opus 5.5 $4 / $20 from Anthropic; gpt-4o-mini $0.15 / $0.60 from OpenAI per million tokens). It ignores batch and caching discounts and was never compared with an actual invoice (that needs billing access this project does not have).
+* OpenCode: the free-tier models (for example `deepseek-v4.1-flash-free`) are reachable from this app but answer HTTP 429 "Free usage limit reached" for this account (their docs also say free chat models are meant for OpenCode itself), so a successful free call was not seen. The Go plan needs a Go subscription (this account answered 403 "workspace doesn't have OpenCode Go"); the app sends the `x-opencode-session` header Go requires (one random id per run, or `OPENCODE_SESSION_ID`) and a Go URL (`OPENCODE_BASE_URL=https://opencode.ai/inference/go/openai`) reaches that plan check on all three engines, but a Go success was not seen.
+* The "What the model received" x-ray on `plain` and `sdk` shows system / memory / your message only (those engines send no tools or retrieved context); on Spring AI it also splits tools and retrieved context.
 * Spring AI 2.1.1 drops temperature, top-p and top-k for every Claude model, so those runs bypass the ChatClient (direct HTTP).
 * The page was checked at 1280x800, 768x1024 and 375x812 in dark and light themes, with keyboard focus and tap. It was not tested on real phones or other browsers.
 
@@ -105,7 +120,8 @@ One screen, no page scroll on desktop. A shared prompt bar feeds the left tabs; 
 | Tokens | Tokens and cost per token: a real token counter for any text (English vs code vs numbers vs Hindi), four task shapes with real counts, and a cost estimator with prices you type. |
 | Limits | Context window (real limits from the provider, a budget planner) and max-tokens (one prompt run under four caps; truncation shown). |
 | Roles | System vs user vs assistant: edit a message list, run it, and compare with no system prompt or with no history to see that the model is stateless. |
-| Providers | Provider differences: same prompt to Claude and OpenAI, with answers, token counts and latency side by side. |
+| Providers | Provider differences: same prompt to every provider that is set up (Claude, OpenAI, plus OpenCode and AICredits when their keys are in `.env`), answers, token counts and latency side by side. "Stream this one" on a card streams that provider into the card with coloured chunks. |
+| Popup windows | Every result card (answers, sampling runs, limits, roles, providers, cost scenarios) has a small expand button that opens the full text in one shared popup window (Copy text, Close, Esc or a click outside). The right pane has "Open in window" for the current trace view. Long answers are faded inside the card so the tab scrolls less. |
 
 | Right tab | What it shows |
 |---|---|

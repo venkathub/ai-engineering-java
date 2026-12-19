@@ -1,5 +1,6 @@
 package com.aiengineering.llm_fundamentals.api;
 
+import com.aiengineering.labguards.ApiExceptionHandler;
 import com.aiengineering.llm_fundamentals.application.ChatService;
 import com.aiengineering.llm_fundamentals.application.ConversationService;
 import com.aiengineering.llm_fundamentals.application.ModelService;
@@ -76,8 +77,10 @@ class ApiContractTest {
             return new ChatOutcome("hi from " + id, 5L, 2L, "stop");
         }
         @Override public ChatOutcome call(String prompt, Double temperature, Double topP) { return call(prompt); }
+        @Override public Flux<StreamChunk> stream(String prompt) { return Flux.just(new StreamChunk.Text("hi from " + id), new StreamChunk.Usage(5, 2)); }
     }
 
+    private final com.aiengineering.plainllm.engine.EngineSwitch engines = new com.aiengineering.plainllm.engine.EngineSwitch(com.aiengineering.plainllm.engine.EngineSwitch.ALL, "springai");
     private MockMvc mvc;
     private FakeLlm llm;
     private FakeAnthropic anthropic;
@@ -92,7 +95,8 @@ class ApiContractTest {
                         new ModelController(new ModelService(anthropic, llm)),
                         new TokenController(new TokenService(llm, anthropic)),
                         new SamplingController(new SamplingService(llm, anthropic, anthropic, registry)),
-                        new ConversationController(new ConversationService(llm), new ProviderComparisonService(registry)))
+                        new ConversationController(new ConversationService(llm), new ProviderComparisonService(registry)),
+                        new EngineController(engines))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
     }
@@ -107,6 +111,16 @@ class ApiContractTest {
     void chatWithoutAQuestionIs400() throws Exception {
         mvc.perform(get("/chat")).andExpect(status().isBadRequest());
         mvc.perform(get("/chat").param("q", "  ")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").isString());
+    }
+
+    @Test
+    void aProviderCanBeStreamedByIdAndAnUnknownOneIs400() throws Exception {
+        MvcResult started = mvc.perform(get("/lab/provider-stream").param("q", "hi").param("provider", "openai")).andExpect(request().asyncStarted()).andReturn();
+        started.getAsyncResult();
+        String body = mvc.perform(asyncDispatch(started)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(body).contains("hi from openai").contains("event:usage").contains("{\"in\":5,\"out\":2}");
+        mvc.perform(get("/lab/provider-stream").param("q", "hi").param("provider", "nope")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("claude")));
     }
 
     @Test
@@ -256,5 +270,23 @@ class ApiContractTest {
     @Test
     void unknownPathsAre404() throws Exception {
         mvc.perform(get("/lab/nope")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void engineCanBeReadAndSwitchedAtRuntime() throws Exception {
+        mvc.perform(get("/lab/engine")).andExpect(status().isOk()).andExpect(jsonPath("$.engine").value("springai"))
+                .andExpect(jsonPath("$.available[0]").value("springai")).andExpect(jsonPath("$.available[1]").value("plain")).andExpect(jsonPath("$.available[2]").value("sdk"));
+        mvc.perform(post("/lab/engine").contentType("application/json").content("{\"engine\":\"sdk\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.engine").value("sdk"))
+                .andExpect(jsonPath("$.description").value(org.hamcrest.Matchers.containsString("official Java SDKs")));
+        mvc.perform(get("/lab/engine")).andExpect(jsonPath("$.engine").value("sdk"));
+    }
+
+    @Test
+    void anUnknownEngineIs400AndKeepsTheCurrentOne() throws Exception {
+        mvc.perform(post("/lab/engine").contentType("application/json").content("{\"engine\":\"gpt\"}")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("springai, plain, sdk")));
+        mvc.perform(post("/lab/engine").contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(get("/lab/engine")).andExpect(jsonPath("$.engine").value("springai"));
     }
 }

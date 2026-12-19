@@ -1,0 +1,25 @@
+meta {
+  name: Action items (list)
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{host}}:8083/actions
+  body: json
+  auth: none
+}
+
+body:json {
+  {"notes":"Standup. Asha will send the revised deck to the client by Friday. Ravi to book the review room."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.valid: eq true
+  res.body.value[1].task: isString
+}
+
+docs {
+  A list result; owner and due are null when not stated.
+}

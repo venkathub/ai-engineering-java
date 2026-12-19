@@ -1,0 +1,21 @@
+meta {
+  name: Few-shot examples (free)
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{host}}:8082/classify/examples
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[2].label: eq OTHER
+  res.body[0].label: eq BILLING
+}
+
+docs {
+  The examples few-shot mode replays, read from examples/tickets.txt.
+}

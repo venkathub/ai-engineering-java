@@ -1,0 +1,5 @@
+# Few-shot examples for the ticket classifier. Format: LABEL|ticket text. Lines starting with # are ignored.
+# Keep them diverse (one per label at least) and free of real customer data.
+BILLING|I was charged twice for my subscription
+TECHNICAL|The app crashes when I open settings
+OTHER|Do you have a store in Chennai?

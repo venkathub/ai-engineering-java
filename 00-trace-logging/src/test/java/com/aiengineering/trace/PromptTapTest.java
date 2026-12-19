@@ -1,0 +1,60 @@
+package com.aiengineering.trace;
+
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The plain Java and SDK engines have no advisor, so they attach their prompt to the model observation (key "app.prompt") and the trace handler
+ * turns it into the same layers the "What the model received" view shows for Spring AI.
+ */
+class PromptTapTest {
+    @Test
+    void aPromptAttachedToAModelObservationBecomesTheXrayLayers() {
+        var store = new TraceStore();
+        store.begin("t1", "GET", "/chat");
+        var registry = ObservationRegistry.create();
+        registry.observationConfig().observationHandler(new TraceSpanHandler(store));
+        MDC.put("traceId", "t1");
+        try {
+            Observation obs = Observation.createNotStarted("gen_ai.client.operation", registry).start();
+            obs.getContext().put("app.prompt", List.of(
+                    Map.of("kind", "system", "text", "You are a tutor."),
+                    Map.of("kind", "memory", "text", "user: my name is Ravi"),
+                    Map.of("kind", "memory", "text", "assistant: hello Ravi"),
+                    Map.of("kind", "you", "text", "What is my name?")));
+            obs.stop();
+        } finally {
+            MDC.remove("traceId");
+        }
+        var prompts = store.get("t1").toDto().prompts();
+        assertThat(prompts).hasSize(1);
+        var segs = prompts.get(0).segments();
+        assertThat(segs).extracting(TraceStore.SegmentDto::kind).containsExactly("system", "memory", "you");
+        assertThat(segs.get(0).text()).isEqualTo("You are a tutor.");
+        assertThat(segs.get(1).text()).contains("my name is Ravi").contains("hello Ravi");
+        assertThat(segs.get(2).text()).isEqualTo("What is my name?");
+        assertThat(prompts.get(0).totalTokens()).isPositive();
+    }
+
+    @Test
+    void aModelCallWithoutAPromptLeavesTheXrayEmptyAndNothingBreaks() {
+        var store = new TraceStore();
+        store.begin("t2", "GET", "/chat");
+        var registry = ObservationRegistry.create();
+        registry.observationConfig().observationHandler(new TraceSpanHandler(store));
+        MDC.put("traceId", "t2");
+        try {
+            Observation.createNotStarted("gen_ai.client.operation", registry).start().stop();
+        } finally {
+            MDC.remove("traceId");
+        }
+        assertThat(store.get("t2").toDto().prompts()).isEmpty();
+    }
+}

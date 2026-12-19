@@ -113,6 +113,29 @@ class ApiJournalTest {
     private static Map<String, String> ordered2(String... kv) { return ordered(kv); }
 
     @Test
+    void theModelStepNamesTheEngineThatServedIt() {
+        for (var e : Map.of("springai", "Spring AI", "plain", "plain Java", "sdk", "Anthropic SDK").entrySet()) {
+            var spans = List.of(new TraceStore.SpanDto(1, 0, "gen_ai.client.operation", 0, 0, 1000, null,
+                    ordered2("gen_ai.system", "anthropic", "gen_ai.request.model", "m", "app.llm.engine", e.getKey(), "gen_ai.usage.input_tokens", "3", "gen_ai.usage.output_tokens", "4")));
+            var c = new ApiJournal.Call("a1b2c3d4", Instant.now(), "GET", "/chat", "q=x", "c", 200, 1000, false, null,
+                    null, new byte[0], 0, "text/plain", "ok".getBytes(StandardCharsets.UTF_8), 2);
+            assertThat(ApiJournal.format(c, trace(spans, List.of()), SIMPLE))
+                    .as(e.getKey()).contains("1. Claude m   via " + e.getValue() + "   1.0 s   3 in / 4 out tokens");
+        }
+        var oa = List.of(new TraceStore.SpanDto(1, 0, "gen_ai.client.operation", 0, 0, 1000, null, ordered2("gen_ai.system", "openai", "gen_ai.request.model", "m", "app.llm.engine", "sdk")));
+        var oc = new ApiJournal.Call("a1b2c3d4", Instant.now(), "GET", "/chat", "q=x", "c", 200, 1000, false, null, null, new byte[0], 0, "text/plain", "ok".getBytes(StandardCharsets.UTF_8), 2);
+        assertThat(ApiJournal.format(oc, trace(oa, List.of()), SIMPLE)).as("the SDK label follows the provider").contains("OpenAI m   via OpenAI SDK");
+        for (var g : Map.of("opencode", "OpenCode", "aicredits", "AICredits").entrySet()) {
+            var gs = List.of(new TraceStore.SpanDto(1, 0, "gen_ai.client.operation", 0, 0, 1000, null, ordered2("gen_ai.system", g.getKey(), "gen_ai.request.model", "m", "app.llm.engine", "sdk", "gen_ai.response.finish_reasons", "[\"STOP\"]")));
+            var gc = new ApiJournal.Call("a1b2c3d4", Instant.now(), "GET", "/chat", "q=x", "c", 200, 1000, false, null, null, new byte[0], 0, "text/plain", "ok".getBytes(StandardCharsets.UTF_8), 2);
+            assertThat(ApiJournal.format(gc, trace(gs, List.of()), SIMPLE)).as(g.getKey()).contains(g.getValue() + " m   via OpenAI SDK").contains("stop").doesNotContain("STOP");
+        }
+        var none = List.of(new TraceStore.SpanDto(1, 0, "gen_ai.client.operation", 0, 0, 1000, null, ordered2("gen_ai.system", "anthropic", "gen_ai.request.model", "m")));
+        var c = new ApiJournal.Call("a1b2c3d4", Instant.now(), "GET", "/chat", "q=x", "c", 200, 1000, false, null, null, new byte[0], 0, "text/plain", "ok".getBytes(StandardCharsets.UTF_8), 2);
+        assertThat(ApiJournal.format(c, trace(none, List.of()), SIMPLE)).as("no switch in the app: no engine text").doesNotContain(" via ");
+    }
+
+    @Test
     void simpleEntryTellsTheStoryInPlainWords() {
         var spans = List.of(
                 new TraceStore.SpanDto(1, 0, "spring.ai.chat.client", 0, 0, 900, null, Map.of()),

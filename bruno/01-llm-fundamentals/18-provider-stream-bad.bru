@@ -1,0 +1,25 @@
+meta {
+  name: Stream an unknown provider (400)
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{host}}:8081/lab/provider-stream?provider=nope&q=hi
+  body: none
+  auth: none
+}
+
+params:query {
+  provider: nope
+  q: hi
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: isString
+}
+
+docs {
+  An unknown provider name is a 400 that lists the names that exist; nothing is sent to any model.
+}

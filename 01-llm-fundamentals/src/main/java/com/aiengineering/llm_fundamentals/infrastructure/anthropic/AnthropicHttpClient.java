@@ -7,7 +7,7 @@ import com.aiengineering.llm_fundamentals.domain.model.ProbeResult;
 import com.aiengineering.llm_fundamentals.domain.port.ModelCatalog;
 import com.aiengineering.llm_fundamentals.domain.port.SamplingGateway;
 import com.aiengineering.llm_fundamentals.domain.port.TokenCounter;
-import com.aiengineering.llm_fundamentals.shared.Redact;
+import com.aiengineering.labguards.Redact;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import org.slf4j.Logger;

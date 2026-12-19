@@ -47,7 +47,7 @@
    flow     : <span class="k1">ChatController.chat(String)</span>  <span class="k5">[api]</span>   <span class="k3">4.1 s</span>                              <span class="n">3</span>
                 <span class="k1">ChatService.ask(String)</span>  <span class="k5">[application]</span>   <span class="k3">4.1 s</span>
                   <span class="k1">SpringAiLlmChat.complete(ChatRequest)</span>  <span class="k5">[infrastructure]</span>   <span class="k3">4.1 s</span>
-                    <span class="k4">Claude claude-sonnet-5-5</span>   <span class="k3">3.9 s</span>   <span class="k2">35 in / 253 out tokens</span>   <span class="k5">end_turn</span>     <span class="n">4</span>
+                    <span class="k4">Claude claude-sonnet-5-5</span>   <span class="k5">via Spring AI</span>   <span class="k3">3.9 s</span>   <span class="k2">35 in / 253 out tokens</span>   <span class="k5">end_turn</span>     <span class="n">4</span>
                       <span class="k4">via api.anthropic.com</span>   <span class="k2">HTTP 200</span>   <span class="k3">3.2 s</span>                     <span class="n">5</span>
                       <span class="k4">phases</span>   prepare <span class="k3">507 ms</span>  |  network <span class="k3">3.2 s</span>  |  finish <span class="k3">172 ms</span>   <span class="n">6</span>
    answered : <span class="k2">A token is a small, discrete unit that stands in for something larger, ...</span>   <span class="n">7</span></pre>
@@ -55,7 +55,7 @@
 <li><span class="n">1</span> <b>Header</b>: time it finished, HTTP method and address, result, total time, call ID (same as the <code>X-Trace-Id</code> response header; search the console for it).</li>
 <li><span class="n">2</span> <b>asked</b>: what the caller sent (the text after <code>?</code>, or the request body).</li>
 <li><span class="n">3</span> <b>flow</b>: your Java code that ran, top to bottom: <code>Class.method(ParameterTypes)</code> and its layer. Values are never logged.</li>
-<li><span class="n">4</span> <b>Model call</b>: provider and model, time, tokens you sent (in) and got back (out), and why it stopped.</li>
+<li><span class="n">4</span> <b>Model call</b>: provider and model, <b>which engine served it</b> (<code>via Spring AI</code>, <code>via plain Java</code>, <code>via Anthropic SDK</code> or <code>via OpenAI SDK</code>; modules 01 to 03 can switch at runtime). The provider word is Claude, OpenAI, OpenCode or AICredits, time, tokens you sent (in) and got back (out), and why it stopped.</li>
 <li><span class="n">5</span> <b>Network call</b>: the real HTTPS request under the model line: host, the provider's own status, and its time.</li>
 <li><span class="n">6</span> <b>phases</b>: where the model step's time went: <code>prepare</code> (Java code before the request leaves), <code>network</code> (the call), <code>finish</code> (Java code after the reply; <code>streaming</code> for a stream).</li>
 <li><span class="n">7</span> <b>answered</b>: what came back (a stream is joined into the sentence). On failure this line is <code>failed</code> instead.</li>
@@ -74,7 +74,7 @@
 </ul>
 <h2 style="margin-top:6px">Why a model call stopped</h2>
 <table>
-<tr><td>end_turn / STOP</td><td>Finished normally (Claude / OpenAI).</td></tr>
+<tr><td>end_turn / stop</td><td>Finished normally (Claude / OpenAI and the gateways). The journal writes every reason in lower case.</td></tr>
 <tr><td>tool_use</td><td>The model asked for one of your tools.</td></tr>
 <tr><td>max_tokens</td><td>Cut off at the token limit (OpenAI shows its own cut-off word).</td></tr>
 </table>

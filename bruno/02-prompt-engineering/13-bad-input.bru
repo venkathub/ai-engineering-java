@@ -1,0 +1,24 @@
+meta {
+  name: Bad input is a 400
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{host}}:8082/summarize
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"x","role":"{evil}"}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: isString
+}
+
+docs {
+  A role with braces is refused before any model call.
+}

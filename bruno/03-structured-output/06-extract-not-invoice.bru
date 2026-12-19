@@ -1,0 +1,25 @@
+meta {
+  name: Extract from a non-invoice
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{host}}:8083/extract
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"Hi team, lunch is at 1pm on Friday. Please bring your own mug."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.valid: eq false
+  res.body.violations[0]: isString
+}
+
+docs {
+  Nothing to extract, so the rules reject the result instead of trusting an invented one.
+}

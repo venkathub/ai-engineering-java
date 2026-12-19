@@ -1,0 +1,150 @@
+package com.aiengineering.sdkllm;
+
+import com.aiengineering.plainllm.LlmHttpException;
+import com.aiengineering.plainllm.MessagesRequest;
+import com.aiengineering.plainllm.Reply;
+import com.aiengineering.plainllm.Turn;
+import com.aiengineering.plainllm.Spans;
+import com.anthropic.client.AnthropicClient;
+import com.anthropic.client.AnthropicClientImpl;
+import com.anthropic.core.ClientOptions;
+import com.anthropic.core.JsonValue;
+import com.anthropic.errors.AnthropicException;
+import com.anthropic.errors.AnthropicServiceException;
+import com.anthropic.models.messages.Message;
+import com.anthropic.models.messages.MessageCreateParams;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+
+import java.time.Duration;
+import java.util.regex.Pattern;
+
+/**
+ * The OFFICIAL Anthropic Java SDK, driven directly: no Spring, no Spring AI.
+ * <ul>
+ *   <li><b>What</b>: the same job as {@code AnthropicMessages} (plain HTTP) and Spring AI's chat model, done with the vendor's own typed client.</li>
+ *   <li><b>What the SDK adds over plain HTTP</b>: typed request/response classes (no hand-written JSON), built-in retries with backoff,
+ *       typed errors ({@code AnthropicServiceException} with a status code), and streaming events as objects.</li>
+ *   <li><b>What it still leaves to you</b>: prompt templates, structured-output schemas, tracing and the lab's guards. Spring AI adds those.</li>
+ *   <li><b>Which transport</b>: {@link JdkSdkTransport}, because the SDK's own OkHttp artifact is not in the offline Maven cache.</li>
+ *   <li><b>Who calls it</b>: each module's {@code infrastructure/sdk} adapter. It returns the same {@link Reply} the plain engine returns.</li>
+ * </ul>
+ */
+public final class AnthropicSdk {
+    private static final Pattern KEY_LIKE = Pattern.compile("oc_sk_[A-Za-z0-9_\\-]{8,}|sk-[A-Za-z0-9_\\-]{8,}");
+
+    private final String apiKey;
+    private final String model;
+    private final String baseUrl;
+    private final Duration connectTimeout;
+    private final Duration readTimeout;
+    private final int maxRetries;
+    private final ObservationRegistry registry;
+    private volatile AnthropicClient client;
+
+    /**
+     * @param maxRetries the SDK's own retry budget (429, 5xx, network errors); 0 means one attempt
+     */
+    public AnthropicSdk(String apiKey, String model, String baseUrl, Duration connectTimeout, Duration readTimeout, int maxRetries, ObservationRegistry registry) {
+        this.apiKey = apiKey == null ? "" : apiKey;
+        this.model = model;
+        this.baseUrl = baseUrl;
+        this.connectTimeout = connectTimeout;
+        this.readTimeout = readTimeout;
+        this.maxRetries = maxRetries;
+        this.registry = registry == null ? ObservationRegistry.NOOP : registry;
+    }
+
+    /**
+     * Built on first use, not at start-up: the app must boot without a key (the engine can be switched to one that needs none, and the free
+     * buttons still work). A missing key then fails the call with a clear message instead of failing the whole application.
+     */
+    private AnthropicClient client() {
+        AnthropicClient c = client;
+        if (c != null) return c;
+        synchronized (this) {
+            if (client == null) {
+                if (apiKey.isBlank()) throw new LlmHttpException(401, "No Anthropic API key is set (ANTHROPIC_API_KEY), so the SDK engine cannot call the model.", null);
+                ClientOptions.Builder options = ClientOptions.builder()
+                        .httpClient(new JdkSdkTransport(connectTimeout, readTimeout, registry))
+                        .checkJacksonVersionCompatibility(false)       // the SDK brings Jackson 2 next to Spring's Jackson 3
+                        .timeout(readTimeout)
+                        .maxRetries(maxRetries)
+                        .putHeader("x-api-key", apiKey)                // the key travels only in this header and is never logged
+                        .putHeader("anthropic-version", "2023-06-01");
+                if (baseUrl != null && !baseUrl.isBlank()) options.baseUrl(baseUrl);
+                client = new AnthropicClientImpl(options.build());
+            }
+            return client;
+        }
+    }
+
+    public Reply send(MessagesRequest req) {
+        Observation obs = Spans.model(registry, "sdk", model, req.maxTokens(), req.temperature());
+        Spans.prompt(obs, req.system(), req.turns());
+        try (Observation.Scope ignored = obs.openScope()) {
+            Message m = client().messages().create(params(req));
+            String text = m.content().stream().flatMap(b -> b.text().stream()).map(t -> t.text()).reduce("", String::concat);
+            String stop = m.stopReason().map(s -> s.asString()).orElse("");
+            Spans.modelDone(obs, m.usage().inputTokens(), m.usage().outputTokens(), stop);
+            return new Reply(text, m.usage().inputTokens(), m.usage().outputTokens(), stop);
+        } catch (AnthropicServiceException e) {
+            obs.error(e);
+            throw new LlmHttpException(e.statusCode(), "Anthropic answered HTTP " + e.statusCode() + ": " + scrub(e.getMessage()), e);
+        } catch (AnthropicException e) {
+            obs.error(e);
+            throw new LlmHttpException(0, "Anthropic SDK call failed: " + scrub(e.getMessage()), e);
+        } finally {
+            obs.stop();
+        }
+    }
+
+    /** Streams text deltas to {@code onText}; returns the totals when the stream ends. */
+    public Reply stream(MessagesRequest req, java.util.function.Consumer<String> onText) {
+        Observation obs = Spans.model(registry, "sdk", model, req.maxTokens(), req.temperature());
+        Spans.prompt(obs, req.system(), req.turns());
+        StringBuilder all = new StringBuilder();
+        long[] tokens = new long[2];
+        String[] stop = {""};
+        try (Observation.Scope ignored = obs.openScope();
+             var response = client().messages().createStreaming(params(req))) {
+            response.stream().forEach(ev -> {
+                ev.messageStart().ifPresent(s -> tokens[0] = s.message().usage().inputTokens());
+                ev.contentBlockDelta().flatMap(d -> d.delta().text()).ifPresent(t -> {
+                    all.append(t.text());
+                    onText.accept(t.text());
+                });
+                ev.messageDelta().ifPresent(d -> {
+                    tokens[1] = d.usage().outputTokens();
+                    d.delta().stopReason().ifPresent(s -> stop[0] = s.asString());
+                });
+            });
+            Spans.modelDone(obs, tokens[0], tokens[1], stop[0]);
+            return new Reply(all.toString(), tokens[0], tokens[1], stop[0]);
+        } catch (AnthropicServiceException e) {
+            obs.error(e);
+            throw new LlmHttpException(e.statusCode(), "Anthropic answered HTTP " + e.statusCode() + ": " + scrub(e.getMessage()), e);
+        } catch (AnthropicException e) {
+            obs.error(e);
+            throw new LlmHttpException(0, "Anthropic SDK stream failed: " + scrub(e.getMessage()), e);
+        } finally {
+            obs.stop();
+        }
+    }
+
+    private MessageCreateParams params(MessagesRequest req) {
+        MessageCreateParams.Builder b = MessageCreateParams.builder().model(model).maxTokens(req.maxTokens());
+        if (req.system() != null && !req.system().isBlank()) b.system(req.system());
+        for (Turn t : req.turns()) {
+            if ("assistant".equals(t.role())) b.addAssistantMessage(t.content());
+            else b.addUserMessage(t.content());
+        }
+        // The SDK has no typed setter for temperature in this version, so it goes in as an extra body property.
+        if (req.temperature() != null) b.putAdditionalBodyProperty("temperature", JsonValue.from(req.temperature()));
+        return b.build();
+    }
+
+    private static String scrub(String s) {
+        return s == null ? "" : KEY_LIKE.matcher(s).replaceAll("sk-***");
+    }
+}

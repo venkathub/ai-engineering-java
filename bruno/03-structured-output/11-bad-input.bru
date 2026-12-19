@@ -1,0 +1,24 @@
+meta {
+  name: Bad input is a 400
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{host}}:8083/extract
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":""}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: isString
+}
+
+docs {
+  Refused before any model call.
+}

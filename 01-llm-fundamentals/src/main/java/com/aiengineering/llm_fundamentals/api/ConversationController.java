@@ -30,6 +30,13 @@ public class ConversationController {
         return conversation.run(req);
     }
 
+    /** One provider's answer as Server-Sent Events: same event shape as {@code /chat/stream} (text pieces, then a {@code usage} event). */
+    @GetMapping(value = "/lab/provider-stream", produces = org.springframework.http.MediaType.TEXT_EVENT_STREAM_VALUE)
+    public reactor.core.publisher.Flux<org.springframework.http.codec.ServerSentEvent<String>> providerStream(
+            @RequestParam String q, @RequestParam(defaultValue = "openai") String provider) {
+        return comparison.stream(provider, q).map(ChatController::toEvent);
+    }
+
     /** Same prompt to every registered provider. */
     @GetMapping("/lab/providers")
     public List<ProviderResult> providers(@RequestParam String q) {
