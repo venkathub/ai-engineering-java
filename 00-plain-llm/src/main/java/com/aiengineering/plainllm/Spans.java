@@ -32,6 +32,34 @@ public final class Spans {
         return obs.start();
     }
 
+    /** The context key under which a call's prompt travels with its observation (read by the trace module for the "What the model received" view). */
+    public static final String PROMPT_KEY = "app.prompt";
+
+    /**
+     * Attaches the prompt this call sends to its model observation, as layers ({@code kind} = system, memory or you; {@code text}).
+     * <b>Why</b>: Spring AI has an advisor that sees the final prompt; the plain and SDK engines have none, so they hand it over here.
+     * <b>How</b>: it goes into the observation's CONTEXT, not into a tag, so it never appears as a span attribute or in the journal.
+     * Earlier turns are "memory", the last user turn is "you". {@code system} may be null.
+     */
+    public static void prompt(Observation obs, String system, java.util.List<Turn> turns) {
+        if (obs == null || obs.isNoop()) return;
+        java.util.List<java.util.Map<String, String>> layers = new java.util.ArrayList<>();
+        if (system != null && !system.isBlank()) layers.add(java.util.Map.of("kind", "system", "text", system));
+        int last = -1;
+        for (int i = 0; i < turns.size(); i++) if ("user".equals(turns.get(i).role())) last = i;
+        for (int i = 0; i < turns.size(); i++) {
+            Turn t = turns.get(i);
+            boolean you = i == last;
+            layers.add(java.util.Map.of("kind", you ? "you" : "memory", "text", you ? t.content() : t.role() + ": " + t.content()));
+        }
+        obs.getContext().put(PROMPT_KEY, layers);
+    }
+
+    /** A call with only a user message (the OpenAI helpers). */
+    public static void prompt(Observation obs, String userText) {
+        prompt(obs, null, java.util.List.of(new Turn("user", userText)));
+    }
+
     public static void modelDone(Observation obs, long inputTokens, long outputTokens, String stopReason) {
         obs.highCardinalityKeyValue("gen_ai.usage.input_tokens", String.valueOf(inputTokens));
         obs.highCardinalityKeyValue("gen_ai.usage.output_tokens", String.valueOf(outputTokens));

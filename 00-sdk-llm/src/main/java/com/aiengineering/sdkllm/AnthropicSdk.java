@@ -81,6 +81,7 @@ public final class AnthropicSdk {
 
     public Reply send(MessagesRequest req) {
         Observation obs = Spans.model(registry, "sdk", model, req.maxTokens(), req.temperature());
+        Spans.prompt(obs, req.system(), req.turns());
         try (Observation.Scope ignored = obs.openScope()) {
             Message m = client().messages().create(params(req));
             String text = m.content().stream().flatMap(b -> b.text().stream()).map(t -> t.text()).reduce("", String::concat);
@@ -101,6 +102,7 @@ public final class AnthropicSdk {
     /** Streams text deltas to {@code onText}; returns the totals when the stream ends. */
     public Reply stream(MessagesRequest req, java.util.function.Consumer<String> onText) {
         Observation obs = Spans.model(registry, "sdk", model, req.maxTokens(), req.temperature());
+        Spans.prompt(obs, req.system(), req.turns());
         StringBuilder all = new StringBuilder();
         long[] tokens = new long[2];
         String[] stop = {""};

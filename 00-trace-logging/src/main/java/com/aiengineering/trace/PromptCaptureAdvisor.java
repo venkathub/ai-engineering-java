@@ -105,6 +105,24 @@ class PromptCaptureAdvisor implements CallAdvisor, StreamAdvisor {
             java.util.Optional.ofNullable(tco.getToolCallbacks()).orElse(List.of()).forEach(cb -> add(parts, "tools",
                     cb.getToolDefinition().name() + ": " + cb.getToolDefinition().description() + " " + cb.getToolDefinition().inputSchema()));
         }
+        return build(parts);
+    }
+
+    /**
+     * The same layers for the engines that have no advisor (plain Java, official SDK): they attach {@code kind}/{@code text} pairs to their
+     * model observation and the trace handler passes them here. Only system, memory and you are produced (those engines send no tools or retrieval).
+     */
+    static List<TraceStore.SegmentDto> fromLayers(List<Map<String, String>> layers) {
+        Map<String, StringBuilder> parts = new LinkedHashMap<>();
+        for (String k : ORDER) parts.put(k, new StringBuilder());
+        for (Map<String, String> l : layers) {
+            String kind = l.get("kind");
+            if (parts.containsKey(kind)) addSplit(parts, kind, l.get("text"));
+        }
+        return build(parts);
+    }
+
+    private static List<TraceStore.SegmentDto> build(Map<String, StringBuilder> parts) {
         List<TraceStore.SegmentDto> out = new ArrayList<>();
         for (String k : ORDER) {
             String text = parts.get(k).toString().trim();

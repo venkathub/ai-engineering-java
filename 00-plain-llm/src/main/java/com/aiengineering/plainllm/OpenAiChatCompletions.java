@@ -42,6 +42,7 @@ public final class OpenAiChatCompletions {
     private final long backoffMs;
     private final ObservationRegistry registry;
     private final String provider;
+    private volatile java.util.Map<String, String> extraHeaders = java.util.Map.of();
 
     public OpenAiChatCompletions(String apiKey, String model, String baseUrl, Duration connectTimeout, Duration readTimeout,
                                  int maxAttempts, long backoffMs, ObservationRegistry registry) {
@@ -67,6 +68,7 @@ public final class OpenAiChatCompletions {
         requireKey();
         String body = body(prompt, temperature, topP, false);
         Observation obs = Spans.model(registry, provider, "plain", model, null, temperature);
+        Spans.prompt(obs, prompt);
         try (Observation.Scope ignored = obs.openScope()) {
             HttpResponse<String> res = withRetries(body, HttpResponse.BodyHandlers.ofString());
             JsonNode j = JSON.readTree(res.body());
@@ -92,6 +94,7 @@ public final class OpenAiChatCompletions {
         requireKey();
         String body = body(prompt, temperature, topP, true);
         Observation obs = Spans.model(registry, provider, "plain", model, null, temperature);
+        Spans.prompt(obs, prompt);
         try (Observation.Scope ignored = obs.openScope()) {
             HttpResponse<java.util.stream.Stream<String>> res = withRetries(body, HttpResponse.BodyHandlers.ofLines());
             StringBuilder all = new StringBuilder();
@@ -127,6 +130,12 @@ public final class OpenAiChatCompletions {
         }
     }
 
+    /** Extra request headers for gateways that want them (OpenCode's Go plan needs {@code x-opencode-session}). Set once, before the first call. */
+    public OpenAiChatCompletions withHeaders(java.util.Map<String, String> headers) {
+        this.extraHeaders = java.util.Map.copyOf(headers);
+        return this;
+    }
+
     private void requireKey() {
         if (apiKey.isBlank() || "missing".equals(apiKey)) throw new LlmHttpException(401, "No API key is set for this provider.", null);
     }
@@ -145,9 +154,10 @@ public final class OpenAiChatCompletions {
     }
 
     private <R> HttpResponse<R> withRetries(String body, HttpResponse.BodyHandler<R> handler) {
-        HttpRequest req = HttpRequest.newBuilder(uri).timeout(readTimeout)
-                .header("content-type", "application/json").header("authorization", "Bearer " + apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        HttpRequest.Builder rb = HttpRequest.newBuilder(uri).timeout(readTimeout)
+                .header("content-type", "application/json").header("authorization", "Bearer " + apiKey);
+        extraHeaders.forEach(rb::header);
+        HttpRequest req = rb.POST(HttpRequest.BodyPublishers.ofString(body)).build();
         for (int attempt = 1; ; attempt++) {
             Observation httpObs = Spans.http(registry, uri.getHost(), "POST", uri.getPath());
             try {

@@ -27,6 +27,7 @@ class GatewayConfigTest {
     private final List<String> auth = new ArrayList<>();
     private final List<String> bodies = new ArrayList<>();
     private final List<String> paths = new ArrayList<>();
+    private final List<String> sessions = new ArrayList<>();
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(GatewayConfig.class)
@@ -39,6 +40,7 @@ class GatewayConfigTest {
         server.createContext("/", ex -> {
             paths.add(ex.getRequestURI().getPath());
             auth.add(ex.getRequestHeaders().getFirst("authorization"));
+            sessions.add(String.valueOf(ex.getRequestHeaders().getFirst("x-opencode-session")));
             bodies.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             boolean stream = bodies.get(bodies.size() - 1).contains("\"stream\":true");
             String reply = stream
@@ -106,5 +108,33 @@ class GatewayConfigTest {
         runner.withPropertyValues("lab.gateways.opencode.api-key=a-key-123", "lab.gateways.opencode.model=m1", "lab.gateways.opencode.base-url=" + url(),
                         "lab.gateways.aicredits.api-key=b-key-123", "lab.gateways.aicredits.model=m2", "lab.gateways.aicredits.base-url=" + url())
                 .run(ctx -> assertThat(ctx.getBeansOfType(ChatProvider.class).values()).extracting(ChatProvider::id).containsExactlyInAnyOrder("opencode", "aicredits"));
+    }
+
+    @Test
+    void openCodeSendsOneSessionIdOnEveryEngineAndAICreditsSendsNone() {
+        runner.withPropertyValues("lab.gateways.opencode.api-key=a-key-123", "lab.gateways.opencode.model=m1", "lab.gateways.opencode.base-url=" + url(),
+                        "lab.gateways.aicredits.api-key=b-key-123", "lab.gateways.aicredits.model=m2", "lab.gateways.aicredits.base-url=" + url())
+                .run(ctx -> {
+                    var providers = ctx.getBeansOfType(ChatProvider.class).values().stream().collect(java.util.stream.Collectors.toMap(ChatProvider::id, p -> p));
+                    for (String engine : List.of("plain", "sdk", "springai")) {
+                        ctx.getBean(EngineSwitch.class).select(engine);
+                        sessions.clear();
+                        providers.get("opencode").call("hi");
+                        assertThat(sessions).as("opencode on " + engine).hasSize(1).allSatisfy(s -> assertThat(s).startsWith("ses_"));
+                        sessions.clear();
+                        providers.get("aicredits").call("hi");
+                        assertThat(sessions).as("aicredits on " + engine).containsExactly("null");
+                    }
+                });
+    }
+
+    @Test
+    void theSessionIdCanBeSetFromConfiguration() {
+        runner.withPropertyValues("lab.gateways.opencode.api-key=a-key-123", "lab.gateways.opencode.model=m1", "lab.gateways.opencode.base-url=" + url(),
+                        "lab.gateways.opencode.session-id=ses_mine")
+                .run(ctx -> {
+                    ctx.getBean(ChatProvider.class).call("hi");
+                    assertThat(sessions).containsExactly("ses_mine");
+                });
     }
 }

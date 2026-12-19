@@ -2,6 +2,7 @@ package com.aiengineering.llm_fundamentals.infrastructure.sdk;
 
 import com.aiengineering.llm_fundamentals.domain.model.ChatOutcome;
 import com.aiengineering.llm_fundamentals.domain.model.StreamChunk;
+import com.aiengineering.plainllm.MdcCarry;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 import com.aiengineering.llm_fundamentals.domain.port.OpenAiChat;
@@ -25,7 +26,7 @@ public class SdkOpenAiChat implements OpenAiChat {
 
     @Override
     public Flux<StreamChunk> stream(String prompt, Double temperature, Double topP) {
-        return Flux.<StreamChunk>create(sink -> {
+        return Flux.<StreamChunk>create(MdcCarry.wrap(sink -> {
             try {
                 var r = sdk.stream(prompt, temperature, topP, piece -> sink.next(new StreamChunk.Text(piece)));
                 if (r.inputTokens() > 0 || r.outputTokens() > 0) sink.next(new StreamChunk.Usage(r.inputTokens(), r.outputTokens()));
@@ -33,6 +34,6 @@ public class SdkOpenAiChat implements OpenAiChat {
             } catch (RuntimeException e) {
                 sink.error(e);
             }
-        }).subscribeOn(Schedulers.boundedElastic());
+        })).subscribeOn(Schedulers.boundedElastic());   // MdcCarry: the worker thread needs the trace id, or the call is not traced
     }
 }

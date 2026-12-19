@@ -37,6 +37,7 @@ public final class OpenAiSdk {
     private final int maxRetries;
     private final ObservationRegistry registry;
     private volatile OpenAIClient client;
+    private volatile java.util.Map<String, String> extraHeaders = java.util.Map.of();
 
     public OpenAiSdk(String apiKey, String model, String baseUrl, Duration connectTimeout, Duration readTimeout, int maxRetries, ObservationRegistry registry) {
         this("openai", apiKey, model, baseUrl, connectTimeout, readTimeout, maxRetries, registry);
@@ -53,6 +54,12 @@ public final class OpenAiSdk {
         this.registry = registry == null ? ObservationRegistry.NOOP : registry;
     }
 
+    /** Extra request headers for gateways that want them (OpenCode's Go plan needs {@code x-opencode-session}). Set once, before the first call. */
+    public OpenAiSdk withHeaders(java.util.Map<String, String> headers) {
+        this.extraHeaders = java.util.Map.copyOf(headers);
+        return this;
+    }
+
     private OpenAIClient client() {
         OpenAIClient c = client;
         if (c != null) return c;
@@ -65,6 +72,7 @@ public final class OpenAiSdk {
                         .timeout(readTimeout)
                         .maxRetries(maxRetries)
                         .apiKey(apiKey);
+                extraHeaders.forEach(o::putHeader);
                 if (baseUrl != null && !baseUrl.isBlank()) o.baseUrl(baseUrl.replaceAll("/+$", "") + "/v1");
                 client = new OpenAIClientImpl(o.build());
             }
@@ -75,6 +83,7 @@ public final class OpenAiSdk {
     /** @param temperature null = provider default; @param topP null = provider default */
     public Reply send(String prompt, Double temperature, Double topP) {
         Observation obs = Spans.model(registry, provider, "sdk", model, null, temperature);
+        Spans.prompt(obs, prompt);
         try (Observation.Scope ignored = obs.openScope()) {
             ChatCompletionCreateParams.Builder b = ChatCompletionCreateParams.builder().model(model).addUserMessage(prompt);
             if (temperature != null) b.temperature(temperature);
@@ -103,6 +112,7 @@ public final class OpenAiSdk {
     /** Streams text pieces to {@code onText} (the SDK's chunk objects); the last chunk carries the usage because {@code includeUsage} is set. */
     public Reply stream(String prompt, Double temperature, Double topP, java.util.function.Consumer<String> onText) {
         Observation obs = Spans.model(registry, provider, "sdk", model, null, temperature);
+        Spans.prompt(obs, prompt);
         StringBuilder all = new StringBuilder();
         long[] tokens = new long[2];
         String[] stop = {""};

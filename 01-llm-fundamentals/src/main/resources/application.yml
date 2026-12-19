@@ -43,6 +43,7 @@ lab:
       api-key: ${OPENCODE_API_KEY:}
       base-url: ${OPENCODE_BASE_URL:https://opencode.ai/inference/openai}
       model: ${OPENCODE_MODEL:deepseek-v4.1-flash}
+      session-id: ${OPENCODE_SESSION_ID:}  # sent as x-opencode-session (the Go plan requires it); empty = one random id per app run
     aicredits:                           # https://aicredits.in/docs/quickstart (needs credits in the wallet, else HTTP 402)
       api-key: ${AICREDITS_API_KEY:}
       base-url: ${AICREDITS_BASE_URL:https://api.aicredits.in}

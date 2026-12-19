@@ -42,8 +42,11 @@ class GatewayConfig {
                                   @Value("${lab.http.connect-timeout-ms:5000}") int connectMs,
                                   @Value("${lab.http.read-timeout-ms:60000}") int readMs,
                                   @Value("${lab.http.max-attempts:3}") int attempts,
-                                  @Value("${lab.http.retry-backoff-ms:400}") long backoffMs) {
-        return gateway("opencode", "OpenCode", key, model, baseUrl, engines, registry, connectMs, readMs, attempts, backoffMs);
+                                  @Value("${lab.http.retry-backoff-ms:400}") long backoffMs,
+                                  @Value("${lab.gateways.opencode.session-id:}") String sessionId) {
+        // OpenCode routes (and, on the Go plan, REQUIRES) a stable session id per conversation: one per app run is enough for the lab.
+        String session = sessionId == null || sessionId.isBlank() ? "ses_lab" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16) : sessionId;
+        return gateway("opencode", "OpenCode", key, model, baseUrl, engines, registry, connectMs, readMs, attempts, backoffMs, Map.of("x-opencode-session", session));
     }
 
     @Bean
@@ -57,17 +60,18 @@ class GatewayConfig {
                                    @Value("${lab.http.read-timeout-ms:60000}") int readMs,
                                    @Value("${lab.http.max-attempts:3}") int attempts,
                                    @Value("${lab.http.retry-backoff-ms:400}") long backoffMs) {
-        return gateway("aicredits", "AICredits", key, model, baseUrl, engines, registry, connectMs, readMs, attempts, backoffMs);
+        return gateway("aicredits", "AICredits", key, model, baseUrl, engines, registry, connectMs, readMs, attempts, backoffMs, Map.of());
     }
 
     private static ChatProvider gateway(String id, String label, String key, String model, String baseUrl, EngineSwitch engines,
-                                        ObservationRegistry registry, int connectMs, int readMs, int attempts, long backoffMs) {
+                                        ObservationRegistry registry, int connectMs, int readMs, int attempts, long backoffMs,
+                                        Map<String, String> headers) {
         var plain = new PlainOpenAiChat(new OpenAiChatCompletions(id, key, model, baseUrl, Duration.ofMillis(connectMs), Duration.ofMillis(readMs),
-                attempts, backoffMs, registry));
+                attempts, backoffMs, registry).withHeaders(headers));
         var sdk = new SdkOpenAiChat(new OpenAiSdk(id, key, model, baseUrl, Duration.ofMillis(connectMs), Duration.ofMillis(readMs),
-                Math.max(0, attempts - 1), registry));
+                Math.max(0, attempts - 1), registry).withHeaders(headers));
         // Spring AI's client appends only "/chat/completions", so its base URL must already end in /v1 (the other two clients add /v1 themselves).
-        var springai = new SpringAiOpenAiChat(key, model, baseUrl.replaceAll("/+$", "") + "/v1", readMs, attempts, registry);
+        var springai = new SpringAiOpenAiChat(key, model, baseUrl.replaceAll("/+$", "") + "/v1", readMs, attempts, registry).withHeaders(headers);
         OpenAiChat routed = EngineRouter.route(OpenAiChat.class, engines, Map.of("springai", springai, "plain", plain, "sdk", sdk));
         return new GatewayChatProvider(id, label, model, routed);
     }

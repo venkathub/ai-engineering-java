@@ -6,6 +6,7 @@ import org.slf4j.MDC;
 import org.springframework.http.server.observation.ServerRequestObservationContext;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -72,6 +73,22 @@ class TraceSpanHandler implements ObservationHandler<Observation.Context> {
             if (attrs.size() < 40) attrs.put(kv.getKey(), trim(kv.getValue(), 160));
         });
         span.stop((System.nanoTime() - t0) / 1_000_000, attrs);
+        recordPrompt(ctx);
+    }
+
+    /** Plain Java and SDK model calls carry their prompt in the context (key "app.prompt"); Spring AI's comes from the advisor instead. */
+    @SuppressWarnings("unchecked")
+    private void recordPrompt(Observation.Context ctx) {
+        Object layers = ctx.get("app.prompt");
+        String traceId = ctx.get(TRACE_ID);
+        if (!(layers instanceof List<?> l) || traceId == null) return;
+        TraceStore.Trace trace = store.get(traceId);
+        if (trace == null) return;
+        try {
+            trace.addPrompt(PromptCaptureAdvisor.fromLayers((List<Map<String, String>>) l));
+        } catch (RuntimeException e) {
+            // The learning view must never break the real request.
+        }
     }
 
     private static String trim(String s, int max) {

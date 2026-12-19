@@ -190,4 +190,27 @@ class PlainLlmTest {
         }
         assertThatThrownBy(() -> RecordJson.readList("{\"name\":\"a\"}", Item.class)).isInstanceOf(JsonReplyException.class);
     }
+
+    @Test
+    void thePromptTravelsWithTheModelObservationAsLayersNotAsATag() {
+        var reg = io.micrometer.observation.ObservationRegistry.create();
+        var seen = new java.util.ArrayList<Object>();
+        var tags = new java.util.ArrayList<String>();
+        reg.observationConfig().observationHandler(new io.micrometer.observation.ObservationHandler<io.micrometer.observation.Observation.Context>() {
+            @Override public boolean supportsContext(io.micrometer.observation.Observation.Context c) { return true; }
+            @Override public void onStop(io.micrometer.observation.Observation.Context c) {
+                seen.add(c.get(Spans.PROMPT_KEY));
+                c.getAllKeyValues().forEach(kv -> tags.add(kv.getKey() + "=" + kv.getValue()));
+            }
+        });
+        var obs = Spans.model(reg, "plain", "m", 100, null);
+        Spans.prompt(obs, "Be brief.", java.util.List.of(new Turn("user", "my name is Ravi"), new Turn("assistant", "hi Ravi"), new Turn("user", "who am I?")));
+        obs.stop();
+        assertThat(seen.get(0)).isEqualTo(java.util.List.of(
+                java.util.Map.of("kind", "system", "text", "Be brief."),
+                java.util.Map.of("kind", "memory", "text", "user: my name is Ravi"),
+                java.util.Map.of("kind", "memory", "text", "assistant: hi Ravi"),
+                java.util.Map.of("kind", "you", "text", "who am I?")));
+        assertThat(String.join(" ", tags)).doesNotContain("Ravi").doesNotContain("Be brief");
+    }
 }

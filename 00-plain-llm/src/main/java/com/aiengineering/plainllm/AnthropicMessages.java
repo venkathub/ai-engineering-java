@@ -222,7 +222,9 @@ public class AnthropicMessages {
     }
 
     private Observation start(MessagesRequest req) {
-        return Spans.model(registry, "plain", model, req.maxTokens(), req.temperature());
+        Observation obs = Spans.model(registry, "plain", model, req.maxTokens(), req.temperature());
+        Spans.prompt(obs, req.system(), req.turns());
+        return obs;
     }
 
     private static void finish(Observation obs, Reply r) {

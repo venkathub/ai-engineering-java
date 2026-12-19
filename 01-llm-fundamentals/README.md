@@ -81,6 +81,8 @@ A difference you can see on the Sampling tab: **Spring AI silently drops `temper
 
 * Streaming is shown as network chunks, not tokens: Claude's tokenizer is private, so only the provider's own counts are exact.
 * The cost estimator multiplies the provider's token counts by list prices. Presets were read from the providers' official pages on 2026-12-18 (Claude Sonnet 5.5 $2 / $10, Opus 5.5 $4 / $20 from Anthropic; gpt-4o-mini $0.15 / $0.60 from OpenAI per million tokens). It ignores batch and caching discounts and was never compared with an actual invoice (that needs billing access this project does not have).
+* OpenCode: the free-tier models (for example `deepseek-v4.1-flash-free`) are reachable from this app but answer HTTP 429 "Free usage limit reached" for this account (their docs also say free chat models are meant for OpenCode itself), so a successful free call was not seen. The Go plan needs a Go subscription (this account answered 403 "workspace doesn't have OpenCode Go"); the app sends the `x-opencode-session` header Go requires (one random id per run, or `OPENCODE_SESSION_ID`) and a Go URL (`OPENCODE_BASE_URL=https://opencode.ai/inference/go/openai`) reaches that plan check on all three engines, but a Go success was not seen.
+* The "What the model received" x-ray on `plain` and `sdk` shows system / memory / your message only (those engines send no tools or retrieved context); on Spring AI it also splits tools and retrieved context.
 * Spring AI 2.1.1 drops temperature, top-p and top-k for every Claude model, so those runs bypass the ChatClient (direct HTTP).
 * The page was checked at 1280x800, 768x1024 and 375x812 in dark and light themes, with keyboard focus and tap. It was not tested on real phones or other browsers.
 

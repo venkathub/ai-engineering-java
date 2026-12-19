@@ -9,6 +9,7 @@ import com.aiengineering.plainllm.Turn;
 import com.aiengineering.sdkllm.AnthropicSdk;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import com.aiengineering.plainllm.MdcCarry;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
@@ -41,7 +42,7 @@ public class SdkLlmChat implements LlmChat {
 
     @Override
     public Flux<StreamChunk> stream(String system, String userText) {
-        return Flux.<StreamChunk>create(sink -> {
+        return Flux.<StreamChunk>create(MdcCarry.wrap(sink -> {
             try {
                 var r = sdk.stream(new MessagesRequest(system, List.of(new Turn("user", userText)), defaultMaxTokens, null),
                         piece -> sink.next(new StreamChunk.Text(piece)));
@@ -50,7 +51,7 @@ public class SdkLlmChat implements LlmChat {
             } catch (RuntimeException e) {
                 sink.error(e);
             }
-        }).subscribeOn(Schedulers.boundedElastic());
+        })).subscribeOn(Schedulers.boundedElastic());   // MdcCarry: the worker thread needs the trace id, or the call is not traced
     }
 
     @Override

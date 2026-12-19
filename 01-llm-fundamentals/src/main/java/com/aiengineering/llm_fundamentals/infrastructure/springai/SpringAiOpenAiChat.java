@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class SpringAiOpenAiChat implements OpenAiChat {
     private final String baseUrl;
+    private volatile java.util.Map<String, String> extraHeaders = java.util.Map.of();
     private final String key;
     private final String model;
     private final ObservationRegistry registry;
@@ -76,11 +77,18 @@ public class SpringAiOpenAiChat implements OpenAiChat {
         }));
     }
 
+    /** Extra request headers for gateways that want them (OpenCode's Go plan needs {@code x-opencode-session}). Set once, before the first call. */
+    public SpringAiOpenAiChat withHeaders(java.util.Map<String, String> headers) {
+        this.extraHeaders = java.util.Map.copyOf(headers);
+        return this;
+    }
+
     private OpenAiChatModel chatModel() {
         if (key == null || key.isBlank() || "missing".equals(key)) throw new IllegalStateException("No API key is set for this provider (see .env)");
         if (chatModel == null) {
             var base = OpenAiChatOptions.builder().apiKey(key).model(model).timeout(readTimeout).maxRetries(retries);
             if (baseUrl != null && !baseUrl.isBlank()) base.baseUrl(baseUrl);
+            if (!extraHeaders.isEmpty()) base.customHeaders(extraHeaders);
             chatModel = OpenAiChatModel.builder()
                     .options(base.build())
                     .observationRegistry(registry)
