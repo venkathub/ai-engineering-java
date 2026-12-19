@@ -6,7 +6,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
@@ -16,6 +15,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * OpenAI's Chat Completions API over the plain JDK {@link HttpClient}: no Spring, no Spring AI, no OpenAI SDK.
@@ -34,7 +34,7 @@ public final class OpenAiChatCompletions {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final String apiKey;
-    private final String model;
+    private volatile Supplier<String> model;
     private final URI uri;
     private final HttpClient http;
     private final Duration readTimeout;
@@ -53,7 +53,7 @@ public final class OpenAiChatCompletions {
                                  int maxAttempts, long backoffMs, ObservationRegistry registry) {
         this.provider = provider;
         this.apiKey = apiKey == null ? "" : apiKey;
-        this.model = model;
+        this.model = () -> model;
         String base = baseUrl == null || baseUrl.isBlank() ? "https://api.openai.com" : baseUrl.replaceAll("/+$", "");
         this.uri = URI.create(base + "/v1/chat/completions");
         this.http = HttpClient.newBuilder().connectTimeout(connectTimeout).version(HttpClient.Version.HTTP_1_1).build();
@@ -67,7 +67,7 @@ public final class OpenAiChatCompletions {
     public Reply send(String prompt, Double temperature, Double topP) {
         requireKey();
         String body = body(prompt, temperature, topP, false);
-        Observation obs = Spans.model(registry, provider, "plain", model, null, temperature);
+        Observation obs = Spans.model(registry, provider, "plain", model.get(), null, temperature);
         Spans.prompt(obs, prompt);
         try (Observation.Scope ignored = obs.openScope()) {
             HttpResponse<String> res = withRetries(body, HttpResponse.BodyHandlers.ofString());
@@ -93,7 +93,7 @@ public final class OpenAiChatCompletions {
     public Reply stream(String prompt, Double temperature, Double topP, Consumer<String> onText) {
         requireKey();
         String body = body(prompt, temperature, topP, true);
-        Observation obs = Spans.model(registry, provider, "plain", model, null, temperature);
+        Observation obs = Spans.model(registry, provider, "plain", model.get(), null, temperature);
         Spans.prompt(obs, prompt);
         try (Observation.Scope ignored = obs.openScope()) {
             HttpResponse<java.util.stream.Stream<String>> res = withRetries(body, HttpResponse.BodyHandlers.ofLines());
@@ -136,13 +136,19 @@ public final class OpenAiChatCompletions {
         return this;
     }
 
+    /** Reads the model from a shared holder on every call, so a retired model can be replaced while the app runs (see {@code ModelRef}). */
+    public OpenAiChatCompletions withModel(Supplier<String> model) {
+        this.model = model;
+        return this;
+    }
+
     private void requireKey() {
         if (apiKey.isBlank() || "missing".equals(apiKey)) throw new LlmHttpException(401, "No API key is set for this provider.", null);
     }
 
     private String body(String prompt, Double temperature, Double topP, boolean stream) {
         ObjectNode root = JSON.createObjectNode();
-        root.put("model", model);
+        root.put("model", model.get());
         root.putArray("messages").addObject().put("role", "user").put("content", prompt);
         if (temperature != null) root.put("temperature", temperature);
         if (topP != null) root.put("top_p", topP);

@@ -1,13 +1,13 @@
 package com.aiengineering.llm_fundamentals.application;
 
-import com.aiengineering.llm_fundamentals.domain.model.ChatRequest;
-import com.aiengineering.llm_fundamentals.domain.model.Completion;
-import com.aiengineering.llm_fundamentals.domain.model.Msg;
-import com.aiengineering.llm_fundamentals.domain.model.ProbeResult;
+import com.aiengineering.llm.chat.ChatRequest;
+import com.aiengineering.llm.capability.Completion;
+import com.aiengineering.llm.chat.Msg;
+import com.aiengineering.llm.capability.ProbeResult;
 import com.aiengineering.llm_fundamentals.domain.port.ChatProvider;
-import com.aiengineering.llm_fundamentals.domain.port.LlmChat;
-import com.aiengineering.llm_fundamentals.domain.port.ModelCatalog;
-import com.aiengineering.llm_fundamentals.domain.port.SamplingGateway;
+import com.aiengineering.llm.chat.LlmChat;
+import com.aiengineering.llm.capability.ModelCatalog;
+import com.aiengineering.llm.capability.SamplingGateway;
 import com.aiengineering.llm_fundamentals.domain.rule.Inputs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

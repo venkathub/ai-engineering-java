@@ -3,14 +3,8 @@ package com.aiengineering.prompt_engineering.infrastructure;
 import com.aiengineering.prompt_engineering.domain.rule.Delimiters;
 import com.aiengineering.prompt_engineering.infrastructure.resource.ClasspathExampleStore;
 import com.aiengineering.prompt_engineering.infrastructure.resource.ClasspathTemplateStore;
-import com.aiengineering.prompt_engineering.infrastructure.springai.ChatResponses;
 import com.aiengineering.prompt_engineering.infrastructure.springai.SpringAiTemplateRenderer;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.metadata.ChatResponseMetadata;
-import org.springframework.ai.chat.metadata.DefaultUsage;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.model.Generation;
 
 import java.util.Map;
 
@@ -68,16 +62,5 @@ class ResourceAdaptersTest {
         assertThat(ex.get(0).input()).isEqualTo("I was charged twice for my subscription");
         assertThatThrownBy(() -> new ClasspathExampleStore().examples("../x")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ClasspathExampleStore().examples("missing")).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void aSpringAiResponseBecomesADomainOutcomeWithTokenCounts() {
-        var response = new ChatResponse(java.util.List.of(new Generation(new AssistantMessage("hello"))),
-                ChatResponseMetadata.builder().usage(new DefaultUsage(12, 3)).build());
-        var o = ChatResponses.toOutcome(response);
-        assertThat(o.answer()).isEqualTo("hello");
-        assertThat(o.inputTokens()).isEqualTo(12);
-        assertThat(o.outputTokens()).isEqualTo(3);
-        assertThat(o.totalTokens()).isEqualTo(15);
     }
 }

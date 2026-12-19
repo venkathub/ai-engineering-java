@@ -1,0 +1,23 @@
+meta {
+  name: Choose a model, then undo it (free)
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{host}}:8081/lab/models/reset
+  body: none
+  auth: none
+}
+
+docs {
+  `POST /lab/models/use?provider=openai&model=gpt-5-mini` applies a model (how you accept a suggestion in `lab.models.mode: suggest`).
+  This request is the undo: every provider goes back to its configured model and the remembered replacement is forgotten. Makes no model call.
+}
+
+tests {
+  test("reset returns every provider on its configured model", function () {
+    expect(res.status).to.equal(200);
+    res.body.forEach(r => { expect(r.replaced).to.equal(false); expect(r.model).to.equal(r.configuredModel); });
+  });
+}

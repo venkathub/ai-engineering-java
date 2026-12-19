@@ -1,8 +1,8 @@
 package com.aiengineering.llm_fundamentals.application;
 
-import com.aiengineering.llm_fundamentals.domain.model.ChatRequest;
-import com.aiengineering.llm_fundamentals.domain.model.StreamChunk;
-import com.aiengineering.llm_fundamentals.domain.port.LlmChat;
+import com.aiengineering.llm.chat.ChatRequest;
+import com.aiengineering.llm.chat.StreamChunk;
+import com.aiengineering.llm.chat.LlmChat;
 import com.aiengineering.llm_fundamentals.domain.rule.Inputs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

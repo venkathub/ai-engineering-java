@@ -20,7 +20,7 @@ spring:
       max-retries: 2           # the SDK retries 429 / 5xx itself
       chat:
         options:
-          model: claude-sonnet-5-5
+          model: ${ANTHROPIC_MODEL:claude-sonnet-5-5}
           max-tokens: 4096
     openai:
       api-key: ${OPENAI_API_KEY:missing}
@@ -35,19 +35,31 @@ app:
 lab:
   # Providers + Sampling tabs only: the OpenAI chat model used for the side-by-side comparison and the temperature runs.
   # Verified on 2026-12-18 (traces show gpt-4o-mini serving the calls). Model names change over time: edit it if OpenAI rejects it.
-  openai-model: gpt-4o-mini
-  # OpenAI-compatible gateways. Each shows up as one more provider ONLY when its key is set in .env. base-url has no /v1 (the clients add it).
-  # Model ids are the gateway's own names and change over time: edit them if the gateway rejects one.
+  openai-model: ${OPENAI_MODEL:gpt-4o-mini}
+  # OpenAI-compatible gateways. Each block below becomes one more provider ONLY when its api-key is set in .env. base-url has no /v1 (the clients add it).
+  # To add another gateway, copy a block (optional: display-name, fallbacks). Model ids are the gateway's own names and change over time.
+  # If a gateway reports a model as retired, the newest model of the same kind from its own model list is used instead (lab.models below).
   gateways:
     opencode:                            # https://opencode.ai/docs/console/harnesses (pay-as-you-go; Go plan: .../inference/go/openai)
       api-key: ${OPENCODE_API_KEY:}
       base-url: ${OPENCODE_BASE_URL:https://opencode.ai/inference/openai}
       model: ${OPENCODE_MODEL:deepseek-v4.1-flash}
       session-id: ${OPENCODE_SESSION_ID:}  # sent as x-opencode-session (the Go plan requires it); empty = one random id per app run
+      fallbacks: ${OPENCODE_MODEL_FALLBACKS:}   # optional: models to try first if the model above is retired
     aicredits:                           # https://aicredits.in/docs/quickstart (needs credits in the wallet, else HTTP 402)
       api-key: ${AICREDITS_API_KEY:}
       base-url: ${AICREDITS_BASE_URL:https://api.aicredits.in}
       model: ${AICREDITS_MODEL:deepseek/deepseek-v4.1-flash}
+      fallbacks: ${AICREDITS_MODEL_FALLBACKS:}
+  # What to do when a provider says a model no longer exists (Claude, OpenAI and every gateway above).
+  # The replacement comes from that provider's own model list: the newest model of the same kind (gpt-4o-mini -> newest "mini").
+  models:
+    mode: ${LAB_MODELS_MODE:auto}     # auto = switch and retry once | suggest = only propose it (apply with POST /lab/models/use) | off = show the error
+    # A replacement is remembered here across restarts, per provider and configured model. Blank = in memory only. POST /lab/models/reset forgets it.
+    state-file: ${LAB_MODELS_STATE_FILE:logs/model-state.properties}
+    fallbacks:                        # optional: models to try BEFORE the automatic pick (comma separated, used only if the provider offers them)
+      anthropic: ${LAB_MODELS_FALLBACK_ANTHROPIC:}
+      openai: ${LAB_MODELS_FALLBACK_OPENAI:}
   # Calls made by this module's own code (direct Claude HTTP calls, OpenAI): never wait forever, retry only what can succeed later.
   http:
     connect-timeout-ms: 5000

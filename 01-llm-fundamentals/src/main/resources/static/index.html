@@ -855,6 +855,7 @@ $('#prun').addEventListener('click', async () => {
     box.replaceChildren(); let failed = 0;
     r.json.forEach(p => {
       const c = el('div', 'rcard'); c.append(el('div', 'small muted', p.provider + ' \u00b7 ' + p.model));
+      if (p.note) c.append(el('div', 'verdict warn', p.note));   // the configured model was retired: a replacement answered (auto) or is proposed (suggest)
       if (p.ok) { c.append(el('div', 'tans', p.answer || '(no text returned)'), el('div', 'small tdist', nf(p.inputTokens) + ' tokens in \u00b7 ' + nf(p.outputTokens) + ' out \u00b7 ' + fms(p.ms))); a.note(p.provider + ' answered in ' + fms(p.ms) + ' (' + p.inputTokens + ' in, ' + p.outputTokens + ' out)'); }
       else { failed++; c.append(el('div', 'verdict warn', p.error || 'failed')); a.note(p.provider + ' failed after ' + fms(p.ms)); }
       if (p.ok) {   // the provider id the server streams by is its display name in lower case (anthropic, openai, opencode, aicredits)
@@ -862,7 +863,7 @@ $('#prun').addEventListener('click', async () => {
       }
       box.append(c);
     });
-    if (r.json.length < 4) $('#pnote').append(el('div', 'small muted', 'OpenCode and AICredits join the comparison when OPENCODE_API_KEY / AICREDITS_API_KEY are set in .env (restart the module).'));
+    if (r.json.length < 4) $('#pnote').append(el('div', 'small muted', 'Gateways (OpenCode, AICredits, or any block under lab.gateways) join the comparison when their API key is set in .env (restart the module).'));
     if (failed) { const pn = el('div', 'small muted'); Tip.set(pn, 'A failing provider does not stop the other one.', 'Fix the key named in the error (OPENAI_API_KEY lives in .env), restart the module, and run again. The OpenAI model name comes from lab.openai-model in application.yml.'); $('#pnote').append(pn); }
     else { const pn = el('div', 'small muted'); Tip.set(pn, 'Compare the answers, token counts and latency.', 'Same prompt, two providers. Each provider has its own tokenizer, so token counts differ even for the same text.'); $('#pnote').append(pn); }
     await Trace.add(act, 'GET /lab/providers', r.traceId); failed ? a.done(r.json.length - failed + ' of ' + r.json.length + ' providers answered') : a.done('all ' + r.json.length + ' providers answered'); showLink(a, act);

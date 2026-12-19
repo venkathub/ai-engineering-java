@@ -1,7 +1,7 @@
 package com.aiengineering.llm_fundamentals.domain.rule;
 
 import com.aiengineering.llm_fundamentals.domain.model.ConversationRequest;
-import com.aiengineering.llm_fundamentals.domain.model.Msg;
+import com.aiengineering.llm.chat.Msg;
 import java.util.Set;
 
 /**

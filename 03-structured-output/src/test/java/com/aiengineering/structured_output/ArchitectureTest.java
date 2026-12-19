@@ -72,16 +72,39 @@ class ArchitectureTest {
     void theThreeEnginesAreIndependentSiblings() throws IOException {
         List<String> violations = new ArrayList<>();
         Path plain = SRC.resolve("infrastructure/plain");
-        Path sdk = SRC.resolve("infrastructure/sdk");
         Path springai = SRC.resolve("infrastructure/springai");
         String inf = ROOT + ".infrastructure.";
         // plain Java: no Spring AI, no Anthropic SDK, no sibling engine
-        if (Files.exists(plain)) scan(plain, List.of("org.springframework.ai", "com.anthropic", "com.aiengineering.sdkllm", inf + "springai", inf + "sdk"), violations);
-        // official SDK: no Spring AI, no sibling engine (it may use the framework-free 00-plain-llm helpers)
-        if (Files.exists(sdk)) scan(sdk, List.of("org.springframework.ai", inf + "springai", inf + "plain"), violations);
+        if (Files.exists(plain)) scan(plain, List.of("org.springframework.ai", "com.anthropic", "com.aiengineering.sdkllm", inf + "springai"), violations);
         // Spring AI: none of the framework-free engines
-        if (Files.exists(springai)) scan(springai, List.of(inf + "plain", inf + "sdk", "com.aiengineering.plainllm", "com.aiengineering.sdkllm", "com.anthropic"), violations);
+        if (Files.exists(springai)) scan(springai, List.of(inf + "plain", "com.aiengineering.plainllm", "com.aiengineering.sdkllm", "com.anthropic"), violations);
         assertTrue(violations.isEmpty(), () -> "Engine coupling:\n" + String.join("\n", violations));
+    }
+
+    /**
+     * The "one place to fix a model problem" rule. Sending a request to a model (HTTP, SDK clients, Spring AI chat clients, keys, retries,
+     * retired-model fallback) lives in module 00-llm-engines. This module may only use its contracts ({@code com.aiengineering.llm}) and
+     * the framework-free helpers for its own topic (engine switch, JSON schema, templates, model holders).
+     * <b>If this test fails</b>: move the model-calling code into 00-llm-engines instead of loosening the list.
+     */
+    @Test
+    void modelCallsLiveOnlyInTheSharedLlmModule() throws IOException {
+        List<String> forbidden = List.of("com.anthropic", "com.openai", "com.aiengineering.sdkllm",
+                "org.springframework.ai.chat.client", "org.springframework.ai.chat.model", "org.springframework.ai.anthropic", "org.springframework.ai.openai",
+                "java.net.http", "org.springframework.web.client", "org.springframework.web.reactive");
+        List<String> violations = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(SRC)) {
+            for (Path f : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                for (String line : Files.readAllLines(f)) {
+                    String t = line.trim();
+                    if (!t.startsWith("import ")) continue;
+                    String imported = t.substring("import ".length()).replace("static ", "").replace(";", "").trim();
+                    boolean plainClient = imported.matches("com\\.aiengineering\\.plainllm\\.[A-Z]\\w*");   // AnthropicMessages, OpenAiChatCompletions, Reply...
+                    if (plainClient || forbidden.stream().anyMatch(imported::startsWith)) violations.add(SRC.relativize(f) + " imports " + imported);
+                }
+            }
+        }
+        assertTrue(violations.isEmpty(), () -> "Model-call code belongs in 00-llm-engines:\n" + String.join("\n", violations));
     }
 
     private static void scan(Path dir, List<String> forbidden, List<String> violations) throws IOException {

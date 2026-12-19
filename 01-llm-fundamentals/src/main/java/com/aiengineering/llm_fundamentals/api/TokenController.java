@@ -1,7 +1,7 @@
 package com.aiengineering.llm_fundamentals.api;
 
 import com.aiengineering.llm_fundamentals.application.TokenService;
-import com.aiengineering.llm_fundamentals.domain.model.TokenCount;
+import com.aiengineering.llm.capability.TokenCount;
 import com.aiengineering.llm_fundamentals.domain.model.UsageReport;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;

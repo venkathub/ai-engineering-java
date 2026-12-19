@@ -1,5 +1,6 @@
 package com.aiengineering.structured_output.infrastructure;
 
+import com.aiengineering.llm.plain.PlainLlmChat;
 import com.aiengineering.plainllm.AnthropicMessages;
 import com.aiengineering.structured_output.domain.model.ActionItem;
 import com.aiengineering.structured_output.domain.model.InvoiceData;
@@ -7,7 +8,7 @@ import com.aiengineering.structured_output.domain.model.Triage;
 import com.aiengineering.structured_output.domain.model.UnparseableOutput;
 import com.aiengineering.structured_output.infrastructure.plain.PlainJsonCodec;
 import com.aiengineering.structured_output.infrastructure.plain.PlainSchemaProvider;
-import com.aiengineering.structured_output.infrastructure.plain.PlainStructuredLlm;
+import com.aiengineering.structured_output.infrastructure.plain.SchemaPromptStructuredLlm;
 import com.aiengineering.structured_output.infrastructure.springai.BeanJsonCodec;
 import com.aiengineering.structured_output.infrastructure.springai.BeanSchemaProvider;
 import com.sun.net.httpserver.HttpServer;
@@ -50,9 +51,9 @@ class PlainEngineTest {
         server.stop(0);
     }
 
-    private PlainStructuredLlm llm() {
-        return new PlainStructuredLlm(new AnthropicMessages("k", "claude-test", "http://127.0.0.1:" + server.getAddress().getPort(),
-                Duration.ofSeconds(2), Duration.ofSeconds(5), 1, 1, null), 1234);
+    private SchemaPromptStructuredLlm llm() {
+        return new SchemaPromptStructuredLlm(new PlainLlmChat(new AnthropicMessages("k", "claude-test", "http://127.0.0.1:" + server.getAddress().getPort(),
+                Duration.ofSeconds(2), Duration.ofSeconds(5), 1, 1, null), 1234));
     }
 
     @Test

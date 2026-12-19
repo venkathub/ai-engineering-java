@@ -1,9 +1,12 @@
 package com.aiengineering.llm_fundamentals.infrastructure.openai;
 
-import com.aiengineering.llm_fundamentals.domain.model.ChatOutcome;
+import com.aiengineering.llm.chat.StreamChunk;
+import reactor.core.publisher.Flux;
+import com.aiengineering.llm.chat.ChatOutcome;
 import com.aiengineering.llm_fundamentals.domain.port.ChatProvider;
-import com.aiengineering.llm_fundamentals.domain.port.OpenAiChat;
-import org.springframework.beans.factory.annotation.Value;
+import com.aiengineering.llm.chat.OpenAiChat;
+import com.aiengineering.plainllm.model.ModelRef;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -19,18 +22,29 @@ import org.springframework.stereotype.Component;
 @Order(2)
 public class OpenAiChatProvider implements ChatProvider {
     private final OpenAiChat chat;
-    private final String model;
+    private final ModelRef model;
 
-    public OpenAiChatProvider(OpenAiChat chat, @Value("${lab.openai-model:gpt-4o-mini}") String model) {
+    @Autowired   // two constructors: tell Spring which one it may call
+    public OpenAiChatProvider(OpenAiChat chat, ModelRef openAiModelRef) {
         this.chat = chat;
-        this.model = model;
+        this.model = openAiModelRef;
+    }
+
+    /** For tests and plain use: a fixed model name. */
+    public OpenAiChatProvider(OpenAiChat chat, String model) {
+        this(chat, new ModelRef("openai", model));
     }
 
     @Override public String id() { return "openai"; }
 
     @Override public String displayName() { return "OpenAI"; }
 
-    @Override public String model() { return model; }
+    @Override public String model() { return model.get(); }
+    @Override public String configuredModel() { return model.configured(); }
+    @Override public String modelNotice() { return model.notice(); }
+    @Override public String modelSuggestion() { return model.suggestion(); }
+    @Override public void useModel(String m) { model.use(m); }
+    @Override public void resetModel() { model.reset(); }
 
     @Override
     public ChatOutcome call(String prompt) {
@@ -38,7 +52,7 @@ public class OpenAiChatProvider implements ChatProvider {
     }
 
     @Override
-    public reactor.core.publisher.Flux<com.aiengineering.llm_fundamentals.domain.model.StreamChunk> stream(String prompt) {
+    public Flux<StreamChunk> stream(String prompt) {
         return chat.stream(prompt, null, null);
     }
 

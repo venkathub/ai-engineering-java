@@ -3,6 +3,7 @@ package com.aiengineering.sdkllm;
 import com.aiengineering.plainllm.LlmHttpException;
 import com.aiengineering.plainllm.Reply;
 import com.aiengineering.plainllm.Spans;
+import com.aiengineering.providers.ProviderCatalog;
 import com.openai.client.OpenAIClient;
 import com.openai.client.OpenAIClientImpl;
 import com.openai.core.ClientOptions;
@@ -14,6 +15,7 @@ import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 
 import java.time.Duration;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -26,11 +28,11 @@ import java.util.regex.Pattern;
  * </ul>
  */
 public final class OpenAiSdk {
-    private static final Pattern KEY_LIKE = Pattern.compile("oc_sk_[A-Za-z0-9_\\-]{8,}|sk-[A-Za-z0-9_\\-]{8,}");
+    private static final Pattern KEY_LIKE = ProviderCatalog.keyPattern(8, "A-Za-z0-9_\\-");
 
     private final String provider;
     private final String apiKey;
-    private final String model;
+    private volatile Supplier<String> model;
     private final String baseUrl;
     private final Duration connectTimeout;
     private final Duration readTimeout;
@@ -46,7 +48,7 @@ public final class OpenAiSdk {
     public OpenAiSdk(String provider, String apiKey, String model, String baseUrl, Duration connectTimeout, Duration readTimeout, int maxRetries, ObservationRegistry registry) {
         this.provider = provider;
         this.apiKey = apiKey == null ? "" : apiKey;
-        this.model = model;
+        this.model = () -> model;
         this.baseUrl = baseUrl;
         this.connectTimeout = connectTimeout;
         this.readTimeout = readTimeout;
@@ -57,6 +59,12 @@ public final class OpenAiSdk {
     /** Extra request headers for gateways that want them (OpenCode's Go plan needs {@code x-opencode-session}). Set once, before the first call. */
     public OpenAiSdk withHeaders(java.util.Map<String, String> headers) {
         this.extraHeaders = java.util.Map.copyOf(headers);
+        return this;
+    }
+
+    /** Reads the model from a shared holder on every call, so a retired model can be replaced while the app runs (see {@code ModelRef}). */
+    public OpenAiSdk withModel(Supplier<String> model) {
+        this.model = model;
         return this;
     }
 
@@ -82,10 +90,10 @@ public final class OpenAiSdk {
 
     /** @param temperature null = provider default; @param topP null = provider default */
     public Reply send(String prompt, Double temperature, Double topP) {
-        Observation obs = Spans.model(registry, provider, "sdk", model, null, temperature);
+        Observation obs = Spans.model(registry, provider, "sdk", model.get(), null, temperature);
         Spans.prompt(obs, prompt);
         try (Observation.Scope ignored = obs.openScope()) {
-            ChatCompletionCreateParams.Builder b = ChatCompletionCreateParams.builder().model(model).addUserMessage(prompt);
+            ChatCompletionCreateParams.Builder b = ChatCompletionCreateParams.builder().model(model.get()).addUserMessage(prompt);
             if (temperature != null) b.temperature(temperature);
             if (topP != null) b.topP(topP);
             ChatCompletion c = client().chat().completions().create(b.build());
@@ -111,13 +119,13 @@ public final class OpenAiSdk {
 
     /** Streams text pieces to {@code onText} (the SDK's chunk objects); the last chunk carries the usage because {@code includeUsage} is set. */
     public Reply stream(String prompt, Double temperature, Double topP, java.util.function.Consumer<String> onText) {
-        Observation obs = Spans.model(registry, provider, "sdk", model, null, temperature);
+        Observation obs = Spans.model(registry, provider, "sdk", model.get(), null, temperature);
         Spans.prompt(obs, prompt);
         StringBuilder all = new StringBuilder();
         long[] tokens = new long[2];
         String[] stop = {""};
         try (Observation.Scope ignored = obs.openScope()) {
-            ChatCompletionCreateParams.Builder b = ChatCompletionCreateParams.builder().model(model).addUserMessage(prompt)
+            ChatCompletionCreateParams.Builder b = ChatCompletionCreateParams.builder().model(model.get()).addUserMessage(prompt)
                     .streamOptions(com.openai.models.chat.completions.ChatCompletionStreamOptions.builder().includeUsage(true).build());
             if (temperature != null) b.temperature(temperature);
             if (topP != null) b.topP(topP);

@@ -1,5 +1,6 @@
 package com.aiengineering.trace;
 
+import com.aiengineering.providers.ProviderCatalog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,7 +52,16 @@ final class ApiJournal {
     record Call(String traceId, Instant at, String method, String path, String query, String client,
                 int status, long durationMs, boolean streamed, String error,
                 String requestType, byte[] requestBody, long requestBytes,
-                String responseType, byte[] responseBody, long responseBytes) {}
+                String responseType, byte[] responseBody, long responseBytes, String engine) {
+        /** A call recorded by an app that has no engine switch. */
+        Call(String traceId, Instant at, String method, String path, String query, String client,
+             int status, long durationMs, boolean streamed, String error,
+             String requestType, byte[] requestBody, long requestBytes,
+             String responseType, byte[] responseBody, long responseBytes) {
+            this(traceId, at, method, path, query, client, status, durationMs, streamed, error,
+                    requestType, requestBody, requestBytes, responseType, responseBody, responseBytes, null);
+        }
+    }
 
     private final Settings settings;
 
@@ -95,6 +105,8 @@ final class ApiJournal {
                 .append("   ").append(human(c.durationMs()))
                 .append(c.streamed() ? "   (streamed)" : "")
                 .append("   trace ").append(line(c.traceId(), 64)).append('\n');
+        String engine = selectedEngine(c.engine());
+        if (engine != null) simpleField(b, "engine", engine);
         String asked = asked(c, cap);
         if (!asked.isEmpty()) simpleField(b, "asked", asked);
         if (trace != null && !trace.calls().isEmpty()) simpleFlow(b, trace, firstUse, c.streamed());
@@ -171,9 +183,16 @@ final class ApiJournal {
         return line(n, 60);
     }
 
-    /** The architecture layer a class sits in, read from its package: "  [api]", "  [application]" ... or nothing for flat modules. */
+    /**
+     * Where a class sits, read from its package: "  [api]", "  [application]" ... in a layered module, or the shared library it comes from
+     * ("  [llm-engines]", "  [plain-llm]", "  [sdk-llm]"), or nothing for flat modules. The library tag comes first: it tells you the call has left
+     * the lesson module and entered the one place that talks to a model.
+     */
     private static String layer(String fqcn) {
         if (fqcn == null) return "";
+        if (fqcn.startsWith("com.aiengineering.llm.")) return "  [llm-engines]";
+        if (fqcn.startsWith("com.aiengineering.plainllm.")) return "  [plain-llm]";
+        if (fqcn.startsWith("com.aiengineering.sdkllm.")) return "  [sdk-llm]";
         for (String seg : fqcn.split("\\.")) {
             switch (seg) { case "api", "application", "domain", "infrastructure", "shared" -> { return "  [" + seg + "]"; } default -> { } }
         }
@@ -235,8 +254,22 @@ final class ApiJournal {
         return switch (engine) {
             case "springai" -> "Spring AI";
             case "plain" -> "plain Java";
-            case "sdk" -> provider != null && java.util.Set.of("openai", "opencode", "aicredits").contains(provider) ? "OpenAI SDK" : "Anthropic SDK";   // the official SDK is the vendor's own
+            case "sdk" -> ProviderCatalog.sdkLabel(provider);   // the official SDK is the vendor's own
             default -> line(engine, 20);
+        };
+    }
+
+    /**
+     * The engine selected when the call arrived, in words. It is the SETTING: a model step says which engine really served it
+     * ("via ..."); calls with no model step (token counting, model list) use the app's direct HTTP client whatever is selected.
+     */
+    private static String selectedEngine(String engine) {
+        if (engine == null || engine.isBlank()) return null;
+        return switch (engine) {
+            case "springai" -> "Spring AI (selected)";
+            case "plain" -> "plain Java (selected)";
+            case "sdk" -> "official SDK (selected)";
+            default -> line(engine, 20) + " (selected)";
         };
     }
 
@@ -280,7 +313,7 @@ final class ApiJournal {
     private static String provider(Map<String, String> a) {
         String sys = a.get("gen_ai.system");
         if (sys == null) return "Model";
-        return switch (sys) { case "anthropic" -> "Claude"; case "openai" -> "OpenAI"; case "opencode" -> "OpenCode"; case "aicredits" -> "AICredits"; default -> line(sys, 20); };
+        return ProviderCatalog.displayName(sys);
     }
 
     private static String statusWord(int s) {
@@ -347,6 +380,7 @@ final class ApiJournal {
                 .append("  ->  ").append(c.status()).append(" in ").append(c.durationMs()).append(" ms")
                 .append(c.streamed() ? " (streamed)" : "").append('\n');
         field(b, "when", TIME.format(c.at()));
+        if (selectedEngine(c.engine()) != null) field(b, "engine", selectedEngine(c.engine()));
         field(b, "client", line(c.client(), 80));
         if (c.query() != null && !c.query().isEmpty()) field(b, "query", clean(redactQuery(c.query()), s.maxBodyChars()));
         field(b, "request", body(c.requestType(), c.requestBody(), c.requestBytes(), s.maxBodyChars()));
@@ -421,7 +455,7 @@ final class ApiJournal {
 
     private static final Pattern JSON_SECRET = Pattern.compile(
             "(?i)(\"(?:api[-_]?key|password|passwd|secret|authorization|access[-_]?token|refresh[-_]?token|token|x-lab-key)\"\\s*:\\s*)\"(?:\\\\.|[^\"\\\\])*\"");
-    private static final Pattern KEY_TOKEN = Pattern.compile("\\boc_sk_[A-Za-z0-9_-]{16,}|\\bsk-[A-Za-z0-9_-]{16,}");
+    private static final Pattern KEY_TOKEN = ProviderCatalog.keyPattern(16, "A-Za-z0-9_\\-");   // every known provider key shape, one list
     private static final Pattern BEARER = Pattern.compile("(?i)\\bbearer\\s+[A-Za-z0-9._~+/=-]{8,}");
     private static final Pattern QUERY_SECRET = Pattern.compile(
             "(?i)((?:^|&)(?:api[-_]?key|key|password|secret|token|access[-_]?token)=)[^&]*");

@@ -69,15 +69,29 @@ Each of these modules can talk to the model in three ways, behind the same ports
 | Structured output (03) | `responseEntity()` + `BeanOutputConverter` | `RecordSchema` + `RecordJson` | reuses the plain schema and parser |
 | Classpath | Spring AI | no Spring, no Spring AI | no Spring, no Spring AI |
 
-How it is wired: each port has one `@Primary` router (`infrastructure/engine/EngineConfig`, built on `00-plain-llm`'s `EngineRouter`, a JDK dynamic proxy) that forwards every call to the engine selected at that moment. Services never learn which engine answered. An architecture test keeps the three adapter packages independent siblings.
+How it is wired: **every model call lives in one module, `00-llm-engines`.** It owns the `LlmChat` and `OpenAiChat` contracts, the three engines, the engine switch (`/engine` and `/lab/engine`), the keys, URLs, timeouts and retries, the raw Claude client (models, token counting, sampling), and the retired-model fallback. It is a Spring Boot auto-configuration: add the dependency and the beans exist. Each contract has one `@Primary` router (built on `00-plain-llm`'s `EngineRouter`, a JDK dynamic proxy) that forwards every call to the engine selected at that moment. Modules 01 to 03 keep only their own topic.
 
-**See it in the API journal.** Each model step names the engine that served it, and the flow shows the adapter class that ran:
+Packages of `00-llm-engines` (`com.aiengineering.llm`), each with a `package-info.java`: `chat` (provider-neutral chat contracts: `LlmChat`, `OpenAiChat`, request, answer, stream chunk), `capability` (provider-neutral ports for what a provider offers beyond chat: model list, token counting, sampling), `springai`, `plain` and `sdk` (the three engines), `anthropic` (Claude-only code: the raw client that implements the `capability` ports), `fallback` (retired-model decorators), `config` (wiring) and `api` (engine endpoints).
+
+| If you need to... | Open only |
+|---|---|
+| fix a Claude call, change a timeout, retry or key setting | `00-llm-engines/.../config/AnthropicEngineConfig.java` (and the engine class it names) |
+| fix an OpenAI call | `00-llm-engines/.../config/OpenAiEngineConfig.java` |
+| fix one engine (say Spring AI streaming) | that engine's package in `00-llm-engines` (`springai`, `plain` or `sdk`) |
+| add an OpenAI-compatible provider | one block under `lab.gateways` (01's `application.yml`); `OpenAiGateway` builds its three engines |
+| change HTTP internals, SSE reading, retries | `00-plain-llm` or `00-sdk-llm` |
+| change the retired-model rules | `00-plain-llm/.../model` |
+
+Architecture tests enforce it. In 01, 02 and 03, `ArchitectureTest.modelCallsLiveOnlyInTheSharedLlmModule` fails the build if their code imports an HTTP client, an SDK or a Spring AI chat class. In `00-llm-engines`, `ArchitectureTest` keeps the contracts free of any engine and the three engines independent siblings, and `LlmEnginesWiringTest` boots the auto-configuration. What stays in each topic module is what that module teaches: 02's template renderers, 03's schema and JSON parsing (which call the model only through `LlmChat`), 01's provider comparison and token, model and sampling screens.
+
+**See it in the API journal.** Every entry in modules 01 to 03 has an `engine   :` line with the engine selected when the call arrived (also for token counting, model lists and the engine endpoint itself; those use the app's direct HTTP client whatever is selected, and the engine endpoint's own entry shows the engine from before the switch). Each model step names the engine that really served it, and the flow shows the adapter class that ran:
 
 ```
 flow     : ExtractionController.extract(ExtractRequest)  [api]
              InvoiceService.extract(String,boolean)  [application]
-               SdkStructuredLlm.one(String,String,Class)  [infrastructure]
-                 Claude claude-sonnet-5-5   via Anthropic SDK   1.1 s   330 in / 80 out tokens   end_turn
+               SchemaPromptStructuredLlm.one(String,String,Class)  [infrastructure]
+                 SdkLlmChat.complete(ChatRequest)
+                   Claude claude-sonnet-5-5   via Anthropic SDK   1.1 s   330 in / 80 out tokens   end_turn
 ```
 
 Each engine labels its own spans (`plain` and `sdk` in their clients, Spring AI's through a filter in `00-trace-logging`), so a call that bypasses the switch is never mislabelled.
@@ -87,6 +101,24 @@ Verified live with the real model on each of the three engines: all three Bruno 
 **About the SDK engine's transport.** Both SDKs (`anthropic-java-core`, `openai-java-core`) split their typed API from the HTTP layer (a separate OkHttp artifact). That artifact was not in the offline Maven cache, so `00-sdk-llm` supplies the HTTP layer itself on the JDK `HttpClient` (`JdkSdkTransport`, `JdkOpenAiTransport`, about 60 lines each). Request building, response parsing, retries and streaming are the real SDKs. Their JSON-schema generators are excluded from the build because they clash with the version Spring AI needs; this lab never calls them. In the API journal the SDK label follows the provider: `via Anthropic SDK` or `via OpenAI SDK`.
 
 **Shared guards.** The access key, rate limit, error mapping and secret redaction live once, in `00-lab-guards` (auto-configured, driven by `lab.security.*` in each module's `application.yml`: `guarded-paths` for module 01, `open-get-paths` for 02 and 03). Every later module gets the same guards by adding that one dependency.
+
+## Adding an LLM provider, and retired models
+
+**A provider that speaks the OpenAI chat format** (Groq, Together, OpenRouter, DeepSeek, a local Ollama...) needs only configuration: copy a block under `lab.gateways` in module 01's `application.yml` (`api-key`, `base-url`, `model`, optional `display-name` and `fallbacks`). It appears as a provider when its key is set, and works on all three engines. Add one line to `00-provider-catalog` (`ProviderCatalog.BUILT_IN`) if you also want its name in the API journal and its key format scrubbed from logs. A provider with its own API (Gemini, Bedrock...) needs one adapter per engine you want; the domain port stays the same.
+
+**If a model is retired** the provider answers "model not found". For Claude, OpenAI, OpenCode, AICredits and any gateway, module 01 then reads that provider's own model list and picks the newest model of the same kind (`gpt-4o-mini` becomes the newest `...-mini`; `claude-3-5-sonnet-...` the newest `claude-sonnet-...`; `deepseek-v3-flash` the newest `deepseek-...-flash`; a dated snapshot becomes the plain alias). Three engines, blocking and streaming, share the one replacement. Verified live with real keys on all four providers.
+
+It is a naming heuristic, not the vendor's recommendation (price and behaviour can differ), so you stay in control (`lab.models.*` in `application.yml`, env names in `.env.example`):
+
+| Setting | What it does |
+|---|---|
+| `mode: auto` (default) | switch and retry once; the swap is shown in a WARN log line, a note on the provider card and `GET /lab/models/status` |
+| `mode: suggest` | only propose: the provider's error is shown, you apply the proposal with `POST /lab/models/use?provider=openai&model=...` |
+| `mode: off` | never touch the model |
+| `fallbacks.<provider>` | models to try first (only if the provider offers them), so your choice beats the heuristic |
+| `state-file` | a replacement is remembered across restarts (per provider and configured model; a changed configuration wins). `POST /lab/models/reset` forgets it |
+
+It never runs on success, and never on a bad key, rate limit, parameter error or outage. Only module 01 has it so far; modules 02 and 03 use Claude with the configured model.
 
 ## API journal: a short story of every API call
 
@@ -109,7 +141,7 @@ Every module writes a second log file, separate from the console: **`logs/api-jo
 
 The model line also says **which engine served the call** and the provider, e.g. `Claude claude-sonnet-5-5   via plain Java   1.9 s   ...`, `OpenAI gpt-4o-mini   via OpenAI SDK   ...`, `OpenCode deepseek-v4.1-flash   via Spring AI   ...` (labels: `Spring AI`, `plain Java`, `Anthropic SDK`, `OpenAI SDK`; the SDK label follows the provider). Providers: Claude, OpenAI, OpenCode, AICredits. Finish reasons are written in lower case (`stop`, `end_turn`, `tool_use`). Caveat: Spring AI names every OpenAI-shaped call `openai`, so on the `springai` engine an OpenCode or AICredits call reads `OpenAI`; plain and SDK name the gateway. Keys of the form `oc_sk_...` and `sk-live-...` are hidden like the others.
 
-In a layered module (01) each class also carries its layer, e.g. `ChatController.chat(String)  [api]`, `ChatService.ask(String)  [application]`, `SpringAiLlmChat.complete(ChatRequest)  [infrastructure]`.
+In a layered module (01) each class also carries its layer, e.g. `ChatController.chat(String)  [api]`, `ChatService.ask(String)  [application]`, `GatewayChatProvider.call(String)  [infrastructure]`. Calls that have left the lesson module carry the library they came from instead: `[llm-engines]` (`SpringAiLlmChat`, `PlainLlmChat`, `SdkLlmChat`, the Claude client), `[plain-llm]` (`AnthropicMessages`) and `[sdk-llm]` (`AnthropicSdk`). So a flow reads top to bottom as: lesson code, then the one module that talks to a model, then the HTTP step.
 
 **One-page cheat sheet to print or keep open: [docs/api-journal-cheatsheet.html](docs/api-journal-cheatsheet.html).**
 
@@ -137,7 +169,7 @@ This is a **learning project**. It is safe to run on your own machine; it is not
 
 ## Verified vs. not verified
 - Verified live with real keys: every request in the Bruno collection passes against all 18 running modules (17/17 folders plus capstone), and the pages were exercised in a browser for guard check, MCP session, streaming and image upload.
-- Verified here (2026-12-19): all 23 modules build and 286 tests pass in the working tree, including a real pgvector container (Docker). Modules 01, 02 and 03 are at the full standard (layered structure, guards, architecture and HTTP contract tests, a lab page, a Bruno collection with asserts): 61, 51 and 50 tests (the shared guards are tested once, in `00-lab-guards`). Modules 04 to 18 are still skeletons.
+- Verified here (2026-12-19): all 25 modules build and 333 tests pass in the working tree, including a real pgvector container (Docker). Modules 01, 02 and 03 are at the full standard (layered structure, guards, architecture and HTTP contract tests, a lab page, a Bruno collection with asserts): 57, 50 and 51 tests (the shared guards are tested once in `00-lab-guards`, the shared model-call code once in `00-llm-engines`, 25 tests). Modules 04 to 18 are still skeletons.
 - Verified against the Spring AI 2.1.1 jars: advisor API, MCP property names, chat-memory/pgvector/model property names, `@Retryable`/`@ConcurrencyLimit`/`@EnableResilientMethods`.
 - NOT verified (needs your keys/accounts): live calls to Claude/OpenAI/Ollama/Bedrock, MCP client-to-server round trip, vision, Kubernetes manifest, Docker image build.
 - Model ids (`claude-sonnet-5-5`, `gpt-4o-mini`, Bedrock id) are examples: confirm them in the provider docs. Module 01's cost estimator uses list prices read from the providers' official pages on 2026-12-18 (they change, and exclude discounts); pricing elsewhere is left empty on purpose.

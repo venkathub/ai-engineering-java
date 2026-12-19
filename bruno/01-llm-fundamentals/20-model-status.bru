@@ -1,0 +1,25 @@
+meta {
+  name: Which model does each provider use now (free)
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{host}}:8081/lab/models/status
+  body: none
+  auth: none
+}
+
+docs {
+  One row per provider: the model in use, the configured model, and `replaced` + `notice` when the provider retired the configured model
+  and the newest model of the same kind was used instead. Makes no model call.
+}
+
+tests {
+  test("every provider reports a model and whether it was replaced", function () {
+    expect(res.status).to.equal(200);
+    const rows = res.body;
+    expect(rows.length).to.be.greaterThan(0);
+    rows.forEach(r => { expect(r.model).to.be.a("string"); expect(r.replaced).to.be.a("boolean"); });
+  });
+}

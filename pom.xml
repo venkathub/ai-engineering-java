@@ -34,9 +34,11 @@
 
   <modules>
     <module>00-trace-logging</module>
+    <module>00-provider-catalog</module>
     <module>00-lab-guards</module>
     <module>00-plain-llm</module>
     <module>00-sdk-llm</module>
+    <module>00-llm-engines</module>
     <module>01-llm-fundamentals</module>
     <module>02-prompt-engineering</module>
     <module>03-structured-output</module>

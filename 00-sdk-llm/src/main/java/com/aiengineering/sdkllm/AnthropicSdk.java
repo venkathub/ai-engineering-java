@@ -1,10 +1,12 @@
 package com.aiengineering.sdkllm;
 
+import java.util.function.Supplier;
 import com.aiengineering.plainllm.LlmHttpException;
 import com.aiengineering.plainllm.MessagesRequest;
 import com.aiengineering.plainllm.Reply;
 import com.aiengineering.plainllm.Turn;
 import com.aiengineering.plainllm.Spans;
+import com.aiengineering.providers.ProviderCatalog;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.AnthropicClientImpl;
 import com.anthropic.core.ClientOptions;
@@ -27,14 +29,14 @@ import java.util.regex.Pattern;
  *       typed errors ({@code AnthropicServiceException} with a status code), and streaming events as objects.</li>
  *   <li><b>What it still leaves to you</b>: prompt templates, structured-output schemas, tracing and the lab's guards. Spring AI adds those.</li>
  *   <li><b>Which transport</b>: {@link JdkSdkTransport}, because the SDK's own OkHttp artifact is not in the offline Maven cache.</li>
- *   <li><b>Who calls it</b>: each module's {@code infrastructure/sdk} adapter. It returns the same {@link Reply} the plain engine returns.</li>
+ *   <li><b>Who calls it</b>: {@code SdkLlmChat} in module {@code 00-llm-engines}. It returns the same {@link Reply} the plain engine returns.</li>
  * </ul>
  */
 public final class AnthropicSdk {
-    private static final Pattern KEY_LIKE = Pattern.compile("oc_sk_[A-Za-z0-9_\\-]{8,}|sk-[A-Za-z0-9_\\-]{8,}");
+    private static final Pattern KEY_LIKE = ProviderCatalog.keyPattern(8, "A-Za-z0-9_\\-");
 
     private final String apiKey;
-    private final String model;
+    private volatile Supplier<String> model;
     private final String baseUrl;
     private final Duration connectTimeout;
     private final Duration readTimeout;
@@ -47,7 +49,7 @@ public final class AnthropicSdk {
      */
     public AnthropicSdk(String apiKey, String model, String baseUrl, Duration connectTimeout, Duration readTimeout, int maxRetries, ObservationRegistry registry) {
         this.apiKey = apiKey == null ? "" : apiKey;
-        this.model = model;
+        this.model = () -> model;
         this.baseUrl = baseUrl;
         this.connectTimeout = connectTimeout;
         this.readTimeout = readTimeout;
@@ -59,6 +61,12 @@ public final class AnthropicSdk {
      * Built on first use, not at start-up: the app must boot without a key (the engine can be switched to one that needs none, and the free
      * buttons still work). A missing key then fails the call with a clear message instead of failing the whole application.
      */
+    /** Reads the model from a shared holder on every call, so a retired model can be replaced while the app runs (see {@code ModelRef}). */
+    public AnthropicSdk withModel(Supplier<String> model) {
+        this.model = model;
+        return this;
+    }
+
     private AnthropicClient client() {
         AnthropicClient c = client;
         if (c != null) return c;
@@ -80,7 +88,7 @@ public final class AnthropicSdk {
     }
 
     public Reply send(MessagesRequest req) {
-        Observation obs = Spans.model(registry, "sdk", model, req.maxTokens(), req.temperature());
+        Observation obs = Spans.model(registry, "sdk", model.get(), req.maxTokens(), req.temperature());
         Spans.prompt(obs, req.system(), req.turns());
         try (Observation.Scope ignored = obs.openScope()) {
             Message m = client().messages().create(params(req));
@@ -101,7 +109,7 @@ public final class AnthropicSdk {
 
     /** Streams text deltas to {@code onText}; returns the totals when the stream ends. */
     public Reply stream(MessagesRequest req, java.util.function.Consumer<String> onText) {
-        Observation obs = Spans.model(registry, "sdk", model, req.maxTokens(), req.temperature());
+        Observation obs = Spans.model(registry, "sdk", model.get(), req.maxTokens(), req.temperature());
         Spans.prompt(obs, req.system(), req.turns());
         StringBuilder all = new StringBuilder();
         long[] tokens = new long[2];
@@ -133,7 +141,7 @@ public final class AnthropicSdk {
     }
 
     private MessageCreateParams params(MessagesRequest req) {
-        MessageCreateParams.Builder b = MessageCreateParams.builder().model(model).maxTokens(req.maxTokens());
+        MessageCreateParams.Builder b = MessageCreateParams.builder().model(model.get()).maxTokens(req.maxTokens());
         if (req.system() != null && !req.system().isBlank()) b.system(req.system());
         for (Turn t : req.turns()) {
             if ("assistant".equals(t.role())) b.addAssistantMessage(t.content());

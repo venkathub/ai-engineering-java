@@ -1,13 +1,13 @@
 package com.aiengineering.prompt_engineering.application;
 
-import com.aiengineering.prompt_engineering.domain.model.ChatOutcome;
-import com.aiengineering.prompt_engineering.domain.model.ChatRequest;
+import com.aiengineering.llm.chat.ChatOutcome;
+import com.aiengineering.llm.chat.ChatRequest;
 import com.aiengineering.prompt_engineering.domain.model.ClassifyResult;
 import com.aiengineering.prompt_engineering.domain.model.Example;
-import com.aiengineering.prompt_engineering.domain.model.Msg;
+import com.aiengineering.llm.chat.Msg;
 import com.aiengineering.prompt_engineering.domain.model.Usage;
 import com.aiengineering.prompt_engineering.domain.port.ExampleStore;
-import com.aiengineering.prompt_engineering.domain.port.LlmChat;
+import com.aiengineering.llm.chat.LlmChat;
 import com.aiengineering.prompt_engineering.domain.rule.Inputs;
 import com.aiengineering.prompt_engineering.domain.rule.Labels;
 import org.slf4j.Logger;
