@@ -1,11 +1,11 @@
 meta {
   name: Switch engine at runtime, back to springai (free)
   type: http
-  seq: 17
+  seq: 3
 }
 
 post {
-  url: {{host}}:8082/engine
+  url: {{host}}:{{enginePort}}/engine
   body: json
   auth: none
 }

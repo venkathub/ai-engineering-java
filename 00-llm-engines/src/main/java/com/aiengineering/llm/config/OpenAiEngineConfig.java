@@ -18,6 +18,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.PropertySource;
 import org.springframework.context.annotation.Primary;
 
 import java.time.Duration;
@@ -29,6 +30,7 @@ import java.util.Map;
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnClass(name = "org.springframework.ai.openai.OpenAiChatModel")
+@PropertySource("classpath:llm-engines-openai-defaults.properties")
 @Import({SpringAiOpenAiChat.class, PlainOpenAiChat.class, SdkOpenAiChat.class})
 class OpenAiEngineConfig {
 

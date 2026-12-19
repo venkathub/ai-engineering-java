@@ -49,4 +49,29 @@ class LlmEnginesWiringTest {
     void openAiIsOfferedWhenSpringAisOpenAiStarterIsPresent() {
         app.run(ctx -> assertThat(ctx.getBean(OpenAiChat.class)).isInstanceOf(ModelFallbackOpenAiChat.class));
     }
+
+    @Test
+    void anAppWithNoLlmSettingsAtAllStillGetsSensibleDefaults() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(LlmEnginesAutoConfiguration.class, RestClientAutoConfiguration.class))
+                .withBean(ObservationRegistry.class, ObservationRegistry::create)
+                .withBean(ChatModel.class, () -> Mockito.mock(AnthropicChatModel.class))
+                .withBean(ChatClient.Builder.class, () -> ChatClient.builder(Mockito.mock(ChatModel.class)))
+                .run(ctx -> {
+                    var env = ctx.getEnvironment();
+                    assertThat(ctx).hasNotFailed();
+                    assertThat(env.getProperty("spring.ai.anthropic.chat.options.model")).isEqualTo("claude-sonnet-5-5");
+                    assertThat(env.getProperty("spring.ai.anthropic.chat.options.max-tokens")).isEqualTo("4096");
+                    assertThat(env.getProperty("lab.models.mode")).isEqualTo("auto");
+                    assertThat(ctx.getBean(EngineSwitch.class).current()).isEqualTo("springai");
+                });
+    }
+
+    @Test
+    void aModulesOwnSettingBeatsTheSharedDefault() {
+        app.withPropertyValues("spring.ai.anthropic.chat.options.model=claude-other", "app.llm.engine=plain").run(ctx -> {
+            assertThat(ctx.getEnvironment().getProperty("spring.ai.anthropic.chat.options.model")).isEqualTo("claude-other");
+            assertThat(ctx.getBean(EngineSwitch.class).current()).isEqualTo("plain");
+        });
+    }
 }

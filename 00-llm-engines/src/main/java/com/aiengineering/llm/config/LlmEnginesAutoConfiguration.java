@@ -2,6 +2,7 @@ package com.aiengineering.llm.config;
 
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.PropertySource;
 
 /**
  * Switches on everything this module provides, in any app that has it on the classpath.
@@ -13,6 +14,7 @@ import org.springframework.context.annotation.Import;
  * </ul>
  */
 @AutoConfiguration
+@PropertySource("classpath:llm-engines-defaults.properties")   // key, model, token cap, engine, retired-model mode: set once, for every module
 @Import({EngineSwitchConfig.class, AnthropicEngineConfig.class, OpenAiEngineConfig.class})
 public class LlmEnginesAutoConfiguration {
 }

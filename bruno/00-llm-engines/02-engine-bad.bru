@@ -1,11 +1,11 @@
 meta {
   name: Unknown engine is refused (free)
   type: http
-  seq: 16
+  seq: 2
 }
 
 post {
-  url: {{host}}:8082/engine
+  url: {{host}}:{{enginePort}}/engine
   body: json
   auth: none
 }

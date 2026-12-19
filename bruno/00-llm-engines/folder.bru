@@ -1,0 +1,14 @@
+meta {
+  name: 00-llm-engines (shared by modules 01 to 03)
+  seq: 0
+}
+
+vars:pre-request {
+  enginePort: 8081
+}
+
+docs {
+  These requests belong to the shared module 00-llm-engines, so they exist once. They run against ONE lesson app at a time:
+  enginePort 8081 = module 01, 8082 = module 02, 8083 = module 03. Change the variable (Folder settings > Vars) and send them again.
+  /engine answers in every module (module 01 also answers at /lab/engine).
+}

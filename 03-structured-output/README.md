@@ -65,7 +65,7 @@ The model call itself (`LlmChat`: engines, keys, retries, retired-model fallback
 
 Difference to know: the instruction wording appended on `plain` and `sdk` is ours, not Spring AI's, and the schema is more compact, so replies can differ slightly. Parity tests check that both codecs agree on what parses and what fails.
 
-**Switch at runtime, no restart:** the engine dropdown in the page header, or `POST /engine` with `{"engine":"plain"}` (`GET /engine` is free; the POST needs the lab key when one is set). Bruno: `12-engine`, `13-engine-bad`, `14-engine-switch`. Tests: `PlainEngineTest`, `ApiContractTest`, `ArchitectureTest`.
+**Switch at runtime, no restart:** the engine dropdown in the page header, or `POST /engine` with `{"engine":"plain"}` (`GET /engine` is free; the POST needs the lab key when one is set). Bruno: folder `bruno/00-llm-engines` (shared by modules 01 to 03; set its `enginePort` variable to this module's port). Tests: `PlainEngineTest`, `ApiContractTest`, `ArchitectureTest`.
 
 ## Known limits (honest list)
 - Constrained decoding (provider-enforced schemas) is not used; Spring AI's prompt-based schema plus parsing is. Replies can still be malformed, which is why the loop exists.

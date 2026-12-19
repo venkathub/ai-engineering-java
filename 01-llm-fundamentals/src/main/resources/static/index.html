@@ -908,29 +908,7 @@ $('#ropen').addEventListener('click', () => {
 });
 
 Tip.scan();   // every [data-short] block becomes: one-line summary + (i) popover with the full text
-// Engine switch: the badge is a dropdown. Changing it calls POST URL, applies to the whole running app and is not saved (a restart returns to LLM_ENGINE).
-(function () {
-  const URL_ = '/lab/engine', LABELS = {springai: 'Spring AI', plain: 'plain Java', sdk: 'official SDK'};
-  const st = document.createElement('style');
-  st.textContent = '#eng select{background:transparent;color:inherit;border:0;font:inherit;cursor:pointer;outline:none}#eng select option{color:#111;background:#fff}';
-  document.head.appendChild(st);
-  const e = document.getElementById('eng'), hdr = () => { const k = localStorage.getItem('labKey'); return k ? {'X-Lab-Key': k} : {}; };
-  function draw(j) {
-    e.innerHTML = 'engine: <select aria-label="Engine that talks to the model"></select>';
-    const sel = e.querySelector('select');
-    for (const n of j.available) { const o = document.createElement('option'); o.value = n; o.textContent = LABELS[n] || n; o.selected = n === j.engine; sel.appendChild(o); }
-    e.title = 'Which engine talks to the model: ' + j.description + '. Change it here; it applies to the whole running app until restart.';
-    e.hidden = false;
-    sel.onchange = async () => {
-      sel.disabled = true;
-      try {
-        const r = await fetch(URL_, {method: 'POST', headers: {'Content-Type': 'application/json', ...hdr()}, body: JSON.stringify({engine: sel.value})});
-        const b = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error((b && b.error) || ('HTTP ' + r.status + (r.status === 401 ? " - set localStorage.labKey = 'your key'" : '')));
-        draw(b);
-      } catch (err) { alert('Could not switch engine: ' + err.message); sel.value = j.engine; sel.disabled = false; }
-    };
-  }
-  fetch(URL_, {headers: hdr()}).then(r => r.json()).then(draw).catch(() => { /* badge stays hidden */ });
-})();
-</script></body></html>
+</script>
+<!-- The engine badge (Spring AI / plain Java / official SDK) is shared code from 00-llm-engines: it ships with the endpoint it calls. -->
+<script src="/llmkit/engine-picker.js" data-url="/lab/engine"></script>
+</body></html>

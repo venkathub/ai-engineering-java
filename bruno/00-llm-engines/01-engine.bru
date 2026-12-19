@@ -1,11 +1,11 @@
 meta {
   name: Which engine answers (free)
   type: http
-  seq: 15
+  seq: 1
 }
 
 get {
-  url: {{host}}:8081/lab/engine
+  url: {{host}}:{{enginePort}}/engine
   body: none
   auth: none
 }
@@ -20,6 +20,6 @@ assert {
 }
 
 docs {
-  The engine that serves model calls right now: springai (Spring AI), plain (JDK HttpClient) or sdk (official Anthropic Java SDK).
-  Start value: app.llm.engine / env LLM_ENGINE. No model call, no cost.
+  The engine that serves model calls right now: springai (Spring AI), plain (JDK HttpClient) or sdk (official Java SDKs).
+  Start value: app.llm.engine / env LLM_ENGINE. No model call, no cost. Port: see the folder variable enginePort.
 }
