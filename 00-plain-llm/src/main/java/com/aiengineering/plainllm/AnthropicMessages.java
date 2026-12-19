@@ -248,7 +248,7 @@ public class AnthropicMessages {
     }
 
     private static void finish(Observation obs, Reply r) {
-        Spans.modelDone(obs, r.inputTokens(), r.outputTokens(), r.stopReason());
+        Spans.modelDone(obs, r.inputTokens(), r.outputTokens(), r.stopReason(), r.cacheReadTokens(), r.cacheWriteTokens());
     }
 
     private static String trimSlash(String s) {

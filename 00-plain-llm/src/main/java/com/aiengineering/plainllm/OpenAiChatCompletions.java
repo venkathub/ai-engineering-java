@@ -151,7 +151,7 @@ public final class OpenAiChatCompletions {
             long prompt = j.path("usage").path("prompt_tokens").asLong(0);
             Reply r = new Reply(refusal.isEmpty() ? choice.path("message").path("content").asString("") : "", Math.max(0, prompt - cached),
                     j.path("usage").path("completion_tokens").asLong(0), refusal.isEmpty() ? choice.path("finish_reason").asString("") : "refusal", cached, 0);
-            Spans.modelDone(obs, prompt, r.outputTokens(), r.stopReason());
+            Spans.modelDone(obs, r.inputTokens(), r.outputTokens(), r.stopReason(), cached, 0);
             return r;
         } catch (RuntimeException e) {
             obs.error(e);
@@ -196,7 +196,7 @@ public final class OpenAiChatCompletions {
             }
             if (refused) stop = "refusal";
             Reply r = new Reply(all.toString(), Math.max(0, prompt - cached), out, stop, cached, 0);
-            Spans.modelDone(obs, prompt, out, stop);
+            Spans.modelDone(obs, Math.max(0, prompt - cached), out, stop, cached, 0);
             return r;
         } catch (RuntimeException e) {
             obs.error(e);

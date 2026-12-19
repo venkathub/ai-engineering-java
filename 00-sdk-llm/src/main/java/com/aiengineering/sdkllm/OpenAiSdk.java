@@ -169,7 +169,7 @@ public final class OpenAiSdk {
             long prompt = c.usage().map(u -> u.promptTokens()).orElse(0L), out = c.usage().map(u -> u.completionTokens()).orElse(0L);
             long cached = c.usage().flatMap(u -> u.promptTokensDetails()).flatMap(d -> d.cachedTokens()).orElse(0L);
             String stop = refusal.isEmpty() ? choice.finishReason().asString() : "refusal";
-            Spans.modelDone(obs, prompt, out, stop);
+            Spans.modelDone(obs, Math.max(0, prompt - cached), out, stop, cached, 0);
             return new com.aiengineering.plainllm.Reply(refusal.isEmpty() ? choice.message().content().orElse("") : "", Math.max(0, prompt - cached), out, stop, cached, 0);
         } catch (OpenAIServiceException e) {
             obs.error(e);
@@ -209,7 +209,7 @@ public final class OpenAiSdk {
                 });
             }
             if (refused[0]) stop[0] = "refusal";
-            Spans.modelDone(obs, n[0], n[1], stop[0]);
+            Spans.modelDone(obs, Math.max(0, n[0] - n[2]), n[1], stop[0], n[2], 0);
             return new com.aiengineering.plainllm.Reply(all.toString(), Math.max(0, n[0] - n[2]), n[1], stop[0], n[2], 0);
         } catch (OpenAIServiceException e) {
             obs.error(e);

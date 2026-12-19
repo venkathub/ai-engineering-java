@@ -61,6 +61,20 @@ public final class Spans {
     }
 
     public static void modelDone(Observation obs, long inputTokens, long outputTokens, String stopReason) {
+        modelDone(obs, inputTokens, outputTokens, stopReason, 0, 0);
+    }
+
+    /**
+     * Same, with prompt-cache use. {@code uncachedInput} is what was billed at the normal input price; the total prompt is that plus what was read from
+     * and written to the cache. The span reports the TOTAL as {@code gen_ai.usage.input_tokens} and the parts as {@code gen_ai.usage.cache_read.input_tokens}
+     * / {@code cache_creation.input_tokens}, exactly like Spring AI's own span, so the journal reads all three engines the same way.
+     */
+    public static void modelDone(Observation obs, long uncachedInput, long outputTokens, String stopReason, long cacheRead, long cacheWrite) {
+        if (cacheRead > 0 || cacheWrite > 0) {
+            obs.highCardinalityKeyValue("gen_ai.usage.cache_read.input_tokens", String.valueOf(cacheRead));
+            obs.highCardinalityKeyValue("gen_ai.usage.cache_creation.input_tokens", String.valueOf(cacheWrite));
+        }
+        long inputTokens = uncachedInput + cacheRead + cacheWrite;
         obs.highCardinalityKeyValue("gen_ai.usage.input_tokens", String.valueOf(inputTokens));
         obs.highCardinalityKeyValue("gen_ai.usage.output_tokens", String.valueOf(outputTokens));
         obs.highCardinalityKeyValue("gen_ai.response.finish_reasons", stopReason == null ? "" : stopReason);

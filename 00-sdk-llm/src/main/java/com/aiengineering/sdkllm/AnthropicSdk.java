@@ -96,7 +96,8 @@ public final class AnthropicSdk {
             Message m = client().messages().create(params(req));
             String text = m.content().stream().flatMap(b -> b.text().stream()).map(t -> t.text()).reduce("", String::concat);
             String stop = m.stopReason().map(s -> s.asString()).orElse("");
-            Spans.modelDone(obs, m.usage().inputTokens(), m.usage().outputTokens(), stop);
+            Spans.modelDone(obs, m.usage().inputTokens(), m.usage().outputTokens(), stop,
+                    m.usage().cacheReadInputTokens().orElse(0L), m.usage().cacheCreationInputTokens().orElse(0L));
             return new Reply(text, m.usage().inputTokens(), m.usage().outputTokens(), stop,
                     m.usage().cacheReadInputTokens().orElse(0L), m.usage().cacheCreationInputTokens().orElse(0L));
         } catch (AnthropicServiceException e) {
@@ -134,7 +135,7 @@ public final class AnthropicSdk {
                     d.delta().stopReason().ifPresent(s -> stop[0] = s.asString());
                 });
             });
-            Spans.modelDone(obs, tokens[0], tokens[1], stop[0]);
+            Spans.modelDone(obs, tokens[0], tokens[1], stop[0], tokens[2], tokens[3]);
             return new Reply(all.toString(), tokens[0], tokens[1], stop[0], tokens[2], tokens[3]);
         } catch (AnthropicServiceException e) {
             obs.error(e);

@@ -453,4 +453,18 @@ class ApiJournalTest {
     void anAppWithoutAnEngineSwitchPrintsNoEngineLine() {
         assertThat(ApiJournal.format(call(null, null, "application/json", "{}"), null, SIMPLE)).doesNotContain("engine ");
     }
+
+    @Test
+    void aCachedModelStepSaysHowMuchOfItsInputCameFromTheCache() {
+        var spans = List.of(new TraceStore.SpanDto(1, 0, "gen_ai.client.operation", 0, 0, 1000, null,
+                ordered2("gen_ai.system", "anthropic", "gen_ai.request.model", "m", "app.llm.engine", "plain", "gen_ai.usage.input_tokens", "2615", "gen_ai.usage.output_tokens", "4",
+                        "gen_ai.usage.cache_read.input_tokens", "2600", "gen_ai.usage.cache_creation.input_tokens", "11")));
+        var c = new ApiJournal.Call("a1b2c3d4", Instant.now(), "GET", "/chat", "q=x", "c", 200, 1000, false, null,
+                null, new byte[0], 0, "text/plain", "ok".getBytes(StandardCharsets.UTF_8), 2);
+        assertThat(ApiJournal.format(c, trace(spans, List.of()), SIMPLE)).contains("2615 in / 4 out tokens   (2600 read from cache, 11 written to cache)");
+        var none = List.of(new TraceStore.SpanDto(1, 0, "gen_ai.client.operation", 0, 0, 1000, null,
+                ordered2("gen_ai.system", "openai", "gen_ai.request.model", "m", "app.llm.engine", "plain", "gen_ai.usage.input_tokens", "10", "gen_ai.usage.output_tokens", "4",
+                        "gen_ai.usage.cache_read.input_tokens", "0")));
+        assertThat(ApiJournal.format(c, trace(none, List.of()), SIMPLE)).doesNotContain("cache");
+    }
 }
