@@ -240,6 +240,20 @@ class ApiContractTest {
     }
 
     @Test
+    void configShowsTheConfiguredOutputCap() throws Exception {
+        mvc.perform(get("/lab/config")).andExpect(status().isOk()).andExpect(jsonPath("$.maxTokens").value(4096));
+    }
+
+    @Test
+    void springAiTemperatureDemoRunsTheSamePromptAtZeroAndOneAndValidatesInput() throws Exception {
+        mvc.perform(get("/lab/temperature").param("q", "name"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['temperature=0.0']").value("fake answer"))
+                .andExpect(jsonPath("$['temperature=1.0']").value("fake answer"));
+        mvc.perform(get("/lab/temperature").param("q", "  ")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void unknownPathsAre404() throws Exception {
         mvc.perform(get("/lab/nope")).andExpect(status().isNotFound());
     }
