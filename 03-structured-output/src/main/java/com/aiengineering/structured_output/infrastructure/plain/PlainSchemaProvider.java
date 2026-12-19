@@ -11,4 +11,9 @@ public class PlainSchemaProvider implements SchemaProvider {
     public String jsonSchema(Class<?> type) {
         return RecordSchema.of(type);
     }
+
+    @Override
+    public String nativeSchema(Class<?> type) {
+        return RecordSchema.strictOf(type);
+    }
 }

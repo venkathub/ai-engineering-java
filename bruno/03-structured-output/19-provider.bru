@@ -1,0 +1,21 @@
+meta {
+  name: Which provider answers
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{host}}:8083/provider
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.provider: eq anthropic
+  res.body.available[0]: eq anthropic
+}
+
+docs {
+  Starts on anthropic (Claude). "openai" is also offered when the OpenAI adapters are on the classpath. POST {"provider":"openai"} switches the whole running app; the engine switch (/engine) is separate.
+}

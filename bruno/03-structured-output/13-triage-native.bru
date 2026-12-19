@@ -1,0 +1,25 @@
+meta {
+  name: Triage (provider-native)
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{host}}:8083/triage
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"I was charged twice for my subscription","mode":"native"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.mode: eq native
+  res.body.value.category: isString
+}
+
+docs {
+  Enums are enforced by the provider grammar, so an unknown category cannot come back.
+}

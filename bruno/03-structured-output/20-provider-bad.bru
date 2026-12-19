@@ -1,0 +1,23 @@
+meta {
+  name: Unknown provider is a 400
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{host}}:8083/provider
+  body: json
+  auth: none
+}
+
+body:json {
+  {"provider":"gemini"}
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  Only the listed providers can be selected; anything else is rejected and the current provider stays.
+}

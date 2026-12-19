@@ -9,11 +9,15 @@ import java.util.List;
  * Parses a model reply into a record (or a list of records) with Jackson, after removing a markdown fence if there is one.
  * <ul>
  *   <li>Missing and {@code null} properties become {@code null}. Unknown properties are ignored (models add extras).</li>
- *   <li>A wrong type ("fifty" for a number), an unknown enum name, non-JSON text, or cut-off JSON throws {@link JsonReplyException}.</li>
+ *   <li>Enum names are matched ignoring case. A wrong type ("fifty" for a number), an unknown enum name, non-JSON text, or cut-off JSON throws {@link JsonReplyException}.</li>
  * </ul>
  */
 public final class RecordJson {
-    private static final JsonMapper MAPPER = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+    private static final JsonMapper MAPPER = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            // "billing" for BILLING: native output can differ in capitalisation (Anthropic docs). A wholly unknown name still fails.
+            .enable(tools.jackson.databind.MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS)
+            .build();
 
     private RecordJson() {}
 
@@ -34,6 +38,22 @@ public final class RecordJson {
             List<T> value = MAPPER.readValue(stripFences(reply), MAPPER.getTypeFactory().constructCollectionType(List.class, element));
             if (value == null) throw new JsonReplyException("the reply was empty or the JSON literal null");
             return value;
+        } catch (JsonReplyException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new JsonReplyException(shortReason(e));
+        }
+    }
+
+    /**
+     * Reads the list wrapper that {@link RecordSchema#strictList} asks for: {@code {"items":[...]}}. Native structured output needs an object at the
+     * top, so a list travels inside one.
+     */
+    public static <T> List<T> readItems(String reply, Class<T> element) {
+        try {
+            var items = MAPPER.readTree(stripFences(reply)).path("items");
+            if (!items.isArray()) throw new JsonReplyException("the reply has no \"items\" array");
+            return MAPPER.readValue(items.toString(), MAPPER.getTypeFactory().constructCollectionType(List.class, element));
         } catch (JsonReplyException e) {
             throw e;
         } catch (RuntimeException e) {

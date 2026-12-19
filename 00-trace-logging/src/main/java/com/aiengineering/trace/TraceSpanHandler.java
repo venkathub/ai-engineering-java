@@ -50,6 +50,14 @@ class TraceSpanHandler implements ObservationHandler<Observation.Context> {
         if (traceId == null) return;
         TraceStore.Trace trace = store.get(traceId);
         if (trace == null) return;
+        if (parentSpan == 0 && "http.client.requests".equals(ctx.getName())) {
+            // An HTTP step opened where no observation is current (a reactive stream whose model step lives in the reactor context): it belongs to the
+            // model step that is still open in this trace, so the journal can split that call into prepare / network / finish.
+            for (int i = trace.spans.size() - 1; i >= 0; i--) {
+                TraceStore.Span open = trace.spans.get(i);
+                if ("gen_ai.client.operation".equals(open.name) && open.durationMs < 0) { parentSpan = open.id; depth = open.depth + 1; break; }
+            }
+        }
         TraceStore.Span span = trace.startSpan(ctx.getName(), parentSpan, depth);
         if (span == null) return;
         ctx.put(TRACE_ID, traceId);
@@ -81,7 +89,9 @@ class TraceSpanHandler implements ObservationHandler<Observation.Context> {
     private void recordPrompt(Observation.Context ctx) {
         Object layers = ctx.get("app.prompt");
         String traceId = ctx.get(TRACE_ID);
-        if (!(layers instanceof List<?> l) || traceId == null) return;
+        if (traceId == null) return;
+        if (layers == null) layers = springAiModelCallLayers(ctx);   // a Spring AI model called WITHOUT a ChatClient (no advisor ran)
+        if (!(layers instanceof List<?> l)) return;
         TraceStore.Trace trace = store.get(traceId);
         if (trace == null) return;
         try {
@@ -89,6 +99,30 @@ class TraceSpanHandler implements ObservationHandler<Observation.Context> {
         } catch (RuntimeException e) {
             // The learning view must never break the real request.
         }
+    }
+
+    /**
+     * Spring AI's {@code OpenAiChatModel} is called directly (no ChatClient), so the prompt-capture advisor never sees the request. Its model observation
+     * does carry the prompt, so it is read from there, only for a model call that has no chat-client ancestor (which would already have been captured
+     * by the advisor: reading it twice would show a second round that never happened).
+     */
+    private static List<Map<String, String>> springAiModelCallLayers(Observation.Context ctx) {
+        if (!(ctx instanceof org.springframework.ai.chat.observation.ChatModelObservationContext c) || c.getRequest() == null) return null;
+        for (var p = ctx.getParentObservation(); p != null; p = p.getContextView().getParentObservation()) {
+            if ("spring.ai.chat.client".equals(p.getContextView().getName())) return null;
+        }
+        var msgs = c.getRequest().getInstructions();
+        int lastUser = -1;
+        for (int i = 0; i < msgs.size(); i++) if (msgs.get(i) instanceof org.springframework.ai.chat.messages.UserMessage) lastUser = i;
+        List<Map<String, String>> out = new java.util.ArrayList<>();
+        for (int i = 0; i < msgs.size(); i++) {
+            var m = msgs.get(i);
+            String text = m.getText() == null ? "" : m.getText();
+            if (m instanceof org.springframework.ai.chat.messages.SystemMessage) out.add(Map.of("kind", "system", "text", text));
+            else if (m instanceof org.springframework.ai.chat.messages.UserMessage && i == lastUser) out.add(Map.of("kind", "you", "text", text));
+            else out.add(Map.of("kind", "memory", "text", m.getMessageType().name().toLowerCase(java.util.Locale.ROOT) + ": " + text));
+        }
+        return out;
     }
 
     private static String trim(String s, int max) {

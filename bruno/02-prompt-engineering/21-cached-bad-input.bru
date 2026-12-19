@@ -1,0 +1,23 @@
+meta {
+  name: Cached with empty question is a 400
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{host}}:8082/cached
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question":" "}
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  Same input rules as the other endpoints.
+}

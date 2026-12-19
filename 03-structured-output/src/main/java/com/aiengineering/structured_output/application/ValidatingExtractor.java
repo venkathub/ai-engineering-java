@@ -3,6 +3,7 @@ package com.aiengineering.structured_output.application;
 import com.aiengineering.structured_output.domain.model.Attempt;
 import com.aiengineering.structured_output.domain.model.Extracted;
 import com.aiengineering.structured_output.domain.model.Outcome;
+import com.aiengineering.structured_output.domain.model.StructuredMode;
 import com.aiengineering.structured_output.domain.model.UnparseableOutput;
 import com.aiengineering.structured_output.domain.model.Usage;
 import com.aiengineering.structured_output.domain.rule.RetryMessage;
@@ -41,7 +42,7 @@ public class ValidatingExtractor {
             attempts.add(attempt);
             total = total.plus(attempt.usage());
             if (attempt.violations().isEmpty() || !retry || attempts.size() >= MAX_ATTEMPTS) {
-                return new Outcome<>(attempt.value(), attempt.violations(), attempt.violations().isEmpty(), List.copyOf(attempts), total);
+                return new Outcome<>(attempt.value(), attempt.violations(), attempt.violations().isEmpty(), List.copyOf(attempts), total, StructuredMode.PROMPT.label());
             }
             message = RetryMessage.build(text, attempt.violations());
         }

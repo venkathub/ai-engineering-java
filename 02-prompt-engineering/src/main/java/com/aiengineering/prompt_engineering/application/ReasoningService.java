@@ -2,7 +2,11 @@ package com.aiengineering.prompt_engineering.application;
 
 import com.aiengineering.llm.chat.ChatOutcome;
 import com.aiengineering.llm.chat.ChatRequest;
+import com.aiengineering.prompt_engineering.domain.model.NativeAnswers;
+import com.aiengineering.prompt_engineering.domain.model.OutputMode;
 import com.aiengineering.prompt_engineering.domain.model.ReasoningResult;
+import com.aiengineering.prompt_engineering.domain.rule.NativeSchemas;
+import com.aiengineering.plainllm.json.JsonReplyException;
 import com.aiengineering.prompt_engineering.domain.model.Usage;
 import com.aiengineering.llm.chat.LlmChat;
 import com.aiengineering.prompt_engineering.domain.port.TemplateRenderer;
@@ -42,7 +46,12 @@ public class ReasoningService {
     }
 
     public ReasoningResult solve(String question, boolean stepByStep) {
+        return solve(question, stepByStep, OutputMode.PROMPT);
+    }
+
+    public ReasoningResult solve(String question, boolean stepByStep, OutputMode mode) {
         Inputs.text(question, Inputs.QUESTION_MAX);
+        if (mode == OutputMode.NATIVE) return solveNative(question, stepByStep);
         String name = stepByStep ? "reason-cot" : "reason-direct";
         String prompt = renderer.render(store.load(name), Map.of("question", question));
         log.debug("reasoning: template={} (stepByStep={})", name, stepByStep);
@@ -51,5 +60,24 @@ public class ReasoningService {
         if (!stepByStep) return new ReasoningResult("direct", "", out.answer() == null ? "" : out.answer().strip(), usage);
         String[] parts = Reasoning.split(out.answer());
         return new ReasoningResult("step-by-step", parts[0], parts[1], usage);
+    }
+
+    /** Native: the provider returns {@code {"steps":[...],"answer":"..."}}, so nothing is split out of text and there is no {@code ANSWER:} marker to forget. */
+    private ReasoningResult solveNative(String question, boolean stepByStep) {
+        String name = stepByStep ? "reason-cot-native" : "reason-direct-native";
+        String prompt = renderer.render(store.load(name), Map.of("question", question));
+        log.debug("reasoning: template={} (stepByStep={}, native)", name, stepByStep);
+        ChatOutcome out = llm.complete(ChatRequest.ofUser(null, prompt).withSchema(NativeSchemas.reasoning()));
+        Usage usage = Usage.of(out);
+        String mode = stepByStep ? "step-by-step" : "direct";
+        String problem = NativeReplies.problem(out);
+        if (problem != null) return new ReasoningResult(mode, problem, "", usage, OutputMode.NATIVE.label());
+        try {
+            var r = NativeReplies.read(out, NativeAnswers.Reasoning.class);
+            String steps = r.steps() == null ? "" : String.join("\n", r.steps());
+            return new ReasoningResult(mode, stepByStep ? steps : "", r.answer() == null ? "" : r.answer().strip(), usage, OutputMode.NATIVE.label());
+        } catch (JsonReplyException e) {
+            return new ReasoningResult(mode, "the reply was not valid JSON: " + e.getMessage(), "", usage, OutputMode.NATIVE.label());
+        }
     }
 }

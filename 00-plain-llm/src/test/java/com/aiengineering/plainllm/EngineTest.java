@@ -130,4 +130,48 @@ class EngineTest {
         assertThat(attrs.get(0)).containsEntry("status", "200").containsEntry("uri", "/v1/messages").containsEntry("client.name", "127.0.0.1");
         assertThat(attrs.get(1)).containsEntry("app.llm.engine", "plain").containsEntry("gen_ai.usage.input_tokens", "4").containsEntry("gen_ai.usage.output_tokens", "2");
     }
+
+    @Test
+    void theModelSpanReportsTheTotalPromptAndTheCachePartsLikeSpringAiDoes() throws Exception {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/messages", ex -> {
+            ex.getRequestBody().readAllBytes();
+            byte[] b = ("{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"usage\":{\"input_tokens\":4,\"output_tokens\":2,"
+                    + "\"cache_read_input_tokens\":2600,\"cache_creation_input_tokens\":11},\"stop_reason\":\"end_turn\"}").getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        server.createContext("/v1/chat/completions", ex -> {
+            ex.getRequestBody().readAllBytes();
+            byte[] b = ("{\"choices\":[{\"message\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1763,\"completion_tokens\":3,"
+                    + "\"prompt_tokens_details\":{\"cached_tokens\":1664}}}").getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        server.start();
+        var registry = ObservationRegistry.create();
+        var attrs = new ArrayList<Map<String, String>>();
+        registry.observationConfig().observationHandler(new io.micrometer.observation.ObservationHandler<Observation.Context>() {
+            @Override public boolean supportsContext(Observation.Context c) { return "gen_ai.client.operation".equals(c.getName()); }
+            @Override public void onStop(Observation.Context c) {
+                var m = new java.util.HashMap<String, String>();
+                c.getAllKeyValues().forEach(kv -> m.put(kv.getKey(), kv.getValue()));
+                attrs.add(m);
+            }
+        });
+        String url = "http://127.0.0.1:" + server.getAddress().getPort();
+        try {
+            new AnthropicMessages("k", "claude-test", url, Duration.ofSeconds(2), Duration.ofSeconds(5), 1, 1, registry).send(MessagesRequest.of(null, "hi", 10));
+            new OpenAiChatCompletions("k", "gpt-test", url, Duration.ofSeconds(2), Duration.ofSeconds(5), 1, 1, registry).chat(MessagesRequest.of(null, "hi", 10));
+        } finally {
+            server.stop(0);
+        }
+        // Anthropic reports 4 uncached + 2600 read + 11 written; the span shows the total (2615) and the parts, as Spring AI's span does
+        assertThat(attrs.get(0)).containsEntry("gen_ai.usage.input_tokens", "2615").containsEntry("gen_ai.usage.cache_read.input_tokens", "2600")
+                .containsEntry("gen_ai.usage.cache_creation.input_tokens", "11");
+        // OpenAI's prompt_tokens already include the cached ones: total stays 1763, 1664 of them from the cache
+        assertThat(attrs.get(1)).containsEntry("gen_ai.usage.input_tokens", "1763").containsEntry("gen_ai.usage.cache_read.input_tokens", "1664");
+    }
 }

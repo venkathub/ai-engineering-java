@@ -15,6 +15,11 @@ public interface LlmChat {
 
     /** Text pieces as the provider produces them, then one {@link StreamChunk.Usage} if the provider reports it. */
     default Flux<StreamChunk> stream(String system, String userText) {
+        return stream(ChatRequest.ofUser(system, userText));
+    }
+
+    /** The same, for a full request (a schema, for streamed structured output). With a schema a {@link StreamChunk.Stop} follows the text. */
+    default Flux<StreamChunk> stream(ChatRequest request) {
         throw new UnsupportedOperationException(activeProvider() + " does not stream");
     }
 

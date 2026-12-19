@@ -35,7 +35,12 @@ public class ModelFallbackLlmChat implements LlmChat {
 
     @Override
     public Flux<StreamChunk> stream(String system, String userText) {
-        return StreamRecovery.of(fallback, () -> delegate.stream(system, userText));
+        return StreamRecovery.of(fallback, () -> delegate.stream(system, userText));   // the plain two-argument form goes straight through, as before
+    }
+
+    @Override
+    public Flux<StreamChunk> stream(ChatRequest request) {
+        return StreamRecovery.of(fallback, () -> delegate.stream(request));
     }
 
     @Override

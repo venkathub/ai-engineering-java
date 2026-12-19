@@ -15,7 +15,7 @@
      WHY: code downstream needs data, not prose. A reply that parses can still be wrong, so every result here is checked against business rules.
      WHEN: station 03 on the Core line, after prompt engineering. WHERE: needs ANTHROPIC_API_KEY; the "free" buttons call no model. -->
 <div class="top"><span class="line-chip" style="background:var(--core)"></span><h1>03 Structured output</h1>
-  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span class="badge" id="eng" hidden></span><span style="flex:1"></span>
+  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span class="badge" id="eng" hidden></span><span class="badge" id="prov" hidden></span><span style="flex:1"></span>
   <button class="btn sm" id="mb" type="button" aria-expanded="false">Course map</button></div>
 <div id="map" hidden></div>
 <div class="grid2">
@@ -35,7 +35,9 @@
         <label class="f" for="itxt">Invoice text</label><textarea id="itxt" maxlength="20000"></textarea>
         <div class="chips" id="ichips"></div>
         <label class="f"><input type="checkbox" id="iretry"> Retry once with the problems named</label>
-        <div class="btns"><button class="btn primary" id="iex" type="button">Extract</button><span class="cost">1 call, or 2 with retry</span></div>
+        <label class="f"><input type="checkbox" id="natI"> Provider-native output <span class="muted">(the schema is sent to the provider (Claude or OpenAI, see the badge) as a request field, not written into the prompt)</span></label>
+        <label class="f"><input type="checkbox" id="strI"> Stream the reply as it is written <span class="muted">(native only, no retry)</span></label>
+        <div class="btns"><button class="btn primary" id="iex" type="button">Extract</button><button class="btn" id="icmp" type="button">Compare prompt vs native</button><span class="cost">1 call, 2 with retry, 2 to compare</span></div>
         <div id="iout"></div>
       </section>
 
@@ -44,7 +46,9 @@
         <label class="f" for="tmsg">Support message</label><textarea id="tmsg" maxlength="20000"></textarea>
         <div class="chips" id="tchips"></div>
         <label class="f"><input type="checkbox" id="tretry"> Retry once with the problems named</label>
-        <div class="btns"><button class="btn primary" id="tri" type="button">Triage</button><span class="cost">1 call, or 2 with retry</span></div>
+        <label class="f"><input type="checkbox" id="natT"> Provider-native output <span class="muted">(the schema is sent to the provider (Claude or OpenAI, see the badge) as a request field, not written into the prompt)</span></label>
+        <label class="f"><input type="checkbox" id="strT"> Stream the reply as it is written <span class="muted">(native only, no retry)</span></label>
+        <div class="btns"><button class="btn primary" id="tri" type="button">Triage</button><button class="btn" id="tcmp" type="button">Compare prompt vs native</button><span class="cost">1 call, 2 with retry, 2 to compare</span></div>
         <div id="tout"></div>
       </section>
 
@@ -52,7 +56,9 @@
         <div class="why"><b>Lists and missing values.</b> One text can hold zero, one or many items. Owner and due are <code>null</code> when the notes do not say, and an empty list is a valid answer. Try the notes with no tasks.</div>
         <label class="f" for="ltxt">Meeting notes</label><textarea id="ltxt" maxlength="20000"></textarea>
         <div class="chips" id="lchips"></div>
-        <div class="btns"><button class="btn primary" id="lex" type="button">Extract action items</button><span class="cost">1 call</span></div>
+        <label class="f"><input type="checkbox" id="natL"> Provider-native output <span class="muted">(the schema is sent to the provider (Claude or OpenAI, see the badge) as a request field, not written into the prompt)</span></label>
+        <label class="f"><input type="checkbox" id="strL"> Stream the reply as it is written <span class="muted">(native only, no retry)</span></label>
+        <div class="btns"><button class="btn primary" id="lex" type="button">Extract action items</button><button class="btn" id="lcmp" type="button">Compare prompt vs native</button><span class="cost">1 call, 2 to compare</span></div>
         <div id="lout"></div>
       </section>
 
@@ -102,12 +108,66 @@ const val = (id, what) => { const v = $(id).value.trim(); if (!v) { showErr('Ent
 
 // ---- 1 schema
 $('#sch').addEventListener('click', async () => { const r = await api('/schemas', undefined, [$('#sch')]); if (!r) return; const box = $('#schout'); box.replaceChildren();
-  r.forEach(x => { box.append(el('h2', '', x.name + '  (about ' + x.approxTokens + ' tokens)'), el('div', 'kv', x.description), el('div', 'pre', JSON.stringify(JSON.parse(x.jsonSchema), null, 2))); });
+  r.forEach(x => { box.append(el('h2', '', x.name + '  (about ' + x.approxTokens + ' tokens)'), el('div', 'kv', x.description), el('div', 'pre', JSON.stringify(JSON.parse(x.jsonSchema), null, 2)), el('div', 'kv', 'Native form (sent as a request field, strict: every key required, additionalProperties false, null as anyOf):'), el('div', 'pre', JSON.stringify(JSON.parse(x.nativeSchema), null, 2)), el('div', 'kv', 'Native schema: about ' + Math.max(1, Math.round(x.nativeSchema.length / 4)) + ' tokens as text, but it is not part of the prompt. The provider converts it into its own instructions, so the real input-token cost differs: use Compare prompt vs native on a tab to see it.')); });
   box.append(el('div', 'kv', 'Token estimate is characters / 4. Compare it with the input tokens of a real call on the other tabs.')); });
+
+// ---- one entry point for the three extraction tabs: prompt, native, or native streamed
+const modeOf = k => ($('#nat' + k).checked ? 'native' : 'prompt');
+$('#strI').addEventListener('change', e => { if (e.target.checked) $('#natI').checked = true; }); $('#natI').addEventListener('change', e => { if (!e.target.checked) $('#strI').checked = false; });
+$('#strT').addEventListener('change', e => { if (e.target.checked) $('#natT').checked = true; }); $('#natT').addEventListener('change', e => { if (!e.target.checked) $('#strT').checked = false; });
+$('#strL').addEventListener('change', e => { if (e.target.checked) $('#natL').checked = true; }); $('#natL').addEventListener('change', e => { if (!e.target.checked) $('#strL').checked = false; });
+async function run(k, url, body, buttons, out, fmt) {
+  if ($('#str' + k).checked) return streamRun(url + '/stream', body, buttons, out, fmt);
+  const r = await api(url, {...body, mode: modeOf(k)}, buttons); if (r) drawOutcome(out, r, fmt);
+}
+
+// Streamed extraction: server-sent events delta* then result|problem. The growing text is a JSON FRAGMENT; it only means something once the stream ends.
+async function streamRun(url, body, buttons, out, fmt) {
+  showErr(''); buttons.forEach(b => b.disabled = true); ins.busy(); out.replaceChildren();
+  const live = el('div', 'pre', ''), status = el('div', 'kv', 'Streaming: the JSON below is the model writing it, piece by piece. It is not valid JSON, and nothing is checked, until the stream ends.');
+  out.append(status, live);
+  const t0 = performance.now(); let first = null, pieces = 0, tid = null;
+  const handle = block => {
+    let ev = 'message'; const data = [];
+    block.split(/\r?\n/).forEach(l => { if (l.startsWith('event:')) ev = l.slice(6).trim(); else if (l.startsWith('data:')) data.push(l.slice(5).replace(/^ /, '')); });
+    if (!data.length) return; const d = JSON.parse(data.join('\n'));
+    if (ev === 'delta') { pieces++; if (first === null) first = performance.now() - t0; live.textContent += d.text; }
+    else if (ev === 'result') { const ms = Math.round(performance.now() - t0);
+      status.textContent = 'Stream finished: first piece after ' + Math.round(first) + ' ms, last after ' + ms + ' ms, ' + pieces + ' pieces. Now parsed and checked.';
+      out.append(el('div', d.valid ? 'good' : 'vio', d.valid ? 'Valid: every rule passed.' : 'Not valid: ' + d.violations.join('; ')),
+        el('h2', '', 'Result'), el('div', 'pre', fmt ? fmt(d.value) : JSON.stringify(d.value, null, 2)), el('div', 'kv', 'Total: ' + tokens(d.usage) + '. A stream has no retry: use the normal button with retry for that.')); }
+    else if (ev === 'problem') { status.textContent = 'Stream ended without a usable value.'; out.append(el('div', 'vio', d.message)); }
+  };
+  try {
+    const res = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', ...keyHdr()}, body: JSON.stringify(body)});
+    tid = res.headers.get('X-Trace-Id');
+    if (!res.ok) { let m = 'HTTP ' + res.status; try { m = (await res.json()).error || m; } catch (e) { /* not json */ } showErr(res.status === 401 ? m + " In the browser console run: localStorage.labKey = 'your key'" : m); out.replaceChildren(); ins.empty(); return; }
+    const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) { const {done, value} = await rd.read(); if (done) break; buf += dec.decode(value, {stream: true});
+      let i; while ((i = buf.search(/\r?\n\r?\n/)) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i).replace(/^\r?\n\r?\n/, ''); } }
+    if (buf.trim()) handle(buf);
+    const t = tid ? await Lab.loadTrace(tid) : null; if (t && t.spans && t.spans.length) ins.show(t); else ins.empty();
+  } catch (e) { showErr('Stream failed: ' + e.message); ins.empty(); }
+  finally { buttons.forEach(b => b.disabled = false); }
+}
+
+// Prompt vs native, same input, no retry: what the schema costs and what it guarantees
+async function compare(url, body, buttons, out, fmt) {
+  const rows = [];
+  for (const mode of ['prompt', 'native']) { const t = performance.now(); const r = await api(url, {...body, mode}, buttons); if (!r) return; rows.push({mode, ms: Math.round(performance.now() - t), r}); }
+  out.replaceChildren();
+  const line = x => x.mode.padEnd(8) + (x.ms + ' ms').padEnd(10) + String(x.r.usage.inputTokens).padStart(8) + String(x.r.usage.outputTokens).padStart(8) + '   ' + (x.r.valid ? 'valid' : 'NOT valid');
+  out.append(el('h2', '', 'Prompt vs native'), el('div', 'pre', 'mode    time      in tok  out tok   result\n' + rows.map(line).join('\n')));
+  const [p, n] = rows, d = n.r.usage.inputTokens - p.r.usage.inputTokens;
+  const why = d >= 0 ? 'the provider turns the schema into its own instructions, which count as input.' : 'the format description left your prompt and this provider added less than that.';
+  out.append(el('div', 'kv', 'Native used ' + (d >= 0 ? d + ' more' : (-d) + ' fewer') + ' input tokens than prompt mode, although no schema text is in its prompt: ' + why + ' Native shapes the reply (prompt mode only asks for the shape); it does not make values true, so the rules still run. One run each is a single sample, not a benchmark.'));
+  [p, n].forEach(x => { out.append(el('h3', '', x.mode + ' result'), el('div', x.r.valid ? 'good' : 'vio', x.r.valid ? 'Valid: every rule passed.' : 'Not valid: ' + x.r.violations.join('; ')), el('div', 'pre', fmt ? fmt(x.r.value) : JSON.stringify(x.r.value, null, 2))); });
+}
 
 // ---- outcome renderer shared by the three extraction tabs
 function drawOutcome(box, r, fmt) {
   box.replaceChildren();
+  box.append(el('div', 'kv', 'Mode: ' + r.mode + (r.mode === 'native' ? ' (the provider enforced the schema; the rules below still check the values)' : ' (the schema was written into the prompt)')));
   box.append(el('div', r.valid ? 'good' : 'vio', r.valid ? 'Valid: every rule passed.' : 'Not valid: ' + r.violations.join('; ')));
   if (r.value !== null && r.value !== undefined) { box.append(el('h2', '', 'Result'), el('div', 'pre', fmt ? fmt(r.value) : JSON.stringify(r.value, null, 2))); }
   box.append(el('h2', '', 'Attempts (' + r.attempts.length + ')'));
@@ -120,19 +180,22 @@ const INV = 'ACME Corp - Invoice INV-2041 dated 3 Mar. 2 x Widget @ 15.00, 1 x G
 const NOCUR = 'Invoice INV-77 from Blue Bay Traders. 3 pallets of tea. Amount payable: 1,240.50';
 const NOTINV = 'Hi team, lunch is at 1pm on Friday. Please bring your own mug.';
 $('#itxt').value = INV; samples($('#ichips'), $('#itxt'), [['Clean invoice', INV], ['No currency stated', NOCUR], ['Not an invoice', NOTINV]]);
-$('#iex').addEventListener('click', async () => { const t = val('#itxt', 'invoice text'); if (!t) return; const r = await api('/extract', {text: t, retry: $('#iretry').checked}, [$('#iex')]); if (r) drawOutcome($('#iout'), r); });
+$('#iex').addEventListener('click', () => { const t = val('#itxt', 'invoice text'); if (t) run('I', '/extract', {text: t, retry: $('#iretry').checked}, [$('#iex'), $('#icmp')], $('#iout')); });
+$('#icmp').addEventListener('click', () => { const t = val('#itxt', 'invoice text'); if (t) compare('/extract', {text: t, retry: false}, [$('#iex'), $('#icmp')], $('#iout')); });
 
 // ---- 3 triage
 $('#tmsg').value = 'I was charged twice this month and support has not replied for three days.';
 samples($('#tchips'), $('#tmsg'), [['Billing, urgent', 'I was charged twice this month and support has not replied for three days.'], ['Technical', 'The export button does nothing on Safari. Chrome works.'], ['Just a question', 'Do you plan to add a dark mode?'], ['Vague', 'it is broken']]);
-$('#tri').addEventListener('click', async () => { const t = val('#tmsg', 'a message'); if (!t) return; const r = await api('/triage', {message: t, retry: $('#tretry').checked}, [$('#tri')]); if (r) drawOutcome($('#tout'), r); });
+$('#tri').addEventListener('click', () => { const t = val('#tmsg', 'a message'); if (t) run('T', '/triage', {message: t, retry: $('#tretry').checked}, [$('#tri'), $('#tcmp')], $('#tout')); });
+$('#tcmp').addEventListener('click', () => { const t = val('#tmsg', 'a message'); if (t) compare('/triage', {message: t, retry: false}, [$('#tri'), $('#tcmp')], $('#tout')); });
 
 // ---- 4 list
 const NOTES = 'Standup 12 Mar. Asha will send the revised deck to the client by Friday. Ravi to book the review room. We agreed the launch date is still open. Someone needs to update the runbook.';
 const CHAT = 'Great energy today. Everyone agreed the demo went well and the team lunch was nice.';
 $('#ltxt').value = NOTES; samples($('#lchips'), $('#ltxt'), [['Notes with tasks', NOTES], ['Notes with no tasks', CHAT]]);
-$('#lex').addEventListener('click', async () => { const t = val('#ltxt', 'meeting notes'); if (!t) return; const r = await api('/actions', {notes: t, retry: false}, [$('#lex')]); if (!r) return;
-  drawOutcome($('#lout'), r, v => v.length ? v.map((a, i) => (i + 1) + '. ' + a.task + '\n   owner: ' + (a.owner === null ? 'null (not stated)' : a.owner) + '   due: ' + (a.due === null ? 'null (not stated)' : a.due)).join('\n') : '[] (an empty list is valid: no action items)'); });
+const LISTFMT = v => v.length ? v.map((a, i) => (i + 1) + '. ' + a.task + '\n   owner: ' + (a.owner === null ? 'null (not stated)' : a.owner) + '   due: ' + (a.due === null ? 'null (not stated)' : a.due)).join('\n') : '[] (an empty list is valid: no action items)';
+$('#lex').addEventListener('click', () => { const t = val('#ltxt', 'meeting notes'); if (t) run('L', '/actions', {notes: t, retry: false}, [$('#lex'), $('#lcmp')], $('#lout'), LISTFMT); });
+$('#lcmp').addEventListener('click', () => { const t = val('#ltxt', 'meeting notes'); if (t) compare('/actions', {notes: t, retry: false}, [$('#lex'), $('#lcmp')], $('#lout'), LISTFMT); });
 
 // ---- 5 failure modes
 const GOOD = '{"vendor":"ACME","invoiceNumber":"INV-2041","total":50.00,"currency":"USD","lineItems":["2 x Widget"]}';
@@ -147,4 +210,5 @@ $('#pbtn').addEventListener('click', async () => { const t = val('#ptxt', 'a rep
 </script>
 <!-- The engine badge (Spring AI / plain Java / official SDK) is shared code from 00-llm-engines: it ships with the endpoint it calls. -->
 <script src="/llmkit/engine-picker.js" data-url="/engine"></script>
+<script src="/llmkit/provider-picker.js" data-url="/provider"></script>
 </body></html>

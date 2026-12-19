@@ -1,0 +1,23 @@
+meta {
+  name: Extract streamed (native, SSE)
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{host}}:8083/extract/stream
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"Invoice INV-77 from Blue Bay Traders. 3 pallets of tea. Amount payable: 1,240.50 INR"}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Server-sent events: delta (a JSON fragment) many times, then one result or problem. Always native; no retry; the rules run when the stream ends.
+}

@@ -76,8 +76,9 @@ public class AnthropicMessages {
             for (JsonNode block : json.path("content")) {
                 if ("text".equals(block.path("type").asString()) && block.hasNonNull("text")) text.append(block.get("text").asString());
             }
-            Reply reply = new Reply(text.toString(), json.path("usage").path("input_tokens").asLong(0),
-                    json.path("usage").path("output_tokens").asLong(0), json.path("stop_reason").asString(""));
+            JsonNode usage = json.path("usage");
+            Reply reply = new Reply(text.toString(), usage.path("input_tokens").asLong(0), usage.path("output_tokens").asLong(0),
+                    json.path("stop_reason").asString(""), usage.path("cache_read_input_tokens").asLong(0), usage.path("cache_creation_input_tokens").asLong(0));
             finish(obs, reply);
             return reply;
         } catch (RuntimeException e) {
@@ -94,7 +95,7 @@ public class AnthropicMessages {
     public Reply stream(MessagesRequest req, Consumer<String> onText) {
         String body = body(req, true);
         Observation obs = start(req);
-        long in = 0, out = 0;
+        long in = 0, out = 0, cacheRead = 0, cacheWrite = 0;
         String stop = "";
         try (Observation.Scope ignored = obs.openScope()) {
             HttpResponse<java.util.stream.Stream<String>> res = withRetries(() -> http.send(request(body), HttpResponse.BodyHandlers.ofLines()), false);
@@ -109,7 +110,12 @@ public class AnthropicMessages {
                     if (!line.startsWith("data:")) continue;
                     JsonNode ev = JSON.readTree(line.substring(5).strip());
                     switch (ev.path("type").asString("")) {
-                        case "message_start" -> in = ev.path("message").path("usage").path("input_tokens").asLong(in);
+                        case "message_start" -> {
+                            JsonNode u = ev.path("message").path("usage");
+                            in = u.path("input_tokens").asLong(in);
+                            cacheRead = u.path("cache_read_input_tokens").asLong(0);
+                            cacheWrite = u.path("cache_creation_input_tokens").asLong(0);
+                        }
                         case "content_block_delta" -> {
                             String t = ev.path("delta").path("text").asString("");
                             if (!t.isEmpty()) { all.append(t); onText.accept(t); }
@@ -123,7 +129,7 @@ public class AnthropicMessages {
                     }
                 }
             }
-            Reply reply = new Reply(all.toString(), in, out, stop);
+            Reply reply = new Reply(all.toString(), in, out, stop, cacheRead, cacheWrite);
             finish(obs, reply);
             return reply;
         } catch (RuntimeException e) {
@@ -143,6 +149,12 @@ public class AnthropicMessages {
         if (req.system() != null && !req.system().isBlank()) root.put("system", req.system());
         if (req.temperature() != null) root.put("temperature", req.temperature());
         if (stream) root.put("stream", true);
+        if (req.cache()) root.putObject("cache_control").put("type", "ephemeral");   // automatic prompt caching
+        if (req.jsonSchema() != null) {   // provider-native structured output: the API constrains the reply to this schema
+            ObjectNode format = root.putObject("output_config").putObject("format");
+            format.put("type", "json_schema");
+            format.set("schema", JSON.readTree(req.jsonSchema()));
+        }
         ArrayNode messages = root.putArray("messages");
         for (Turn t : req.turns()) messages.addObject().put("role", t.role()).put("content", t.content());
         return root.toString();
@@ -236,7 +248,7 @@ public class AnthropicMessages {
     }
 
     private static void finish(Observation obs, Reply r) {
-        Spans.modelDone(obs, r.inputTokens(), r.outputTokens(), r.stopReason());
+        Spans.modelDone(obs, r.inputTokens(), r.outputTokens(), r.stopReason(), r.cacheReadTokens(), r.cacheWriteTokens());
     }
 
     private static String trimSlash(String s) {

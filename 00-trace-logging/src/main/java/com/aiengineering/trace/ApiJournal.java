@@ -412,6 +412,11 @@ final class ApiJournal {
                 r.append(tm);
                 String in = a.get("gen_ai.usage.input_tokens"), out = a.get("gen_ai.usage.output_tokens");
                 if (in != null || out != null) r.append("   ").append(in == null ? "?" : line(in, 12)).append(" in").append(embed ? " tokens" : " / " + (out == null ? "?" : line(out, 12)) + " out tokens");
+                String cacheRead = a.get("gen_ai.usage.cache_read.input_tokens"), cacheWrite = a.get("gen_ai.usage.cache_creation.input_tokens");
+                boolean read = cacheRead != null && !cacheRead.equals("0"), wrote = cacheWrite != null && !cacheWrite.equals("0");
+                if (read || wrote) {   // prompt caching: the input total above INCLUDES these, say how much of it was served from / stored in the cache
+                    r.append("   (").append(read ? line(cacheRead, 12) + " read from cache" : "").append(read && wrote ? ", " : "").append(wrote ? line(cacheWrite, 12) + " written to cache" : "").append(")");
+                }
                 String fin = a.get("gen_ai.response.finish_reasons");
                 if (fin != null && !fin.isBlank()) r.append("   ").append(line(fin.replaceAll("[\\[\\]\"]", "").toLowerCase(java.util.Locale.ROOT), 40));   // providers differ in case (STOP vs stop)
                 return r.append(err).toString();

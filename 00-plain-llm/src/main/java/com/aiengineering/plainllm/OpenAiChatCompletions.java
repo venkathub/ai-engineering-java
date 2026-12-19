@@ -130,6 +130,109 @@ public final class OpenAiChatCompletions {
         }
     }
 
+    /**
+     * The full-featured call: system text, several turns, an output cap, and an optional JSON schema that OpenAI enforces
+     * ({@code response_format: {type: json_schema, strict: true}}). Differences from the Anthropic path, all handled here:
+     * a refusal arrives in {@code message.refusal} (reported as stop reason {@code refusal}, empty text); caching is automatic on OpenAI
+     * (nothing to ask for), and {@code prompt_tokens} INCLUDES the cached ones, so this reports uncached input plus a separate cache-read count,
+     * the same meaning as on the Anthropic engines.
+     */
+    public Reply chat(MessagesRequest req) {
+        requireKey();
+        String body = chatBody(req, false);
+        Observation obs = Spans.model(registry, provider, "plain", model.get(), null, req.temperature());
+        Spans.prompt(obs, promptText(req));
+        try (Observation.Scope ignored = obs.openScope()) {
+            HttpResponse<String> res = withRetries(body, HttpResponse.BodyHandlers.ofString());
+            JsonNode j = JSON.readTree(res.body());
+            JsonNode choice = j.path("choices").path(0);
+            String refusal = choice.path("message").path("refusal").asString("");
+            long cached = j.path("usage").path("prompt_tokens_details").path("cached_tokens").asLong(0);
+            long prompt = j.path("usage").path("prompt_tokens").asLong(0);
+            Reply r = new Reply(refusal.isEmpty() ? choice.path("message").path("content").asString("") : "", Math.max(0, prompt - cached),
+                    j.path("usage").path("completion_tokens").asLong(0), refusal.isEmpty() ? choice.path("finish_reason").asString("") : "refusal", cached, 0);
+            Spans.modelDone(obs, r.inputTokens(), r.outputTokens(), r.stopReason(), cached, 0);
+            return r;
+        } catch (RuntimeException e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
+        }
+    }
+
+    /** {@link #chat} as a stream: text pieces go to {@code onText}; the totals and the stop reason come back in the {@link Reply}. */
+    public Reply chatStream(MessagesRequest req, Consumer<String> onText) {
+        requireKey();
+        String body = chatBody(req, true);
+        Observation obs = Spans.model(registry, provider, "plain", model.get(), null, req.temperature());
+        Spans.prompt(obs, promptText(req));
+        try (Observation.Scope ignored = obs.openScope()) {
+            HttpResponse<java.util.stream.Stream<String>> res = withRetries(body, HttpResponse.BodyHandlers.ofLines());
+            StringBuilder all = new StringBuilder();
+            long prompt = 0, out = 0, cached = 0;
+            String stop = "";
+            boolean refused = false;
+            try (var lines = res.body()) {
+                for (var it = lines.iterator(); it.hasNext(); ) {
+                    String line = it.next();
+                    if (!line.startsWith("data:")) continue;
+                    String data = line.substring(5).strip();
+                    if (data.equals("[DONE]")) break;
+                    JsonNode ev = JSON.readTree(data);
+                    if (ev.has("error")) throw new LlmHttpException(0, "OpenAI stream error: " + AnthropicMessages.scrub(ev.path("error").path("message").asString("unknown")), null);
+                    JsonNode choice = ev.path("choices").path(0);
+                    if (!choice.path("delta").path("refusal").asString("").isEmpty()) refused = true;
+                    String piece = choice.path("delta").path("content").asString("");
+                    if (!piece.isEmpty()) { all.append(piece); onText.accept(piece); }
+                    String fin = choice.path("finish_reason").asString("");
+                    if (!fin.isEmpty()) stop = fin;
+                    if (ev.path("usage").isObject()) {
+                        prompt = ev.path("usage").path("prompt_tokens").asLong(prompt);
+                        out = ev.path("usage").path("completion_tokens").asLong(out);
+                        cached = ev.path("usage").path("prompt_tokens_details").path("cached_tokens").asLong(cached);
+                    }
+                }
+            }
+            if (refused) stop = "refusal";
+            Reply r = new Reply(all.toString(), Math.max(0, prompt - cached), out, stop, cached, 0);
+            Spans.modelDone(obs, Math.max(0, prompt - cached), out, stop, cached, 0);
+            return r;
+        } catch (RuntimeException e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
+        }
+    }
+
+    private static String promptText(MessagesRequest req) {
+        StringBuilder sb = new StringBuilder();
+        if (req.system() != null) sb.append(req.system()).append("\n\n");
+        for (var t : req.turns()) sb.append(t.content()).append('\n');
+        return sb.toString();
+    }
+
+    private String chatBody(MessagesRequest req, boolean stream) {
+        ObjectNode root = JSON.createObjectNode();
+        root.put("model", model.get());
+        var msgs = root.putArray("messages");
+        if (req.system() != null && !req.system().isBlank()) msgs.addObject().put("role", "system").put("content", req.system());
+        for (var t : req.turns()) msgs.addObject().put("role", t.role()).put("content", t.content());
+        root.put("max_completion_tokens", req.maxTokens());
+        if (req.temperature() != null) root.put("temperature", req.temperature());
+        if (req.jsonSchema() != null) {
+            ObjectNode js = root.putObject("response_format").put("type", "json_schema").putObject("json_schema");
+            js.put("name", "reply").put("strict", true);
+            js.set("schema", JSON.readTree(req.jsonSchema()));
+        }
+        if (stream) {
+            root.put("stream", true);
+            root.putObject("stream_options").put("include_usage", true);
+        }
+        return JSON.writeValueAsString(root);
+    }
+
     /** Extra request headers for gateways that want them (OpenCode's Go plan needs {@code x-opencode-session}). Set once, before the first call. */
     public OpenAiChatCompletions withHeaders(java.util.Map<String, String> headers) {
         this.extraHeaders = java.util.Map.copyOf(headers);
