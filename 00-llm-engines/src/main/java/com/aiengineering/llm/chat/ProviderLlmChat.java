@@ -9,16 +9,21 @@ import reactor.core.publisher.Flux;
 public final class ProviderLlmChat implements LlmChat {
     private final ProviderSwitch provider;
     private final LlmChat anthropic;
-    private final LlmChat openai;
+    private final java.util.Map<String, LlmChat> others;
 
     public ProviderLlmChat(ProviderSwitch provider, LlmChat anthropic, LlmChat openai) {
+        this(provider, anthropic, java.util.Map.of(ProviderSwitch.OPENAI, openai));
+    }
+
+    /** @param others every provider other than Claude, by the id the switch uses ({@code openai}, {@code opencode}, ...) */
+    public ProviderLlmChat(ProviderSwitch provider, LlmChat anthropic, java.util.Map<String, LlmChat> others) {
         this.provider = provider;
         this.anthropic = anthropic;
-        this.openai = openai;
+        this.others = java.util.Map.copyOf(others);
     }
 
     private LlmChat active() {
-        return ProviderSwitch.OPENAI.equals(provider.current()) ? openai : anthropic;
+        return others.getOrDefault(provider.current(), anthropic);
     }
 
     @Override

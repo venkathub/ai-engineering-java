@@ -1,9 +1,9 @@
-// WHAT : the provider badge for pages that can run on Claude OR OpenAI: a dropdown that switches which PROVIDER answers (not how it is reached;
+// WHAT : the provider badge for pages that can run on Claude, OpenAI or an OpenAI-compatible gateway (OpenCode, AICredits): a dropdown that switches which PROVIDER answers (not how it is reached;
 //        that is the engine badge). Applies to the whole running app; a restart returns to Claude. Hidden when the app has only one provider.
 // HOW  : <span id="prov" hidden></span> in the page header, then <script src="/llmkit/provider-picker.js" data-url="/provider"></script>.
 (function () {
   const URL_ = (document.currentScript && document.currentScript.dataset.url) || '/provider';
-  const LABELS = {anthropic: 'Claude', openai: 'OpenAI'};
+  let LABELS = {anthropic: 'Claude', openai: 'OpenAI'};
   const e = document.getElementById('prov');
   if (!e) return;
   const st = document.createElement('style');
@@ -12,6 +12,7 @@
   const hdr = () => { const k = localStorage.getItem('labKey'); return k ? {'X-Lab-Key': k} : {}; };
   function draw(j) {
     if (!j.available || j.available.length < 2) return;
+    if (j.labels) LABELS = {...LABELS, ...j.labels};
     e.innerHTML = 'model from: <select aria-label="Provider that answers"></select>';
     const sel = e.querySelector('select');
     for (const n of j.available) { const o = document.createElement('option'); o.value = n; o.textContent = LABELS[n] || n; o.selected = n === j.provider; sel.appendChild(o); }

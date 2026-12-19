@@ -12,10 +12,25 @@ public final class ProviderSwitch {
     public static final String OPENAI = "openai";
 
     private final List<String> available;
+    private final java.util.Map<String, String> labels;
     private volatile String current = ANTHROPIC;
 
     public ProviderSwitch(List<String> available) {
+        this(available, java.util.Map.of());
+    }
+
+    /** @param labels display names for the page's dropdown; a provider without one shows under its own id */
+    public ProviderSwitch(List<String> available, java.util.Map<String, String> labels) {
         this.available = List.copyOf(available);
+        java.util.Map<String, String> l = new java.util.LinkedHashMap<>();
+        l.put(ANTHROPIC, "Claude");
+        l.put(OPENAI, "OpenAI");
+        l.putAll(labels);
+        this.labels = java.util.Collections.unmodifiableMap(l);
+    }
+
+    public java.util.Map<String, String> labels() {
+        return labels;
     }
 
     public String current() {

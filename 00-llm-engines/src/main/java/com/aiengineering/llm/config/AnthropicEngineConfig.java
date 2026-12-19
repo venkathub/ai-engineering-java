@@ -79,12 +79,18 @@ class AnthropicEngineConfig {
     @Primary
     LlmChat llmChat(EngineSwitch engines, SpringAiLlmChat springai, PlainLlmChat plain, SdkLlmChat sdk, ModelFallback anthropicModelFallback,
                     com.aiengineering.llm.chat.ProviderSwitch providers,
-                    org.springframework.beans.factory.ObjectProvider<com.aiengineering.llm.chat.OpenAiChat> openAi) {
+                    org.springframework.beans.factory.ObjectProvider<com.aiengineering.llm.chat.OpenAiChat> openAi,
+                    org.springframework.beans.factory.ObjectProvider<com.aiengineering.llm.chat.GatewayChats> gateways) {
         springai.withModel(anthropicModelFallback.ref());
         LlmChat routed = EngineRouter.route(LlmChat.class, engines, Map.of("springai", springai, "plain", plain, "sdk", sdk));
         LlmChat claude = new ModelFallbackLlmChat(routed, anthropicModelFallback);
         // Only an app that also has the OpenAI adapters (see OpenAiEngineConfig) can be switched to OpenAI.
         var oa = openAi.getIfAvailable();
-        return oa == null ? claude : new com.aiengineering.llm.chat.ProviderLlmChat(providers, claude, new com.aiengineering.llm.chat.OpenAiLlmChat(oa));
+        Map<String, LlmChat> others = new java.util.LinkedHashMap<>();
+        if (oa != null) others.put(com.aiengineering.llm.chat.ProviderSwitch.OPENAI, new com.aiengineering.llm.chat.OpenAiLlmChat(oa));
+        // OpenAI-compatible gateways (OpenCode, AICredits...) offered by modules 02 and 03: each is the same OpenAI port under its own id
+        gateways.getIfAvailable(() -> com.aiengineering.llm.chat.GatewayChats.NONE).byId()
+                .forEach((id, chat) -> others.put(id, new com.aiengineering.llm.chat.OpenAiLlmChat(chat, id)));
+        return others.isEmpty() ? claude : new com.aiengineering.llm.chat.ProviderLlmChat(providers, claude, others);
     }
 }

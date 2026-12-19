@@ -58,6 +58,7 @@ Not in this module on purpose: real authentication and per-user quotas (use Spri
 | `ConversationPolicyTest`, `ServicesWithFakePortsTest` | rules and use cases, with plain Java fakes |
 | `ApiContractTest` | every endpoint's URL, status codes (200/400/404/502), JSON shapes and the SSE stream format, through Spring MVC; echoed keys are masked |
 | `SecurityPolicyTest` | the real `application.yml` guards `/chat` and `/lab/**` and nothing else (filter logic is tested in `00-lab-guards`) |
+| `OpenAiStreamShapeTest`, `AnthropicStreamShapeTest` | a fake OpenAI / Anthropic server streams a real-looking reply; Spring AI, plain and SDK must each produce the same events through the controller: unnamed text events, then one `usage` event, no `stop` event (fakes follow each provider's documented stream format; the real services were checked live separately) |
 | `OpenAiChatProviderTest` | the OpenAI provider (call and stream) delegates through the routed port to whichever engine is selected; one finish-reason spelling |
 | `StaticPageTest` | every id on the page is unique (a duplicate once hid the Providers results) |
 | `GatewayConfigTest` | OpenCode and AICredits: absent without a key, present with one, answering and streaming on all three engines |

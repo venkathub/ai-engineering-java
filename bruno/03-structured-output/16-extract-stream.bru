@@ -19,5 +19,5 @@ assert {
 }
 
 docs {
-  Server-sent events: delta (a JSON fragment) many times, then one result or problem. Always native; no retry; the rules run when the stream ends.
+  Server-sent events: delta (a JSON fragment) many times, then one result or problem. Always native; the rules run when the stream ends. Add "retry": true to get a second stream when a rule fails (see 21-extract-stream-retry).
 }

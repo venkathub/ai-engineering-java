@@ -82,7 +82,7 @@ Packages of `00-llm-engines` (`com.aiengineering.llm`), each with a `package-inf
 | fix a Claude call, change a timeout, retry or key setting | `00-llm-engines/.../config/AnthropicEngineConfig.java` (and the engine class it names) |
 | fix an OpenAI call | `00-llm-engines/.../config/OpenAiEngineConfig.java` |
 | fix one engine (say Spring AI streaming) | that engine's package in `00-llm-engines` (`springai`, `plain` or `sdk`) |
-| add an OpenAI-compatible provider | one block under `lab.gateways` (01's `application.yml`); `OpenAiGateway` builds its three engines |
+| add an OpenAI-compatible provider | one block under `lab.gateways` (01's `application.yml`; for 02 and 03 the defaults are in `00-llm-engines`, switched on by `lab.provider-switch.gateways`); `OpenAiGateway` builds its three engines |
 | change HTTP internals, SSE reading, retries | `00-plain-llm` or `00-sdk-llm` |
 | change the retired-model rules | `00-plain-llm/.../model` |
 

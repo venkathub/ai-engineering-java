@@ -13,6 +13,9 @@ spring:
   # Claude settings (key, model, max-tokens, timeouts) and the start engine (app.llm.engine) come from 00-llm-engines'
   # llm-engines-defaults.properties. Set one here only if THIS module needs a different value, e.g. spring.ai.anthropic.chat.options.model.
 lab:
+  # Also offer the OpenAI-compatible gateways that have a key in .env (OpenCode, AICredits) in the provider dropdown. Defaults live in 00-llm-engines.
+  provider-switch:
+    gateways: true
   security:
     api-key: ${LAB_API_KEY:}           # empty = no key needed. When set, send it in the X-Lab-Key header.
     rate-limit-per-minute: 120         # per client address; 0 turns the limit off

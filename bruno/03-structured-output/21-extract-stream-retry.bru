@@ -1,0 +1,23 @@
+meta {
+  name: Extract streamed with retry (SSE)
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{host}}:8083/extract/stream
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text":"Invoice INV-9 from Acme Supplies. Amount due: 50.","retry":true}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The text names no currency, so the first attempt usually breaks the "currency is missing" rule. With retry on, a "retry" event follows (violations, usage) and a second stream starts; the final "result" has attempts: 2 and the summed usage. Whether the second attempt fixes it is the model's answer: it is told never to invent a value.
+}

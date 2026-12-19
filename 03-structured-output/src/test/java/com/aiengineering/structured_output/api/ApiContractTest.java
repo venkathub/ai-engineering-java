@@ -68,7 +68,14 @@ class ApiContractTest {
     private FakeLlm nativeLlm;
     /** Streams whatever events the test queues. */
     private final java.util.concurrent.atomic.AtomicReference<List<com.aiengineering.structured_output.domain.model.StreamEvent>> streamed = new java.util.concurrent.atomic.AtomicReference<>(List.of());
-    private final com.aiengineering.structured_output.domain.port.StructuredStream streamPort = (system, user, type, list) -> reactor.core.publisher.Flux.fromIterable(streamed.get());
+    /** One scripted stream per attempt (taken in order); when none is queued, {@link #streamed} answers. The user messages each attempt received are kept. */
+    private final java.util.Deque<List<com.aiengineering.structured_output.domain.model.StreamEvent>> attemptsQueue = new java.util.ArrayDeque<>();
+    private final List<String> streamUsers = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final com.aiengineering.structured_output.domain.port.StructuredStream streamPort = (system, user, type, list) -> {
+        streamUsers.add(user);
+        var next = attemptsQueue.poll();
+        return reactor.core.publisher.Flux.fromIterable(next != null ? next : streamed.get());
+    };
 
     @BeforeEach
     void wire() {
@@ -298,5 +305,57 @@ class ApiContractTest {
         streamed.set(List.of(new com.aiengineering.structured_output.domain.model.StreamEvent.Problem("the model stopped with 'refusal'")));
         assertThat(sse("/extract/stream", "{\"text\":\"Invoice\"}")).contains("event:problem").contains("refusal");
         mvc.perform(json("/extract/stream", "{\"text\":\" \"}")).andExpect(status().isBadRequest());
+    }
+
+    // ---- retry on a stream
+
+    private static com.aiengineering.structured_output.domain.model.StreamEvent.Parsed parsed(InvoiceData v, int in, int out) {
+        return new com.aiengineering.structured_output.domain.model.StreamEvent.Parsed(v, new Usage(in, out));
+    }
+
+    @Test
+    void aStreamedRuleFailureIsRetriedOnceWhenAskedAndTheProblemsAreNamedToTheModel() throws Exception {
+        var noCurrency = new InvoiceData("ACME", "INV-1", new BigDecimal("50.00"), null, List.of());
+        var fixed = new InvoiceData("ACME", "INV-1", new BigDecimal("50.00"), "USD", List.of());
+        attemptsQueue.add(List.of(new com.aiengineering.structured_output.domain.model.StreamEvent.Delta("{first}"), parsed(noCurrency, 100, 10)));
+        attemptsQueue.add(List.of(new com.aiengineering.structured_output.domain.model.StreamEvent.Delta("{second}"), parsed(fixed, 120, 12)));
+        String body = sse("/extract/stream", "{\"text\":\"Invoice\",\"retry\":true}");
+        assertThat(body).contains("event:retry").contains("currency").contains("event:result").contains("\"valid\":true").contains("\"attempts\":2");
+        assertThat(body.indexOf("{first}")).isLessThan(body.indexOf("event:retry"));
+        assertThat(body.indexOf("event:retry")).as("the second attempt's text comes after the retry marker").isLessThan(body.indexOf("{second}"));
+        assertThat(body).as("usage in the result is the sum of both attempts").contains("\"inputTokens\":220").contains("\"outputTokens\":22");
+        assertThat(streamUsers).hasSize(2);
+        assertThat(streamUsers.get(1)).contains("Invoice").contains("rejected").contains("currency");
+    }
+
+    @Test
+    void withoutTheRetryFlagAStreamedRuleFailureIsReportedAndNothingIsAskedAgain() throws Exception {
+        var noCurrency = new InvoiceData("ACME", "INV-1", new BigDecimal("50.00"), null, List.of());
+        attemptsQueue.add(List.of(parsed(noCurrency, 1, 1)));
+        String body = sse("/extract/stream", "{\"text\":\"Invoice\"}");
+        assertThat(body).doesNotContain("event:retry").contains("\"valid\":false").contains("\"attempts\":1");
+        assertThat(streamUsers).hasSize(1);
+    }
+
+    @Test
+    void aStreamedRetryStopsAfterTwoAttemptsEvenIfTheSecondIsStillWrong() throws Exception {
+        var noCurrency = new InvoiceData("ACME", "INV-1", new BigDecimal("50.00"), null, List.of());
+        attemptsQueue.add(List.of(parsed(noCurrency, 1, 1)));
+        attemptsQueue.add(List.of(parsed(noCurrency, 1, 1)));
+        attemptsQueue.add(List.of(parsed(noCurrency, 1, 1)));   // must never be consumed
+        String body = sse("/extract/stream", "{\"text\":\"Invoice\",\"retry\":true}");
+        assertThat(body.split("event:retry", -1).length - 1).isEqualTo(1);
+        assertThat(body).contains("\"valid\":false").contains("\"attempts\":2");
+        assertThat(streamUsers).hasSize(2);
+        assertThat(attemptsQueue).hasSize(1);
+    }
+
+    @Test
+    void aProblemOnTheFirstStreamIsNeverRetried() throws Exception {
+        attemptsQueue.add(List.of(new com.aiengineering.structured_output.domain.model.StreamEvent.Problem("the model stopped with 'refusal'")));
+        attemptsQueue.add(List.of(parsed(new InvoiceData("A", "1", BigDecimal.ONE, "USD", List.of()), 1, 1)));
+        String body = sse("/extract/stream", "{\"text\":\"Invoice\",\"retry\":true}");
+        assertThat(body).contains("event:problem").doesNotContain("event:retry").doesNotContain("event:result");
+        assertThat(streamUsers).hasSize(1);
     }
 }

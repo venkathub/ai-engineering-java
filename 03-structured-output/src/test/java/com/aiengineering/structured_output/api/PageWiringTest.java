@@ -117,4 +117,13 @@ class PageWiringTest {
         String html = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/static/index.html"));
         org.assertj.core.api.Assertions.assertThat(html).contains("id=\"prov\"").contains("/llmkit/provider-picker.js").contains("data-url=\"/provider\"");
     }
+
+    @Test
+    void everyStreamingTabCanRetryAndThePageShowsBothAttempts() {
+        for (String id : List.of("iretry", "tretry", "lretry")) assertThat(HTML).contains("id=\"" + id + "\"");
+        String js = script();
+        assertThat(js).as("the list tab sends its own retry box, not a fixed false").contains("retry: $('#lretry').checked").doesNotContain("run('L', '/actions', {notes: t, retry: false}");
+        assertThat(js).as("the stream reader knows the retry event and keeps the first attempt visible").contains("ev === 'retry'").contains("line-through").contains("d.attempts");
+        assertThat(HTML).as("the old claim that a stream cannot retry is gone").doesNotContain("A stream has no retry").doesNotContain("native only, no retry");
+    }
 }
