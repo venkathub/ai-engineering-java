@@ -351,6 +351,7 @@ class ServicesWithFakePortsTest {
         assertThat(svc.ask("refund?", false).note()).startsWith("Cache HIT").contains("Nobody asked for it");
         counters[0] = 0;
         assertThat(svc.ask("refund?", false).note()).contains("not asked for");
-        assertThat(svc.ask("refund?", true).note()).contains("nothing was cached");
+        assertThat(svc.ask("refund?", true).note()).contains("neither read nor stored anything").contains("FIRST call").contains("send the same request again")
+                .as("it must not call the first call of a self-caching provider a failure").doesNotContain("nothing was cached");
     }
 }

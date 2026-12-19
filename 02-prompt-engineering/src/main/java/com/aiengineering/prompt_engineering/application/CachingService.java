@@ -54,7 +54,9 @@ public class CachingService {
         }
         if (write > 0) return "Cache WRITE: " + write + " prompt tokens were stored. Send the same request again within the cache lifetime to see a hit.";
         if (!requested) return "Caching was not asked for: the whole prompt was read at the normal input price.";
-        return "Caching was asked for but nothing was cached: the prompt may be shorter than the model's minimum, or the provider did not reuse a stored prefix this time "
-                + "(OpenAI's automatic cache is best effort: a repeat can land on a server without it).";
+        return "Caching was asked for, but this call neither read nor stored anything. That is normal on the FIRST call to a provider that caches by itself "
+                + "(OpenAI, OpenCode, AICredits report no write counter, so the first call looks like this): send the same request again and it should hit. "
+                + "If a repeat also shows nothing, the prompt may be shorter than the model's minimum, or the provider did not reuse a stored prefix "
+                + "(automatic caches are best effort: a repeat can land on a server without it).";
     }
 }
