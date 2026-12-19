@@ -1,5 +1,6 @@
 package com.aiengineering.plainllm.model;
 
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -66,19 +67,31 @@ public final class ModelRef implements Supplier<String> {
     public String suggestion() { return suggestion; }
 
     /** Atomically replaces {@code expected} (the model that just failed) so two racing calls do not switch twice. */
-    public boolean replace(String expected, String successor, String why) {
+    public boolean replace(String expected, String successor, String why) { return replace(expected, successor, why, true); }
+
+    /** @param sameKind false when the successor is a different kind of model (last-resort pick): the notice then says so */
+    public boolean replace(String expected, String successor, String why, boolean sameKind) { return replace(expected, successor, why, sameKind, List.of()); }
+
+    /** @param newer newer tiered models of the family that were not picked automatically; named in the notice so the caller can choose one */
+    public boolean replace(String expected, String successor, String why, boolean sameKind, List<String> newer) {
         if (!current.compareAndSet(expected, successor)) return false;
         this.suggestion = null;
-        this.notice = "'" + expected + "' is no longer available on " + provider + " (" + why + "); using '" + successor
-                + "', the newest of the same kind in its model list. To choose yourself, set the model (or fallbacks) in configuration.";
+        this.notice = "'" + expected + "' is no longer available on " + provider + " (" + why + "); using '" + successor + "', "
+                + (sameKind ? "the newest of the same kind in its model list."
+                            : "the newest plain model of its family: the provider offers no model of the same kind, so behaviour and price may differ.")
+                + (newer.isEmpty() ? "" : " Newer models of the family are offered (" + String.join(", ", newer) + "): the provider decides which tier replaces which, so none was picked.")
+                + " To choose yourself, set the model (or fallbacks) in configuration.";
         save(successor);
         return true;
     }
 
     /** Records a proposed replacement without using it. */
-    public void suggest(String retired, String successor) {
-        this.suggestion = "'" + retired + "' looks retired on " + provider + ". Suggested replacement: '" + successor
-                + "'. Apply it with POST /lab/models/use, or switch lab.models.mode to auto.";
+    public void suggest(String retired, String successor) { suggest(retired, successor, List.of()); }
+
+    public void suggest(String retired, String successor, List<String> newer) {
+        this.suggestion = "'" + retired + "' looks retired on " + provider + ". Suggested replacement: '" + successor + "'."
+                + (newer.isEmpty() ? "" : " Newer tiered models are also offered: " + String.join(", ", newer) + ".")
+                + " Apply it with POST /lab/models/use, or switch lab.models.mode to auto.";
     }
 
     /** You chose the model yourself (for example to accept a suggestion). */

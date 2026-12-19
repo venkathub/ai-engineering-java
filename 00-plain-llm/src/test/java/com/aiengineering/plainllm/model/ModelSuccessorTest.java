@@ -61,4 +61,53 @@ class ModelSuccessorTest {
         assertThat(ModelSuccessor.pick("gpt-4-0314", List.of("gpt-5.5-2026-04-23", "gpt-5.5", "gpt-5.4"), List.of())).isEqualTo("gpt-5.5");
         assertThat(ModelSuccessor.pick("gpt-4-0314", List.of("gpt-5.5-2026-04-23", "gpt-5.4"), List.of())).isEqualTo("gpt-5.5-2026-04-23");   // no alias offered: the snapshot is all there is
     }
+
+    @Test
+    void whenTheKindIsGoneTheNewestPlainModelOfTheFamilyIsTheLastResort() {
+        var openai = List.of("gpt-4.1", "gpt-4o", "gpt-4o-mini", "gpt-5.5-2026-04-23", "gpt-5.5", "gpt-5.4", "gpt-5.5-codex", "gpt-4o-mini-tts");
+        assertThat(ModelSuccessor.pick("gpt-4-turbo-2024-04-09", openai, List.of())).isEqualTo("gpt-5.5");   // no "turbo" left; not a mini, codex or tts
+        assertThat(ModelSuccessor.sameKind("gpt-4-turbo-2024-04-09", "gpt-5.5")).isFalse();
+        assertThat(ModelSuccessor.sameKind("gpt-4o-mini", "gpt-5-mini")).isTrue();
+    }
+
+    @Test
+    void theLastResortNeverInventsAFamilyOrCrossesVendors() {
+        assertThat(ModelSuccessor.pick("claude-sonnet-4-20250514", List.of("claude-opus-5-5", "claude-haiku-5-5"), List.of())).isNull();   // no bare "claude" model
+        assertThat(ModelSuccessor.pick("gpt-4-turbo", List.of("deepseek/gpt-5", "text-embedding-3-small"), List.of())).isNull();
+    }
+
+    @Test
+    void aLatestAliasIsTreatedLikeItsPlainName() {
+        var claude = List.of("claude-sonnet-5-5", "claude-sonnet-4-6", "claude-opus-5-5");
+        assertThat(ModelSuccessor.pick("claude-3-5-sonnet-latest", claude, List.of())).isEqualTo("claude-sonnet-5-5");
+        assertThat(ModelSuccessor.pick("claude-3-7-sonnet-latest", claude, List.of())).isEqualTo("claude-sonnet-5-5");
+    }
+
+    @Test
+    void modelsWithNoSuccessorFamilyKeepTheirErrorInsteadOfGuessing() {
+        var openai = List.of("gpt-5.5", "gpt-5.4-mini", "gpt-6-luna", "gpt-6.2-sol");
+        for (String reasoning : List.of("o1", "o3-mini", "o4-mini", "o3-pro-2025-06-10", "chatgpt-4o-latest")) {
+            assertThat(ModelSuccessor.pick(reasoning, openai, List.of())).as(reasoning).isNull();
+        }
+        assertThat(ModelSuccessor.pick("claude-2.1", List.of("claude-sonnet-5-5", "claude-opus-5-5"), List.of())).isNull();
+        assertThat(ModelSuccessor.pick("claude-instant-1.2", List.of("claude-haiku-5-5"), List.of())).isNull();
+    }
+
+    private static final List<String> OPENAI_NOW = List.of("gpt-5.5", "gpt-5.5-pro", "gpt-5.4-mini", "gpt-5.6-sol", "gpt-5.6-luna", "gpt-6-luna", "gpt-6.2-sol", "gpt-6.3-astra",
+            "gpt-6.3-astra-healthcare", "gpt-6.2-sol-healthcare", "gpt-6.2-sol-2026-06-01");
+
+    @Test
+    void newerTieredModelsAreOfferedButNeverPickedAutomatically() {
+        assertThat(ModelSuccessor.pick("gpt-4-turbo", OPENAI_NOW, List.of())).isEqualTo("gpt-5.5");
+        assertThat(ModelSuccessor.newerTiers("gpt-5.5", OPENAI_NOW)).containsExactly("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna");   // not -healthcare, -pro, snapshots
+        assertThat(ModelSuccessor.newerTiers("gpt-6.3-astra", OPENAI_NOW)).isEmpty();                                                  // already the newest
+        assertThat(ModelSuccessor.newerTiers("claude-sonnet-5-5", List.of("claude-opus-5-5", "claude-sonnet-5-5"))).isEmpty();
+        assertThat(ModelSuccessor.newerTiers(null, OPENAI_NOW)).isEmpty();
+    }
+
+    @Test
+    void aReplacementThatRetiresLaterIsReplacedAgainFromItsOwnSuccessor() {
+        var list = List.of("gpt-5.5", "gpt-5.6", "gpt-5.4-mini");
+        assertThat(ModelSuccessor.pick("gpt-5.5", list, List.of())).isEqualTo("gpt-5.6");   // the chain moves forward, never back to the original
+    }
 }

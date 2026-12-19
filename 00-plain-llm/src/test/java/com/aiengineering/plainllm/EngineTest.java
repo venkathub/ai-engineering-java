@@ -56,6 +56,26 @@ class EngineTest {
     }
 
     @Test
+    void anObserverSeesEveryRoutedCallWithItsEngineAndStaysOutOfTheWayOtherwise() {
+        var sw = new EngineSwitch(EngineSwitch.ALL, "plain");
+        Greeter router = EngineRouter.route(Greeter.class, sw, Map.of(
+                "plain", new Greeter() { public String greet(String n) { return "plain:" + n; } public int fail() { return 0; } },
+                "sdk", new Greeter() { public String greet(String n) { return "sdk:" + n; } public int fail() { return 0; } }));
+        List<String> seen = new ArrayList<>();
+        EngineRouter.observeWith((type, call, returnType, next) -> { seen.add(call + " returns " + returnType.getSimpleName()); return next.run(); });
+        try {
+            assertThat(router.greet("a")).isEqualTo("plain:a");   // same answer with an observer
+            sw.select("sdk");
+            router.greet("b");
+            assertThat(seen).containsExactly("Greeter.greet(String) -> plain returns String", "Greeter.greet(String) -> sdk returns String");
+        } finally {
+            EngineRouter.observeWith(null);
+        }
+        router.greet("c");
+        assertThat(seen).hasSize(2);   // removed: nothing more is reported
+    }
+
+    @Test
     void eachEngineStampsItsOwnModelSpansAndNotTheHttpStep() {
         var registry = ObservationRegistry.create();
         var seen = new ArrayList<Map<String, String>>();

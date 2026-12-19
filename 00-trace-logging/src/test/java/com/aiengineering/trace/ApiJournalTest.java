@@ -148,10 +148,11 @@ class ApiJournalTest {
         String e = ApiJournal.format(c, trace(spans, List.of()), SIMPLE);
         assertThat(e).isEqualTo(String.join("\n",
                 ">> GET /chat   200 OK   1.9 s   trace 5e856ecc",
+                "   time     : total 1.9 s   |   api wait 1.1 s (60%)   |   library work 638 ms (33%)   |   your code 139 ms (7%)   |   1 model call, 1 http call, 0 methods",
                 "   asked    : q=Say hi in 3 words",
                 "   steps    : 1. Claude claude-sonnet-5-5   1.8 s   17 in / 5 out tokens   end_turn",
                 "                 via api.anthropic.com   HTTP 200   1.1 s",
-                "                 phases   prepare 15 ms  |  network 1.1 s  |  finish 623 ms",
+                "                 phases   prepare 15 ms  |  api wait 1.1 s  |  finish 623 ms",
                 "   answered : Hello, Java developer!"));
     }
 
@@ -171,8 +172,8 @@ class ApiJournalTest {
     void simpleEntryWithoutStepsSaysItWasPlainJava() {
         String e = ApiJournal.format(call("application/json", "{\"text\":\"hi\"}", "application/json", "{\"inputTokens\":9}"), trace(List.of(), List.of()), SIMPLE);
         assertThat(e).startsWith(">> POST /lab/count   200 OK   42 ms   trace ab12cd34")
-                .contains("asked    : x=1", "steps    : none (plain Java code", "answered : {\"inputTokens\":9}");
-        assertThat(e.lines().count()).as("short: header, asked, steps, answered").isEqualTo(4);
+                .contains("time     : total 42 ms   |   0 model calls, 0 http calls, 0 methods", "asked    : x=1", "steps    : none (plain Java code", "answered : {\"inputTokens\":9}");
+        assertThat(e.lines().count()).as("short: header, time, asked, steps, answered").isEqualTo(5);
     }
 
     @Test
@@ -249,6 +250,15 @@ class ApiJournalTest {
         return new TraceStore.TraceDto("ab12cd34", "GET", "/chat", 200, 100, true, spans, List.of(), calls);
     }
 
+    /** One table row as the journal prints it: start, took and layer are left-aligned in fixed columns, then the call. */
+    private static String row(int layerWidth, String start, String took, String layer, String call) {
+        return String.format("%-10s%-9s%-" + layerWidth + "s%s", start, took, layer, call);
+    }
+
+    /** The layer column is as wide as the longest tag plus two spaces. */
+    private static int w(String longestTag) { return longestTag.length() + 2;
+    }
+
     @Test
     void simpleEntryShowsYourMethodsAndTheStepsTheyCausedAsOneIndentedFlow() {
         var calls = List.of(
@@ -261,12 +271,14 @@ class ApiJournalTest {
                 new TraceStore.SpanDto(3, 2, "okhttp.requests", 2, 30, 1500, null, ordered("host", "api.anthropic.com", "status", "200")));
         String e = ApiJournal.format(call(null, null, "text/plain", "hi"), withCalls(calls, spans), SIMPLE);
         String pad = " ".repeat(14);   // continuation lines start under the text after "   flow     : "; each nesting level adds two more spaces
+        int w = w("[llm-fundamentals/infrastructure.springai]");
         assertThat(e).contains(String.join("\n",
-                "   flow     : ChatController.chat(String)  [api]   1.9 s",
-                pad + "  ChatService.ask(String)  [application]   1.9 s",
-                pad + "    SpringAiLlmChat.call(String)  [infrastructure]   1.9 s",
-                pad + "      Claude m   1.7 s   3 in / 4 out tokens",
-                pad + "        via api.anthropic.com   HTTP 200   1.5 s"));
+                "   flow     : " + row(w, "start", "took", "layer", "call"),
+                pad + row(w, "+0 ms", "1.9 s", "[llm-fundamentals/api]", "ChatController.chat(String)"),
+                pad + row(w, "+2 ms", "1.9 s", "[llm-fundamentals/application]", "  ChatService.ask(String)"),
+                pad + row(w, "+4 ms", "1.9 s", "[llm-fundamentals/infrastructure.springai]", "    SpringAiLlmChat.call(String)"),
+                pad + row(w, "+20 ms", "1.7 s", "[model/anthropic]", "      Claude m   3 in / 4 out tokens"),
+                pad + row(w, "+30 ms", "1.5 s", "[http]", "        via api.anthropic.com   HTTP 200")));
         assertThat(e).doesNotContain("steps    :");
     }
 
@@ -278,10 +290,11 @@ class ApiJournalTest {
                 new TraceStore.FrameDto("com.aiengineering.plainllm.AnthropicMessages", "send(MessagesRequest)", 2, 4, 26, null, false),
                 new TraceStore.FrameDto("com.aiengineering.sdkllm.AnthropicSdk", "send(MessagesRequest)", 2, 5, 25, null, false));
         String e = ApiJournal.format(call(null, null, "text/plain", "hi"), withCalls(calls, List.of()), SIMPLE);
-        assertThat(e).contains("SchemaPromptStructuredLlm.one(String,String,Class)  [infrastructure]")
-                .contains("PlainLlmChat.complete(ChatRequest)  [llm-engines]")
-                .contains("AnthropicMessages.send(MessagesRequest)  [plain-llm]")
-                .contains("AnthropicSdk.send(MessagesRequest)  [sdk-llm]");
+        int w = w("[structured-output/infrastructure.plain]");
+        assertThat(e).contains(row(w, "+0 ms", "30 ms", "[structured-output/infrastructure.plain]", "SchemaPromptStructuredLlm.one(String,String,Class)"))
+                .contains(row(w, "+2 ms", "28 ms", "[llm-engines/plain]", "  PlainLlmChat.complete(ChatRequest)"))
+                .contains(row(w, "+4 ms", "26 ms", "[plain-llm]", "    AnthropicMessages.send(MessagesRequest)"))
+                .contains(row(w, "+5 ms", "25 ms", "[sdk-llm]", "    AnthropicSdk.send(MessagesRequest)"));
     }
 
     @Test
@@ -289,14 +302,23 @@ class ApiJournalTest {
         var calls = List.of(new TraceStore.FrameDto("com.x.Ctl", "stream(String)", 0, 0, 3, "IllegalStateException: nope", true));
         var spans = List.of(new TraceStore.SpanDto(1, 0, "gen_ai.client.operation", 0, 500, 900, null, ordered("gen_ai.system", "openai", "gen_ai.request.model", "gpt")));
         String e = ApiJournal.format(call(null, null, "text/plain", "hi"), withCalls(calls, spans), SIMPLE);
-        assertThat(e).contains("flow     : Ctl.stream(String)   3 ms   (returned a stream: the real work continues after the method returns)   FAILED: IllegalStateException: nope")
-                .contains("\n" + " ".repeat(14) + "OpenAI gpt   900 ms");   // started after the method returned: not nested under it
+        int w = w("[model/openai]");
+        assertThat(e).contains(row(w, "+0 ms", "3 ms", "[com.x]", "Ctl.stream(String)   (returned a stream: the real work continues after the method returns)   FAILED: IllegalStateException: nope"))
+                .contains("\n" + " ".repeat(14) + row(w, "+500 ms", "900 ms", "[model/openai]", "OpenAI gpt"));   // started after the method returned: not nested under it
     }
 
     @Test
-    void classNamesFromFlatModulesHaveNoLayerTag() {
+    void aClassFromAnotherCodeBaseShowsItsOwnPackageInsteadOfABlank() {
+        var calls = List.of(new TraceStore.FrameDto("com.acme.billing.Invoicer", "send()", 0, 0, 5, null, false),
+                new TraceStore.FrameDto("Loose", "run()", 1, 1, 2, null, false));
+        String e = ApiJournal.format(call(null, null, null, null), withCalls(calls, List.of()), SIMPLE);
+        assertThat(e).contains("[com.acme.billing]", "Invoicer.send()", "[default package]", "Loose.run()");
+    }
+
+    @Test
+    void aClassInAModulesRootPackageIsTaggedWithJustTheModule() {
         var calls = List.of(new TraceStore.FrameDto("com.aiengineering.rag.RagService", "answer(String)", 0, 0, 5, null, false));
-        assertThat(ApiJournal.format(call(null, null, null, null), withCalls(calls, List.of()), SIMPLE)).contains("flow     : RagService.answer(String)   5 ms").doesNotContain("[");
+        assertThat(ApiJournal.format(call(null, null, null, null), withCalls(calls, List.of()), SIMPLE)).contains(row(w("[rag]"), "+0 ms", "5 ms", "[rag]", "RagService.answer(String)"));
     }
 
     @Test
@@ -316,20 +338,29 @@ class ApiJournalTest {
     }
 
     @Test
-    void instantParameterlessCallsAreHiddenAndCountedButSlowFailingOrParameterisedOnesStay() {
+    void everyCallIsListedIncludingInstantParameterlessOnes() {
         var calls = List.of(
                 new TraceStore.FrameDto("com.x.api.Ctl", "compare(String)", 0, 0, 30, null, false),
-                new TraceStore.FrameDto("com.x.application.Reg", "all()", 1, 1, 0, null, false),          // instant, no parameters: hidden
-                new TraceStore.FrameDto("com.x.infrastructure.P", "displayName()", 1, 2, 0, null, false),  // hidden
-                new TraceStore.FrameDto("com.x.infrastructure.P", "info()", 1, 3, 25, null, false),        // slow: stays
-                new TraceStore.FrameDto("com.x.infrastructure.P", "check()", 1, 29, 0, "IllegalStateException: no", false), // failed: stays
-                new TraceStore.FrameDto("com.x.infrastructure.P", "rate(String)", 1, 29, 0, null, false)); // has a parameter: stays
+                new TraceStore.FrameDto("com.x.application.Reg", "all()", 1, 1, 0, null, false),
+                new TraceStore.FrameDto("com.x.infrastructure.P", "displayName()", 1, 2, 0, null, false),
+                new TraceStore.FrameDto("com.x.infrastructure.P", "info()", 1, 3, 25, null, false),
+                new TraceStore.FrameDto("com.x.infrastructure.P", "check()", 1, 29, 0, "IllegalStateException: no", false),
+                new TraceStore.FrameDto("com.x.infrastructure.P", "rate(String)", 1, 29, 0, null, false));
         String e = ApiJournal.format(call(null, null, "text/plain", "hi"), withCalls(calls, List.of()), SIMPLE);
-        assertThat(e).contains("Ctl.compare(String)", "P.info()", "P.check()", "FAILED: IllegalStateException: no", "P.rate(String)")
-                .doesNotContain("Reg.all()", "displayName()")
-                .contains("(2 instant calls without parameters hidden; lab.journal.style=detailed shows them)");
-        String detailed = ApiJournal.format(call(null, null, null, null), withCalls(calls, List.of()), S);
-        assertThat(detailed).contains("Reg.all()", "P.displayName()").doesNotContain("hidden");
+        assertThat(e).contains("Ctl.compare(String)", "Reg.all()", "P.displayName()", "P.info()", "P.check()",
+                "FAILED: IllegalStateException: no", "P.rate(String)").doesNotContain("hidden");
+    }
+
+    @Test
+    void timeLineMergesOverlappingStepsAndNeverExceedsTheTotal() {
+        // two steps overlap (a model step 100..900 containing http 150..850, and a tool 800..1000): union is 100..1000 = 900 ms
+        var spans = List.of(
+                new TraceStore.SpanDto(1, 0, "gen_ai.client.operation", 0, 100, 800, null, ordered("gen_ai.system", "openai", "gen_ai.request.model", "m")),
+                new TraceStore.SpanDto(2, 1, "okhttp.requests", 1, 150, 700, null, ordered("host", "api.openai.com", "status", "200")),
+                new TraceStore.SpanDto(3, 0, "spring.ai.tool", 0, 800, 200, null, ordered("spring.ai.tool.definition.name", "t")));
+        var c = new ApiJournal.Call("t", Instant.now(), "GET", "/x", null, "c", 200, 1000, false, null, null, new byte[0], 0, null, new byte[0], 0);
+        assertThat(ApiJournal.timeLine(c, withCalls(List.of(), spans)))
+                .isEqualTo("total 1.0 s   |   api wait 700 ms (70%)   |   library work 200 ms (20%)   |   your code 100 ms (10%)   |   1 model call, 1 http call, 0 methods");
     }
 
     // ---- phases: where the time of a model step went -----------------------------------------
@@ -344,10 +375,22 @@ class ApiJournalTest {
             new TraceStore.FrameDto("com.aiengineering.x.api.C", "go(String)", 0, 0, 2000, null, false));
 
     @Test
-    void phasesSplitAModelStepIntoPrepareNetworkAndFinish() {
+    void theFirstCallToAHostShowsItsColdStartInTheTimeLineAndTheTimePartsStillAddUp() {
+        // step 65..1864, HTTP 599..1666: prepare 534 ms + finish 198 ms are the cold start; api wait is 1067 ms
+        var c = new ApiJournal.Call("t", Instant.now(), "GET", "/x", null, "c", 200, 2000, false, null, null, new byte[0], 0, null, new byte[0], 0);
+        var t = withCalls(CTRL, modelStepWithHttp(65, 1799, 599, 1067));
+        String cold = ApiJournal.format(c, t, SIMPLE, host -> true);
+        assertThat(cold).contains("time     : total 2.0 s   |   api wait 1.1 s (53%)   |   library work 0 ms (0%)   |   your code 201 ms (10%)   |   cold start 732 ms (37%, first call to api.anthropic.com)")
+                .contains("1 model call, 1 http call, 1 method").contains("(first call to api.anthropic.com since the app started: includes one-time Java warm-up)");
+        String warm = ApiJournal.format(c, t, SIMPLE, host -> false);
+        assertThat(warm).doesNotContain("cold start").contains("library work 732 ms (37%)");
+    }
+
+    @Test
+    void phasesSplitAModelStepIntoPrepareApiWaitAndFinish() {
         // the real cold call measured on 2026-12-19: step 65..1864, HTTP 599..1666
         String e = ApiJournal.format(call(null, null, "text/plain", "hi"), withCalls(CTRL, modelStepWithHttp(65, 1799, 599, 1067)), SIMPLE);
-        assertThat(e).contains("phases   prepare 534 ms  |  network 1.1 s  |  finish 198 ms");
+        assertThat(e).contains("phases   prepare 534 ms  |  api wait 1.1 s  |  finish 198 ms");
         // the phases line sits under the model step and its "via" line, indented the same as "via"
         String[] lines = e.split("\n");
         int via = -1, ph = -1;
@@ -360,7 +403,7 @@ class ApiJournalTest {
     void phasesAlsoWorkWhenNoMethodFramesExistAndNeverGoNegative() {
         // grouping allows the HTTP call to end up to 5 ms after its step (clock rounding): finish clamps to 0 instead of going negative
         String e = ApiJournal.format(call(null, null, "text/plain", "hi"), trace(modelStepWithHttp(10, 100, 10, 103), List.of()), SIMPLE);
-        assertThat(e).contains("phases   prepare 0 ms  |  network 103 ms  |  finish 0 ms");
+        assertThat(e).contains("phases   prepare 0 ms  |  api wait 103 ms  |  finish 0 ms");
         // an HTTP call that starts BEFORE the step is not part of it: no phases line at all
         assertThat(ApiJournal.format(call(null, null, "text/plain", "hi"), trace(modelStepWithHttp(10, 100, 9, 101), List.of()), SIMPLE)).doesNotContain("phases");
     }
@@ -370,7 +413,7 @@ class ApiJournalTest {
         var c = new ApiJournal.Call("5e856ecc", Instant.now(), "GET", "/chat/stream", "q=x", "c", 200, 1700, true, null,
                 null, new byte[0], 0, "text/event-stream", new byte[0], 0);
         String e = ApiJournal.format(c, withCalls(CTRL, modelStepWithHttp(0, 1700, 20, 952)), SIMPLE);
-        assertThat(e).contains("phases   prepare 20 ms  |  network 952 ms  |  streaming 728 ms").doesNotContain("finish");
+        assertThat(e).contains("phases   prepare 20 ms  |  api wait 952 ms  |  streaming 728 ms").doesNotContain("finish");
     }
 
     @Test

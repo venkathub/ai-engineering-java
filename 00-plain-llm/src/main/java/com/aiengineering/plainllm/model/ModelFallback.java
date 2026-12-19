@@ -61,17 +61,18 @@ public final class ModelFallback {
         if (mode == Mode.OFF || !ModelGone.looksRetired(failure)) return false;
         if (!ref.get().equals(modelUsed)) return true;
         try {
-            String successor = ModelSuccessor.pick(modelUsed, lister.get(), explicit);
+            List<String> available = lister.get();
+            String successor = ModelSuccessor.pick(modelUsed, available, explicit);
             if (successor == null) {
-                LOG.warn("{}: model '{}' looks retired but the provider's list holds no replacement of the same kind", ref.provider(), modelUsed);
+                LOG.warn("{}: model '{}' looks retired but the provider's list holds no usable replacement", ref.provider(), modelUsed);
                 return false;
             }
             if (mode == Mode.SUGGEST) {
-                ref.suggest(modelUsed, successor);
+                ref.suggest(modelUsed, successor, ModelSuccessor.newerTiers(successor, available));
                 LOG.warn("{}", ref.suggestion());
                 return false;
             }
-            if (ref.replace(modelUsed, successor, "the provider answered that it does not exist")) LOG.warn("{}", ref.notice());
+            if (ref.replace(modelUsed, successor, "the provider answered that it does not exist", ModelSuccessor.sameKind(modelUsed, successor), ModelSuccessor.newerTiers(successor, available))) LOG.warn("{}", ref.notice());
             return !ref.get().equals(modelUsed);
         } catch (RuntimeException e) {
             LOG.warn("{}: could not read the model list to replace '{}': {}", ref.provider(), modelUsed, e.toString());

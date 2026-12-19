@@ -73,8 +73,12 @@ public class TraceAutoConfiguration {
     static CodeTraceBeanPostProcessor codeTraceBeanPostProcessor(Environment env, ObjectProvider<TraceStore> store) {
         boolean on = env.getProperty("lab.journal.enabled", Boolean.class, true) && env.getProperty("lab.journal.trace-code", Boolean.class, true);
         List<String> packages = Arrays.stream(env.getProperty("lab.journal.code-packages", "com.aiengineering").split(",")).map(String::trim).filter(p -> !p.isEmpty()).toList();
-        return new CodeTraceBeanPostProcessor(store::getObject, packages, on);
+        return new CodeTraceBeanPostProcessor(new CallRecorder(store::getObject), packages, on);
     }
+
+    /** For code Spring cannot wrap (static factories, steps inside one method): {@code recorder.record(type, method, returnType, body)}. */
+    @Bean
+    CallRecorder callRecorder(TraceStore store) { return new CallRecorder(() -> store); }
 
     @Bean
     ObservationLoggingHandler observationLoggingHandler() {

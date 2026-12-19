@@ -6,7 +6,6 @@ import com.aiengineering.llm.chat.OpenAiChat;
 import com.aiengineering.plainllm.model.ModelFallback;
 import reactor.core.publisher.Flux;
 
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * <b>Decorator</b> around an {@link OpenAiChat}: if the provider says the model no longer exists, switch to its successor and retry once.
@@ -15,10 +14,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *       for every OpenAI-compatible gateway, and no engine needs its own copy.</li>
  *   <li><b>When</b>: only after a failure that clearly means "unknown model" (see {@code ModelGone}). Any other error passes through untouched.</li>
  *   <li><b>Streams</b>: a retired model fails before the first piece of text, so a stream is retried only if nothing was emitted yet;
- *       a stream that already produced text is never restarted (the reader would see duplicated words).</li>
+ *       a stream that already produced text is never restarted (the reader would see duplicated words), but the model is still replaced
+ *       for the next request (see {@link StreamRecovery}).</li>
  * </ul>
  */
-public final class ModelFallbackOpenAiChat implements OpenAiChat {
+public class ModelFallbackOpenAiChat implements OpenAiChat {
     private final OpenAiChat delegate;
     private final ModelFallback fallback;
 
@@ -40,12 +40,6 @@ public final class ModelFallbackOpenAiChat implements OpenAiChat {
 
     @Override
     public Flux<StreamChunk> stream(String prompt, Double temperature, Double topP) {
-        return Flux.defer(() -> {
-            String used = fallback.modelNow();
-            AtomicBoolean emitted = new AtomicBoolean();
-            return delegate.stream(prompt, temperature, topP)
-                    .doOnNext(c -> emitted.set(true))
-                    .onErrorResume(e -> !emitted.get() && fallback.recover(used, e) ? delegate.stream(prompt, temperature, topP) : Flux.error(e));
-        });
+        return StreamRecovery.of(fallback, () -> delegate.stream(prompt, temperature, topP));
     }
 }

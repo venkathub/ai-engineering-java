@@ -13,7 +13,7 @@ import org.springframework.context.annotation.PropertySource;
  *   <li><b>Where</b>: listed in {@code META-INF/spring/...AutoConfiguration.imports}. Each part is its own class so a fix touches one file.</li>
  * </ul>
  */
-@AutoConfiguration
+@AutoConfiguration(after = com.aiengineering.trace.TraceAutoConfiguration.class)   // the router tracing bean needs the trace recorder to exist first
 @PropertySource("classpath:llm-engines-defaults.properties")   // key, model, token cap, engine, retired-model mode: set once, for every module
 @Import({EngineSwitchConfig.class, AnthropicEngineConfig.class, OpenAiEngineConfig.class})
 public class LlmEnginesAutoConfiguration {

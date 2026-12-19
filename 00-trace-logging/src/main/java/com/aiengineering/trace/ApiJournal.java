@@ -20,8 +20,10 @@ import java.util.regex.Pattern;
  * Writes ONE entry per API call into its own log file: the end-to-end story of that call.
  *
  * <ul>
- *   <li><b>What</b>: a readable block with who called what, the status and true duration, the request and response
- *       bodies, and every step inside (model call, tool call, ...) with timings and token counts.</li>
+ *   <li><b>What</b>: a readable block: the status and true duration, a {@code time} line (api wait, library work, your code and, on the
+ *       first call to a provider, cold start), the request and response bodies, and a {@code flow} table (start, took, {@code [module/package]},
+ *       call) of every traced method and every step inside (model call, tool call, HTTP call ...) with timings and token counts.
+ *       See {@link #timeLine} and {@code simpleFlow}.</li>
  *   <li><b>Why</b>: the console mixes every request together and scrolls away. This file keeps one complete record per call,
  *       so you can open it after the fact and read a call from start to end.</li>
  *   <li><b>When</b>: when a call is finished. A streamed reply is written when the stream really ends, not when the controller returns.</li>
@@ -105,12 +107,15 @@ final class ApiJournal {
                 .append("   ").append(human(c.durationMs()))
                 .append(c.streamed() ? "   (streamed)" : "")
                 .append("   trace ").append(line(c.traceId(), 64)).append('\n');
+        Set<String> cold = coldHosts(trace, firstUse);          // asked ONCE per host: the time line and the phases row must agree
+        Predicate<String> coldMark = new java.util.HashSet<>(cold)::remove;   // true once per cold host, for the phases row
+        simpleField(b, "time", timeLine(c, trace, cold));
         String engine = selectedEngine(c.engine());
         if (engine != null) simpleField(b, "engine", engine);
         String asked = asked(c, cap);
         if (!asked.isEmpty()) simpleField(b, "asked", asked);
-        if (trace != null && !trace.calls().isEmpty()) simpleFlow(b, trace, firstUse, c.streamed());
-        else simpleSteps(b, trace, firstUse, c.streamed());
+        if (trace != null && !trace.calls().isEmpty()) simpleFlow(b, trace, coldMark, c.streamed());
+        else simpleSteps(b, trace, coldMark, c.streamed());
         boolean failed = c.status() >= 400 || c.error() != null;
         String answer = answered(c, cap);
         if (failed) simpleField(b, "failed", (answer.isEmpty() && c.error() == null ? "(no response body)" : answer) + (c.error() != null ? (answer.isEmpty() ? "" : "  ") + "[" + clean(c.error(), 200) + "]" : ""));
@@ -118,24 +123,119 @@ final class ApiJournal {
         return b.toString().stripTrailing();
     }
 
+    /** One model step and the HTTP call inside it: the window the cold-start and phase numbers are measured in. */
+    private record ModelHttp(long stepStart, long stepEnd, TraceStore.SpanDto http) {
+        String host() { return http.attrs().getOrDefault("host", http.attrs().getOrDefault("client.name", http.attrs().getOrDefault("target.host", "?"))); }
+        long prepare() { return Math.max(http.startMs() - stepStart, 0); }
+        long finish() { return Math.max(stepEnd - (http.startMs() + Math.max(http.durationMs(), 0)), 0); }
+    }
+
+    private static List<ModelHttp> modelHttpCalls(TraceStore.TraceDto t) {
+        List<ModelHttp> out = new ArrayList<>();
+        if (t == null) return out;
+        long stepStart = -1, stepEnd = -1;
+        boolean model = false;
+        for (TraceStore.SpanDto sp : t.spans()) {
+            if (stepLine(sp, false, false) == null) continue;
+            boolean http = sp.name().equals("okhttp.requests") || sp.name().equals("http.client.requests");
+            long end = sp.startMs() + Math.max(sp.durationMs(), 0);
+            boolean sub = http && stepStart >= 0 && sp.startMs() >= stepStart && end <= stepEnd + 5;
+            if (sub) { if (model && sp.durationMs() >= 0) out.add(new ModelHttp(stepStart, stepEnd, sp)); }
+            else { stepStart = sp.startMs(); stepEnd = end; model = sp.name().equals("gen_ai.client.operation"); }
+        }
+        return out;
+    }
+
+    /** Hosts this call reached for the first time since the app started. {@code firstUse} is asked once per host, in call order. */
+    private static Set<String> coldHosts(TraceStore.TraceDto t, Predicate<String> firstUse) {
+        Set<String> asked = new java.util.HashSet<>(), cold = new java.util.LinkedHashSet<>();
+        for (ModelHttp m : modelHttpCalls(t)) if (asked.add(m.host()) && firstUse.test(m.host())) cold.add(m.host());
+        return cold;
+    }
+
+    /**
+     * Where the total time went, in one line:
+     * {@code api wait} (HTTP calls to the provider), {@code library work} (inside a model / tool / search step but not waiting: the Spring AI or SDK
+     * code building the request and reading the reply), {@code your code} (outside any step: your own methods) and, on the first call to a provider
+     * since the app started, {@code cold start} (the one-time warm-up inside that call: class loading, lazy client set-up). Then how many calls ran.
+     * The four parts add up to the total: overlapping steps are merged and cold start is taken out of library work.
+     */
+    static String timeLine(Call c, TraceStore.TraceDto t, Set<String> coldHosts) {
+        long total = Math.max(c.durationMs(), 0);
+        StringBuilder b = new StringBuilder("total ").append(human(total));
+        int models = 0, https = 0, methods = t == null ? 0 : t.calls().size();
+        long network = 0;
+        List<long[]> steps = new ArrayList<>();
+        if (t != null) {
+            long stepStart = -1, stepEnd = -1;
+            for (TraceStore.SpanDto sp : t.spans()) {
+                if (stepLine(sp, false, false) == null) continue;
+                boolean http = sp.name().equals("okhttp.requests") || sp.name().equals("http.client.requests");
+                long end = sp.startMs() + Math.max(sp.durationMs(), 0);
+                boolean sub = http && stepStart >= 0 && sp.startMs() >= stepStart && end <= stepEnd + 5;
+                if (http) { network += Math.max(sp.durationMs(), 0); https++; }
+                if (sub) continue;
+                if (sp.name().equals("gen_ai.client.operation")) models++;
+                steps.add(new long[]{sp.startMs(), end});
+                stepStart = sp.startMs(); stepEnd = end;
+            }
+        }
+        long coldMs = 0;
+        Set<String> counted = new java.util.HashSet<>();
+        for (ModelHttp m : modelHttpCalls(t)) if (coldHosts.contains(m.host()) && counted.add(m.host())) coldMs += m.prepare() + m.finish();
+        long inSteps = unionMs(steps);
+        coldMs = Math.min(coldMs, Math.max(inSteps - network, 0));
+        long libraryWork = Math.max(inSteps - network - coldMs, 0);
+        long yourCode = Math.max(total - inSteps, 0);
+        if (total > 0 && !steps.isEmpty()) {
+            b.append("   |   api wait ").append(human(network)).append(pct(network, total))
+                    .append("   |   library work ").append(human(libraryWork)).append(pct(libraryWork, total))
+                    .append("   |   your code ").append(human(yourCode)).append(pct(yourCode, total));
+            if (!coldHosts.isEmpty()) b.append("   |   cold start ").append(human(coldMs))
+                    .append(" (").append(Math.round(100.0 * coldMs / total)).append("%, first call to ").append(line(String.join(", ", coldHosts), 80)).append(")");
+        }
+        b.append("   |   ").append(count(models, "model call")).append(", ").append(count(https, "http call")).append(", ").append(count(methods, "method"));
+        return b.toString();
+    }
+
+    static String timeLine(Call c, TraceStore.TraceDto t) { return timeLine(c, t, Set.of()); }
+
+    /** {@code 1 method}, {@code 2 methods}, {@code 0 methods}. */
+    private static String count(int n, String noun) { return n + " " + noun + (n == 1 ? "" : "s"); }
+
+    private static String pct(long part, long total) { return total <= 0 ? "" : " (" + Math.round(100.0 * part / total) + "%)"; }
+
+    /** Length of the union of [start, end] intervals (overlaps counted once). */
+    private static long unionMs(List<long[]> iv) {
+        List<long[]> sorted = new ArrayList<>(iv);
+        sorted.sort(java.util.Comparator.comparingLong(x -> x[0]));
+        long sum = 0, curS = -1, curE = -1;
+        for (long[] x : sorted) {
+            if (curE < 0 || x[0] > curE) { if (curE >= 0) sum += curE - curS; curS = x[0]; curE = x[1]; }
+            else curE = Math.max(curE, x[1]);
+        }
+        return curE >= 0 ? sum + curE - curS : 0;
+    }
+
     private static void simpleField(StringBuilder b, String name, String value) {
         b.append("   ").append(String.format("%-9s", name)).append(": ").append(value).append('\n');
     }
 
+    private static final int COL_START = 10, COL_TOOK = 9;
+
     /**
-     * The flow of one call: YOUR methods (class.method, layer, time) and the model / search / tool / HTTP steps they caused,
-     * in time order and indented by who-called-whom. A step is placed under the deepest method that was running when it began.
+     * The flow of one call as a left-aligned table: when it started (offset from the request), how long it took, which layer it belongs to,
+     * then the call itself, indented by who-called-whom. YOUR methods and the model / search / tool / HTTP steps they caused share one
+     * time order; a step is placed under the deepest method that was running when it began.
      */
     private static void simpleFlow(StringBuilder b, TraceStore.TraceDto t, Predicate<String> firstUse, boolean streamed) {
-        record Node(long start, int rank, int depth, String text) {}
+        record Node(long start, int rank, String took, String layer, int depth, String text) {}
         List<Node> nodes = new ArrayList<>();
-        int hidden = 0;
         for (TraceStore.FrameDto f : t.calls()) {
-            if (isInstantAccessor(f)) { hidden++; continue; }
-            String text = shortType(f.type()) + "." + line(f.method(), 80) + layer(f.type()) + "   " + (f.durationMs() < 0 ? "still running" : human(f.durationMs()))
+            String text = shortType(f.type()) + "." + line(f.method(), 80)
                     + (f.returnedStream() ? "   (returned a stream: the real work continues after the method returns)" : "")
                     + (f.error() == null ? "" : "   FAILED: " + clean(f.error(), 160));
-            nodes.add(new Node(f.startMs(), 0, f.depth(), text));
+            nodes.add(new Node(f.startMs(), 0, f.durationMs() < 0 ? "running" : human(f.durationMs()), layer(f.type()), f.depth(), text));
         }
         long stepStart = -1, stepEnd = -1;
         int stepDepth = 0;
@@ -144,13 +244,13 @@ final class ApiJournal {
             boolean http = sp.name().equals("okhttp.requests") || sp.name().equals("http.client.requests");
             long end = sp.startMs() + Math.max(sp.durationMs(), 0);
             boolean sub = http && stepStart >= 0 && sp.startMs() >= stepStart && end <= stepEnd + 5;
-            String row = stepLine(sp, sub);
+            String row = stepLine(sp, sub, false);
             if (row == null) continue;
             int depth;
             if (sub) {
                 depth = stepDepth + 1;
                 String phases = stepIsModel ? phasesRow(stepStart, stepEnd, sp, firstUse, streamed) : null;
-                if (phases != null) nodes.add(new Node(sp.startMs(), 2, depth, phases));
+                if (phases != null) nodes.add(new Node(sp.startMs(), 2, "", "", depth, phases));
             }
             else {
                 depth = 0;
@@ -161,21 +261,32 @@ final class ApiJournal {
                 stepStart = sp.startMs(); stepEnd = end; stepDepth = depth;
                 stepIsModel = sp.name().equals("gen_ai.client.operation");
             }
-            nodes.add(new Node(sp.startMs(), 1, depth, row));
+            nodes.add(new Node(sp.startMs(), 1, sp.durationMs() < 0 ? "running" : human(sp.durationMs()), stepLayer(sp), depth, row));
         }
         nodes.sort(java.util.Comparator.comparingLong(Node::start).thenComparingInt(Node::rank));
-        if (hidden > 0) nodes.add(new Node(Long.MAX_VALUE, 3, 0, "(" + hidden + " instant call" + (hidden == 1 ? "" : "s") + " without parameters hidden; lab.journal.style=detailed shows them)"));
-        boolean first = true;
+        int layerW = nodes.stream().mapToInt(n -> n.layer().length()).max().orElse(0) + 2;   // as wide as the longest tag, so the call column stays aligned
+        layerW = Math.max(layerW, "layer".length() + 2);
+        simpleField(b, "flow", row(layerW, "start", "took", "layer", "call"));
         for (Node n : nodes) {
-            String text = "  ".repeat(Math.min(n.depth(), 12)) + n.text();
-            if (first) { simpleField(b, "flow", text); first = false; }
-            else b.append("   ").append(" ".repeat(11)).append(text).append('\n');
+            String start = n.rank() == 2 ? "" : "+" + human(n.start());
+            b.append("   ").append(" ".repeat(11)).append(row(layerW, start, n.took(), n.layer(), "  ".repeat(Math.min(n.depth(), 12)) + n.text())).append('\n');
         }
     }
 
-    /** Getter-style noise: no parameters, under 1 ms, did not fail. Hidden in the simple style (and counted), shown in the detailed one. */
-    private static boolean isInstantAccessor(TraceStore.FrameDto f) {
-        return f.durationMs() == 0 && f.error() == null && f.method().endsWith("()") && !f.returnedStream();
+    /** One table row: fixed-width columns, left aligned. */
+    private static String row(int layerWidth, String start, String took, String layer, String call) {
+        return String.format("%-" + COL_START + "s%-" + COL_TOOK + "s%-" + layerWidth + "s%s", start, took, layer, call);
+    }
+
+    /** The layer column for a model / search / tool / HTTP step (frames use {@link #layer}). */
+    private static String stepLayer(TraceStore.SpanDto sp) {
+        return switch (sp.name()) {
+            case "gen_ai.client.operation" -> sp.attrs().get("gen_ai.system") == null ? "[model]" : "[model/" + line(sp.attrs().get("gen_ai.system"), 14) + "]";
+            case "okhttp.requests", "http.client.requests" -> "[http]";
+            case "spring.ai.tool" -> "[tool]";
+            case "db.vector.client.operation" -> "[search]";
+            default -> "[step]";
+        };
     }
 
     private static String shortType(String fqcn) {
@@ -184,19 +295,30 @@ final class ApiJournal {
     }
 
     /**
-     * Where a class sits, read from its package: "  [api]", "  [application]" ... in a layered module, or the shared library it comes from
-     * ("  [llm-engines]", "  [plain-llm]", "  [sdk-llm]"), or nothing for flat modules. The library tag comes first: it tells you the call has left
-     * the lesson module and entered the one place that talks to a model.
+     * Where a class sits, as {@code [module/package]}: the module it lives in, then its package under that module.
+     * {@code [llm-fundamentals/api]}, {@code [llm-fundamentals/infrastructure.openai]}, {@code [llm-engines/fallback]}, {@code [plain-llm/engine]}.
+     * A class that sits directly in its module's root package gets just {@code [module]}.
+     * The shared libraries have names of their own (the package {@code llm} is the module {@code llm-engines}).
+     * A class from another code base (only possible when {@code lab.journal.code-packages} lists it) has no module of ours, so it shows its own
+     * package, e.g. {@code [com.acme.billing]}: a blank would read as "unknown", this says exactly where it comes from.
      */
     private static String layer(String fqcn) {
+        final String root = "com.aiengineering.";
         if (fqcn == null) return "";
-        if (fqcn.startsWith("com.aiengineering.llm.")) return "  [llm-engines]";
-        if (fqcn.startsWith("com.aiengineering.plainllm.")) return "  [plain-llm]";
-        if (fqcn.startsWith("com.aiengineering.sdkllm.")) return "  [sdk-llm]";
-        for (String seg : fqcn.split("\\.")) {
-            switch (seg) { case "api", "application", "domain", "infrastructure", "shared" -> { return "  [" + seg + "]"; } default -> { } }
+        if (!fqcn.startsWith(root)) {
+            int dot = fqcn.lastIndexOf('.');
+            return "[" + (dot < 0 ? "default package" : line(fqcn.substring(0, dot), 40)) + "]";
         }
-        return "";
+        String[] seg = fqcn.substring(root.length()).split("\\.");
+        if (seg.length < 2) return "";                      // no module segment, just a class
+        String module = switch (seg[0]) {
+            case "llm" -> "llm-engines";
+            case "plainllm" -> "plain-llm";
+            case "sdkllm" -> "sdk-llm";
+            default -> seg[0].replace('_', '-');
+        };
+        String pkg = String.join(".", java.util.Arrays.copyOfRange(seg, 1, seg.length - 1));   // everything between the module and the class
+        return "[" + line(module, 30) + (pkg.isEmpty() ? "" : "/" + line(pkg, 40)) + "]";
     }
 
     private static void simpleSteps(StringBuilder b, TraceStore.TraceDto t, Predicate<String> firstUse, boolean streamed) {
@@ -232,7 +354,7 @@ final class ApiJournal {
 
     /**
      * Where the time of one model step went, split by the HTTP call inside it:
-     * prepare = Java code before the request leaves, network = the HTTP call, finish = Java code after the reply arrives.
+     * prepare = Java code before the request leaves, api wait = the HTTP call, finish = Java code after the reply arrives.
      * In a streamed call the HTTP step ends when the reply STARTS, so the last part is the stream being read: it is called "streaming".
      * Measured from the step and HTTP timestamps, so it needs no extra instrumentation. Network is not split further
      * (DNS, connect, TLS, server time): the provider client offers no hook for that (see docs/TRACING.md for a profiler recipe).
@@ -244,7 +366,7 @@ final class ApiJournal {
         Map<String, String> a = http.attrs();
         String host = a.getOrDefault("host", a.getOrDefault("client.name", a.getOrDefault("target.host", "?")));
         String first = firstUse.test(host) ? "   (first call to " + line(host, 80) + " since the app started: includes one-time Java warm-up)" : "";
-        return "phases   prepare " + human(prepare) + "  |  network " + human(http.durationMs()) + "  |  " + (streamed ? "streaming " : "finish ") + human(finish) + first;
+        return "phases   prepare " + human(prepare) + "  |  api wait " + human(http.durationMs()) + "  |  " + (streamed ? "streaming " : "finish ") + human(finish) + first;
     }
 
     /** One plain-words line for a step, or null for internal plumbing that would only confuse a learner. */
@@ -273,9 +395,13 @@ final class ApiJournal {
         };
     }
 
-    private static String stepLine(TraceStore.SpanDto sp, boolean sub) {
+    private static String stepLine(TraceStore.SpanDto sp, boolean sub) { return stepLine(sp, sub, true); }
+
+    /** {@code withTime=false} leaves the duration out: the flow table prints it in its own "took" column instead. */
+    private static String stepLine(TraceStore.SpanDto sp, boolean sub, boolean withTime) {
         Map<String, String> a = sp.attrs();
         String time = sp.durationMs() < 0 ? "still running" : human(sp.durationMs());
+        String tm = withTime ? "   " + time : "";
         String err = sp.error() == null ? "" : "   FAILED: " + clean(sp.error(), 160);
         switch (sp.name()) {
             case "gen_ai.client.operation" -> {
@@ -283,18 +409,18 @@ final class ApiJournal {
                 StringBuilder r = new StringBuilder(embed ? "Embedding model " : provider(a) + " ").append(line(a.getOrDefault("gen_ai.request.model", "model"), 60));
                 String engine = engineLabel(a.get("app.llm.engine"), a.get("gen_ai.system"));
                 if (engine != null) r.append("   via ").append(engine);
-                r.append("   ").append(time);
+                r.append(tm);
                 String in = a.get("gen_ai.usage.input_tokens"), out = a.get("gen_ai.usage.output_tokens");
                 if (in != null || out != null) r.append("   ").append(in == null ? "?" : line(in, 12)).append(" in").append(embed ? " tokens" : " / " + (out == null ? "?" : line(out, 12)) + " out tokens");
                 String fin = a.get("gen_ai.response.finish_reasons");
                 if (fin != null && !fin.isBlank()) r.append("   ").append(line(fin.replaceAll("[\\[\\]\"]", "").toLowerCase(java.util.Locale.ROOT), 40));   // providers differ in case (STOP vs stop)
                 return r.append(err).toString();
             }
-            case "db.vector.client.operation" -> { return "Vector search" + (a.containsKey("db.system") ? " (" + line(a.get("db.system"), 30) + ")" : "") + "   " + time + err; }
-            case "spring.ai.tool" -> { return "Tool " + line(a.getOrDefault("spring.ai.tool.definition.name", "?"), 60) + "   " + time + err; }
+            case "db.vector.client.operation" -> { return "Vector search" + (a.containsKey("db.system") ? " (" + line(a.get("db.system"), 30) + ")" : "") + tm + err; }
+            case "spring.ai.tool" -> { return "Tool " + line(a.getOrDefault("spring.ai.tool.definition.name", "?"), 60) + tm + err; }
             case "okhttp.requests", "http.client.requests" -> {
                 String host = a.getOrDefault("host", a.getOrDefault("client.name", a.getOrDefault("target.host", "?")));
-                String status = "   HTTP " + line(a.getOrDefault("status", "?"), 6) + "   " + time + err;
+                String status = "   HTTP " + line(a.getOrDefault("status", "?"), 6) + tm + err;
                 if (sub) return "via " + line(host, 80) + status;
                 String uri = a.get("uri"), method = a.get("method");
                 return "HTTP call " + (method == null ? "" : line(method, 8) + " ") + line(host, 80) + (uri == null || uri.equals("none") ? "" : line(uri, 80)) + status;
@@ -303,10 +429,10 @@ final class ApiJournal {
                 String name = a.getOrDefault("spring.ai.advisor.name", "");
                 boolean plumbing = name.isBlank() || name.equals("call") || name.equals("stream") || name.equals("Tool Calling Advisor")
                         || name.equals("SimpleLoggerAdvisor") || name.equals("PromptCaptureAdvisor");
-                return plumbing ? null : "Advisor " + line(name, 60) + "   " + time + err;
+                return plumbing ? null : "Advisor " + line(name, 60) + tm + err;
             }
             case "spring.ai.chat.client" -> { return null; }   // wrapper around the model step; the model step says it better
-            default -> { return line(sp.name(), 80) + "   " + time + err; }
+            default -> { return line(sp.name(), 80) + tm + err; }
         }
     }
 

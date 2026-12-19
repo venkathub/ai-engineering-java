@@ -2,7 +2,6 @@ package com.aiengineering.trace;
 
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
-import org.slf4j.MDC;
 import org.springframework.util.ClassUtils;
 
 import java.lang.reflect.Method;
@@ -26,35 +25,19 @@ import java.util.function.Supplier;
  */
 final class CodeTracer implements MethodInterceptor {
 
-    private static final ThreadLocal<int[]> DEPTH = ThreadLocal.withInitial(() -> new int[1]);
+    private final CallRecorder recorder;
 
-    private final Supplier<TraceStore> store;
+    CodeTracer(Supplier<TraceStore> store) { this.recorder = new CallRecorder(store); }
 
-    CodeTracer(Supplier<TraceStore> store) { this.store = store; }
+    CodeTracer(CallRecorder recorder) { this.recorder = recorder; }
 
     @Override
     public Object invoke(MethodInvocation inv) throws Throwable {
         Method m = inv.getMethod();
-        String traceId = MDC.get("traceId");
-        TraceStore.Trace trace = traceId == null ? null : store.get().get(traceId);
-        if (trace == null || m.getDeclaringClass() == Object.class) return inv.proceed();
-
+        if (m.getDeclaringClass() == Object.class) return inv.proceed();
         Object target = inv.getThis();
         String type = ClassUtils.getUserClass(target == null ? m.getDeclaringClass() : target.getClass()).getName();
-        int[] depth = DEPTH.get();
-        TraceStore.Frame frame = trace.startFrame(type, signature(m), depth[0]);
-        depth[0]++;
-        long t0 = System.nanoTime();
-        String error = null;
-        try {
-            return inv.proceed();
-        } catch (Throwable e) {
-            error = e.getClass().getSimpleName() + ": " + trim(e.getMessage(), 160);
-            throw e;
-        } finally {
-            depth[0]--;
-            if (frame != null) frame.stop((System.nanoTime() - t0) / 1_000_000, isStream(m.getReturnType()), error);
-        }
+        return recorder.record(type, signature(m), m.getReturnType(), inv::proceed);
     }
 
     /** {@code ask(String,int)}: the name plus parameter types, so overloaded methods can be told apart. Never the values. */
@@ -67,17 +50,5 @@ final class CodeTracer implements MethodInterceptor {
     }
 
     /** True for Flux/Mono/Publisher: the method returns at once and the real work happens while the stream is read. */
-    static boolean isStream(Class<?> type) {
-        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
-            if (c.getName().equals("org.reactivestreams.Publisher")) return true;
-            for (Class<?> i : c.getInterfaces()) if (isStream(i)) return true;
-        }
-        return false;
-    }
-
-    private static String trim(String s, int max) {
-        if (s == null) return "";
-        String one = s.replace('\n', ' ').replace('\r', ' ');
-        return one.length() > max ? one.substring(0, max) + "..." : one;
-    }
+    static boolean isStream(Class<?> type) { return CallRecorder.isStream(type); }
 }
