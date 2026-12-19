@@ -1,0 +1,21 @@
+meta {
+  name: Provider list names the gateways
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{host}}:8082/provider
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.labels.anthropic: eq Claude
+  res.body.labels.openai: eq OpenAI
+}
+
+docs {
+  "available" also lists opencode and aicredits when OPENCODE_API_KEY / AICREDITS_API_KEY are in .env (lab.provider-switch.gateways is true in this module); "labels" holds the names the page's dropdown shows. POST {"provider":"opencode"} sends the whole app there, on any engine. Their automatic prompt cache shows in /cached: the first call reads and writes nothing, the repeat reads about 1,800 tokens.
+}
