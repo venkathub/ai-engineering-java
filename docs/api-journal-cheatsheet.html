@@ -9,10 +9,10 @@
   The example is a REAL entry from module 01 (GET /chat). Keep this file in sync with ApiJournal.java (00-trace-logging).
 -->
 <style>
-  @page { size: A4; margin: 8mm; }
+  @page { size: A4; margin: 6mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 8.8pt/1.28 "Noto Sans", "Segoe UI", Arial, sans-serif; color: #1b1b1b; background: #fff; }
-  .page { width: 194mm; margin: 0 auto; }
+  body { margin: 0; font: 8.6pt/1.26 "Noto Sans", "Segoe UI", Arial, sans-serif; color: #1b1b1b; background: #fff; }
+  .page { width: 214mm; margin: 0 auto; zoom: 0.92; }   /* 214 x 0.92 = 197 mm: the printable width */
   h1 { font-size: 17pt; margin: 0; }
   .sub { color: #555; margin: 1px 0 6px; font-size: 8.6pt; }
   h2 { font-size: 10.2pt; margin: 0 0 4px; padding-bottom: 2px; border-bottom: 2px solid #6d5bd0; }
@@ -20,9 +20,10 @@
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .grid .box { margin-bottom: 0; }
   pre, code { font-family: "JetBrains Mono", "DejaVu Sans Mono", Consolas, monospace; }
-  pre { margin: 0; background: #191a22; color: #e8e8ee; border-radius: 6px; padding: 7px 9px; font-size: 7.3pt; line-height: 1.45; white-space: pre; }
+  pre { margin: 0; background: #191a22; color: #e8e8ee; border-radius: 6px; padding: 7px 9px; font-size: 6.2pt; line-height: 1.32; white-space: pre; }
   code { background: #eeeaf8; border-radius: 3px; padding: 0 3px; font-size: 8.3pt; }
   .n { display: inline-block; min-width: 14px; height: 14px; border-radius: 7px; background: #ffcc4d; color: #1b1b1b; font: 700 7.5pt/14px "Noto Sans", sans-serif; text-align: center; }
+  pre .n { height: 10px; min-width: 10px; border-radius: 5px; font-size: 6.2pt; line-height: 10px; vertical-align: top; }   /* markers must not make code lines taller */
   .k1 { color: #82aaff; } .k2 { color: #c3e88d; } .k3 { color: #ffcb6b; } .k4 { color: #f78c6c; } .k5 { color: #c792ea; } .dim { color: #8a8da6; }
   ol.leg { margin: 5px 0 0; padding: 0; list-style: none; columns: 2; column-gap: 14px; }
   ol.leg li { margin: 0 0 3px; break-inside: avoid; }
@@ -31,34 +32,44 @@
   td:first-child { white-space: nowrap; font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 7.6pt; width: 1%; }
   ul { margin: 0; padding-left: 15px; } li { margin-bottom: 2px; }
   .warn { background: #fff4d6; border-radius: 5px; padding: 3px 6px; margin-top: 4px; }
-  footer { color: #666; font-size: 7.8pt; margin-top: 5px; }
+  footer { color: #666; font-size: 7.4pt; margin-top: 3px; }
 </style>
 </head>
 <body>
 <div class="page">
 
 <h1>API journal: how to read one entry</h1>
-<div class="sub">File: <code>logs/api-journal-MODULE.log</code> &nbsp;|&nbsp; one block per API call &nbsp;|&nbsp; a real entry from module 01 is shown</div>
+<div class="sub">File: <code>logs/api-journal-MODULE.log</code> &nbsp;|&nbsp; one block per API call &nbsp;|&nbsp; a real first call from module 01 (long lines wrapped here)</div>
 
 <div class="box">
 <h2>1. Anatomy of an entry</h2>
-<pre><span class="dim">00:06:47</span>  <span class="k1">&gt;&gt; GET /chat</span>   <span class="k2">200 OK</span>   <span class="k3">4.1 s</span>   <span class="k5">trace 40517765</span>                                  <span class="n">1</span>
-   asked    : <span class="k2">q=Explain what a token is in one sentence</span>                          <span class="n">2</span>
-   flow     : <span class="k1">ChatController.chat(String)</span>  <span class="k5">[api]</span>   <span class="k3">4.1 s</span>                              <span class="n">3</span>
-                <span class="k1">ChatService.ask(String)</span>  <span class="k5">[application]</span>   <span class="k3">4.1 s</span>
-                  <span class="k1">SpringAiLlmChat.complete(ChatRequest)</span>  <span class="k5">[infrastructure]</span>   <span class="k3">4.1 s</span>
-                    <span class="k4">Claude claude-sonnet-5-5</span>   <span class="k5">via Spring AI</span>   <span class="k3">3.9 s</span>   <span class="k2">35 in / 253 out tokens</span>   <span class="k5">end_turn</span>     <span class="n">4</span>
-                      <span class="k4">via api.anthropic.com</span>   <span class="k2">HTTP 200</span>   <span class="k3">3.2 s</span>                     <span class="n">5</span>
-                      <span class="k4">phases</span>   prepare <span class="k3">507 ms</span>  |  network <span class="k3">3.2 s</span>  |  finish <span class="k3">172 ms</span>   <span class="n">6</span>
-   answered : <span class="k2">A token is a small, discrete unit that stands in for something larger, ...</span>   <span class="n">7</span></pre>
+<pre><span class="dim">18:54:55</span>  <span class="k1">&gt;&gt; GET /chat</span>   <span class="k2">200 OK</span>   <span class="k3">4.1 s</span>   <span class="k5">trace b9975a20</span>  <span class="n">1</span>
+   time     : total <span class="k3">4.1 s</span>   |   api wait <span class="k3">3.2 s</span> (79%)   |   library work <span class="k3">0 ms</span> (0%)   |   your code <span class="k3">157 ms</span> (4%)
+             |   cold start <span class="k3">704 ms</span> (17%, first call to api.anthropic.com)   |   1 model call, 1 http call, 5 methods  <span class="n">2</span>
+   engine   : Spring AI (selected)  <span class="n">3</span>
+   asked    : <span class="k2">q=Explain what a token is in one sentence</span>
+   flow     : start     took     layer                           call  <span class="n">4</span>
+              +8 ms     4.1 s    [llm-fundamentals/api]          ChatController.chat(String)
+              +8 ms     4.1 s    [llm-fundamentals/application]    ChatService.ask(String)
+              +9 ms     4.1 s    [llm-engines/fallback]              ModelFallbackLlmChat.complete(ChatRequest)
+              +10 ms    4.1 s    [plain-llm/engine]                    EngineRouter.LlmChat.complete(ChatRequest) -&gt; springai
+              +10 ms    4.1 s    [llm-engines/springai]                  SpringAiLlmChat.complete(ChatRequest)
+              +76 ms    3.9 s    [model/anthropic]                         <span class="k4">Claude claude-sonnet-5-5</span>   <span class="k5">via Spring AI</span>
+                                                                           <span class="k2">35 in / 339 out tokens</span>   <span class="k5">end_turn</span>  <span class="n">5</span>
+              +611 ms   3.2 s    [http]                                      <span class="k4">via api.anthropic.com</span>   HTTP 200  <span class="n">6</span>
+                                                                             <span class="k4">phases</span>   prepare <span class="k3">535 ms</span>  |  api wait <span class="k3">3.2 s</span>  |  finish <span class="k3">169 ms</span>
+                                                                                      (first call to api.anthropic.com since the app started:
+                                                                                       includes one-time Java warm-up)  <span class="n">7</span>
+   answered : <span class="k2">A token is a small, discrete unit that represents something larger, su, ...</span>  <span class="n">8</span></pre>
 <ol class="leg">
 <li><span class="n">1</span> <b>Header</b>: time it finished, HTTP method and address, result, total time, call ID (same as the <code>X-Trace-Id</code> response header; search the console for it).</li>
-<li><span class="n">2</span> <b>asked</b>: what the caller sent (the text after <code>?</code>, or the request body).</li>
-<li><span class="n">3</span> <b>flow</b>: your Java code that ran, top to bottom: <code>Class.method(ParameterTypes)</code> and its layer. Values are never logged.</li>
-<li><span class="n">4</span> <b>Model call</b>: provider and model, <b>which engine served it</b> (<code>via Spring AI</code>, <code>via plain Java</code>, <code>via Anthropic SDK</code> or <code>via OpenAI SDK</code>; modules 01 to 03 can switch at runtime). The provider word is Claude, OpenAI, OpenCode or AICredits, time, tokens you sent (in) and got back (out), and why it stopped.</li>
-<li><span class="n">5</span> <b>Network call</b>: the real HTTPS request under the model line: host, the provider's own status, and its time.</li>
-<li><span class="n">6</span> <b>phases</b>: where the model step's time went: <code>prepare</code> (Java code before the request leaves), <code>network</code> (the call), <code>finish</code> (Java code after the reply; <code>streaming</code> for a stream).</li>
-<li><span class="n">7</span> <b>answered</b>: what came back (a stream is joined into the sentence). On failure this line is <code>failed</code> instead.</li>
+<li><span class="n">2</span> <b>time</b>: where the total went. <code>api wait</code> = HTTP calls to the provider; <code>library work</code> = Spring AI or SDK code inside a step, not waiting; <code>your code</code> = your methods outside any step; <code>cold start</code> = one-time warm-up, only on the first call to a provider after start. They add up to the total. Then the call counts.</li>
+<li><span class="n">3</span> <b>engine / asked</b>: the engine selected when the call arrived (modules 01 to 03 can switch at runtime), and what the caller sent (the text after <code>?</code>, or the body).</li>
+<li><span class="n">4</span> <b>flow</b>: a table. <code>start</code> = offset from the request, <code>took</code> = duration, <code>layer</code> = <code>[module/package]</code> of the class, then <code>Class.method(ParameterTypes)</code>, indented by who called whom. Values are never logged.</li>
+<li><span class="n">5</span> <b>Model call</b>: provider and model, <b>which engine served it</b> (<code>via Spring AI</code>, <code>via plain Java</code>, <code>via Anthropic SDK</code>, <code>via OpenAI SDK</code>), tokens in / out, and why it stopped.</li>
+<li><span class="n">6</span> <b>HTTP call</b>: the real HTTPS request under the model line: host, the provider's own status, and its time.</li>
+<li><span class="n">7</span> <b>phases</b>: where that model step went: <code>prepare</code> (Java before the request leaves), <code>api wait</code> (the call), <code>finish</code> (Java after the reply; <code>streaming</code> for a stream).</li>
+<li><span class="n">8</span> <b>answered</b>: what came back (a stream is joined into the sentence). On failure this line is <code>failed</code> instead.</li>
 </ol>
 </div>
 
@@ -67,10 +78,11 @@
 <h2>2. Reading the flow</h2>
 <ul>
 <li><b>Indent = who called whom.</b> A line under another was called by it.</li>
-<li><b>A parent's time includes its children:</b> the controller's 4.1 s is mostly the 3.9 s model call.</li>
-<li><b>phases:</b> the <i>first</i> call after start pays a one-time Java warm-up (here 507 ms prepare); later calls show about 1 to 6 ms. Measured, not a network delay.</li>
-<li><b>Tokens</b> are what you pay for. <i>Out</i> can exceed the visible answer: hidden reasoning counts too (likely why one sentence cost 253 here).</li>
-<li><b>Tool use:</b> a <code>Tool name</code> line, your method, then a second model call. <b>[layer]</b> tags only show in module 01.</li>
+<li><b>A parent's <code>took</code> includes its children:</b> the controller's 4.1 s is mostly the 3.9 s model call.</li>
+<li><b>cold start:</b> the <i>first</i> call after start pays a one-time Java warm-up (here 704 ms, mostly <code>prepare</code>); later calls show about 1 to 6 ms. Measured, not a network delay.</li>
+<li><b>Tokens</b> are what you pay for. <i>Out</i> can exceed the visible answer: hidden reasoning counts too (likely why one sentence cost 339 here).</li>
+<li><b>Tool use:</b> a <code>[tool]</code> line, your method, then a second model call.</li>
+<li><b>[module/package]:</b> which module and package the class lives in, e.g. <code>[llm-engines/fallback]</code>, <code>[plain-llm/engine]</code>; <code>[model/openai]</code> and <code>[http]</code> mark steps.</li>
 </ul>
 <h2 style="margin-top:6px">Why a model call stopped</h2>
 <table>
@@ -91,38 +103,31 @@
 <tr><td>500 SERVER ERROR</td><td>A bug or failure inside the app.</td></tr>
 <tr><td>502 UPSTREAM FAILED</td><td>The model provider did not answer (timeout or error).</td></tr>
 </table>
-<div class="warn"><b>(streamed)</b> after the time: sent in pieces; written when the stream ends. <b>(N instant calls ... hidden)</b>: getter-style calls skipped.</div>
+<div class="warn"><b>(streamed)</b> after the time: sent in pieces; written when the stream ends.</div>
+<div class="box" style="margin-top:6px">
+<h2>5. Find a call, change the style</h2>
+<ul>
+<li><code>grep -A14 'trace b9975a20' logs/api-journal-*.log</code> (entries start with <code>&gt;&gt;</code>; caller text can never fake one)</li>
+<li>In <code>application.yml</code>: <code>lab.journal.style: detailed</code> (every attribute), <code>lab.journal.trace-code: false</code> (no flow), <code>lab.journal.enabled: false</code> (no file)</li>
+</ul>
+</div>
 </div>
 </div>
 
 <div class="box" style="margin-top:6px">
 <h2>4. When something fails</h2>
-<pre><span class="dim">23:41:11</span>  <span class="k1">&gt;&gt; GET /chat</span>   <span class="k4">400 BAD REQUEST</span>   <span class="k3">2 ms</span>   <span class="k5">trace 0344716a</span>
+<pre><span class="dim">18:54:55</span>  <span class="k1">&gt;&gt; GET /chat</span>   <span class="k4">400 BAD REQUEST</span>   <span class="k3">5 ms</span>   <span class="k5">trace 2df4dda0</span>
+   time     : total 5 ms   |   0 model calls, 0 http calls, 3 methods
+   engine   : Spring AI (selected)
    asked    : q=
-   flow     : ChatController.chat(String)  [api]   0 ms   <span class="k4">FAILED: IllegalArgumentException: Question must be ...</span>
-                ChatService.ask(String)  [application]   0 ms   <span class="k4">FAILED: IllegalArgumentException: Question must be ...</span>
-              ApiExceptionHandler.badInput(RuntimeException)  [api]   0 ms
-   <span class="k4">failed   </span>: {"error":"Question must be 1 to 20000 characters."}</pre>
+   flow     : start     took     layer                           call
+              +1 ms     0 ms     [llm-fundamentals/api]          ChatController.chat(String)   <span class="k4">FAILED: IllegalArgumentException: ...</span>
+              +1 ms     0 ms     [llm-fundamentals/application]    ChatService.ask(String)   <span class="k4">FAILED: IllegalArgumentException: ...</span>
+              +3 ms     0 ms     [labguards]                     ApiExceptionHandler.badInput(RuntimeException)
+   <span class="k4">failed   </span>: {&quot;error&quot;:&quot;Question must be 1 to 20000 characters.&quot;}</pre>
 <div style="margin-top:3px"><b>Read from the bottom:</b> <code>ChatService.ask</code> threw; <code>FAILED:</code> repeats on each method the error passed through; <code>ApiExceptionHandler</code> made the clean 400 answer.</div>
 </div>
 
-<div class="grid">
-<div class="box">
-<h2>5. Find a call</h2>
-<ul>
-<li><code>grep -A12 'trace 40517765' logs/api-journal-*.log</code></li>
-<li>Entries start with <code>&gt;&gt;</code> at the line start; caller text is escaped to one line and can never fake an entry.</li>
-</ul>
-</div>
-<div class="box">
-<h2>6. Settings (<code>application.yml</code>)</h2>
-<ul>
-<li><code>lab.journal.style: detailed</code> long form, every attribute.</li>
-<li><code>lab.journal.trace-code: false</code> no class/method lines.</li>
-<li><code>lab.journal.enabled: false</code> no journal file.</li>
-</ul>
-</div>
-</div>
 
 <footer>Safe by default: secrets shown as [REDACTED]; method arguments and return values are never recorded. Entries can still hold personal data typed by a caller: keep the file private. More: README, section "API journal".</footer>
 </div>

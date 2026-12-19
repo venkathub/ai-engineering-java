@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *       a stream that already produced text is never restarted (the reader would see duplicated words).</li>
  * </ul>
  */
-public final class ModelFallbackOpenAiChat implements OpenAiChat {
+public class ModelFallbackOpenAiChat implements OpenAiChat {
     private final OpenAiChat delegate;
     private final ModelFallback fallback;
 

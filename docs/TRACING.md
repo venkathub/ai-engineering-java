@@ -52,22 +52,33 @@ Code: shared library `00-trace-logging` (auto-configured into every module).
 
 ## Where does the time go? (the `phases` line and a profiler recipe)
 
-Under every model step the API journal shows where its time went:
+Every entry starts with a `time` line that splits the total, and every model step has a `phases` line under it. Both come from a real first call to module 01 (`GET /chat`):
 
 ```
-Claude claude-sonnet-5-5   via plain Java   1.9 s   32 in / 11 out tokens   end_turn
-  via api.anthropic.com   HTTP 200   1.1 s
-  phases   prepare 618 ms  |  network 1.1 s  |  finish 162 ms   (first call to api.anthropic.com since the app started: includes one-time Java warm-up)
+time     : total 4.1 s   |   api wait 3.2 s (79%)   |   library work 0 ms (0%)   |   your code 157 ms (4%)   |   cold start 704 ms (17%, first call to api.anthropic.com)   |   1 model call, 1 http call, 5 methods
+flow     : start     took     layer                           call
+           +10 ms    4.1 s    [llm-engines/springai]                  SpringAiLlmChat.complete(ChatRequest)
+           +76 ms    3.9 s    [model/anthropic]                         Claude claude-sonnet-5-5   via Spring AI   35 in / 339 out tokens   end_turn
+           +611 ms   3.2 s    [http]                                      via api.anthropic.com   HTTP 200
+                                                                          phases   prepare 535 ms  |  api wait 3.2 s  |  finish 169 ms   (first call to api.anthropic.com since the app started: includes one-time Java warm-up)
 ```
+(The flow rows above the model step are left out here: controller, service, fallback and router. See the README for the full entry.)
 
+**The `time` line** (parts add up to the total; overlapping steps are merged):
+- **api wait**: HTTP calls to the provider (DNS, connect, TLS, sending, the server working, the first reply bytes).
+- **library work**: time inside a model, tool or search step that is not waiting: Spring AI or SDK code building the request and reading the reply.
+- **your code**: time outside any step: your own methods and validation.
+- **cold start**: only on the first call to a provider since the app started. The one-time Java warm-up inside that call (prepare plus finish of that call). It is taken out of library work, so nothing is counted twice.
+
+**The `phases` line** splits one model step by its HTTP call:
 - **prepare**: your Java and the AI libraries building the request, before it leaves (model step start to HTTP start).
-- **network**: the HTTP call itself (DNS, connect, TLS, sending, the server working, the first reply bytes).
+- **api wait**: the HTTP call itself.
 - **finish**: Java code after the reply arrived (reading and converting it). In a streamed call this part is called **streaming**: the HTTP step ends when the reply starts, and the rest is the tokens arriving.
-- All three are subtractions of timestamps the trace already holds, so there is no extra overhead.
+- All of it is subtraction of timestamps the trace already holds, so there is no extra overhead. On the first call, `cold start` in the `time` line is the prepare plus finish of that call.
 
 **What was measured (module 01, 2026-12-19, one cold call, Java Flight Recorder at 1 ms sampling):** the first call after start had prepare 534 ms. In that window the request thread was running Java code (152 samples, 124 of them JDK internals such as `java.lang.invoke` lambda and class set-up, 24 in `com.anthropic`) and there was no network traffic. The next calls showed prepare 1 to 6 ms. So the "gap" is one-time Java warm-up, not the network. The first call to each provider pays it once, which is why the journal marks it.
 
-**What the journal cannot split:** the inside of `network` (DNS, TCP connect, TLS, waiting for the model). The Anthropic client builder only accepts interceptors, which cannot see those phases, so no always-on hook is possible without extra dependencies. Use the profiler when you need it. It is built into the JDK, needs no installation, and the socket events hold only host, port, byte counts and times (never headers or bodies):
+**What the journal cannot split:** the inside of `api wait` (DNS, TCP connect, TLS, waiting for the model). The Anthropic client builder only accepts interceptors, which cannot see those phases, so no always-on hook is possible without extra dependencies. Use the profiler when you need it. It is built into the JDK, needs no installation, and the socket events hold only host, port, byte counts and times (never headers or bodies):
 
 ```bash
 # 1. start the module with a flight recording (socket events at 0 ms threshold)

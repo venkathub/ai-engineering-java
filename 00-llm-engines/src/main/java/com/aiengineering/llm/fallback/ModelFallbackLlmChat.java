@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * (or only suggest it, see {@code lab.models.mode}) and retry once. The same idea as {@code ModelFallbackOpenAiChat}; it wraps the engine
  * router, so Spring AI, plain Java and the official SDK are all covered.
  */
-public final class ModelFallbackLlmChat implements LlmChat {
+public class ModelFallbackLlmChat implements LlmChat {
     private final LlmChat delegate;
     private final ModelFallback fallback;
 

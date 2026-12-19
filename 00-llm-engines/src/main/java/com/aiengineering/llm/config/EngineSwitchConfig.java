@@ -25,6 +25,13 @@ class EngineSwitchConfig {
         return engines::current;
     }
 
+    /** Only when the API journal is on the classpath AND running (it supplies the recorder): every routed call then shows in the flow. */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(com.aiengineering.trace.CallRecorder.class)
+    RouterTracing routerTracing(com.aiengineering.trace.CallRecorder recorder) {
+        return new RouterTracing(recorder);
+    }
+
     @Bean
     EngineController engineController(EngineSwitch engines) {
         return new EngineController(engines);

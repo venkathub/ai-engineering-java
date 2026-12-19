@@ -89,11 +89,19 @@ Architecture tests enforce it. In 01, 02 and 03, `ArchitectureTest.modelCallsLiv
 **See it in the API journal.** Every entry in modules 01 to 03 has an `engine   :` line with the engine selected when the call arrived (also for token counting, model lists and the engine endpoint itself; those use the app's direct HTTP client whatever is selected, and the engine endpoint's own entry shows the engine from before the switch). Each model step names the engine that really served it, and the flow shows the adapter class that ran:
 
 ```
-flow     : ExtractionController.extract(ExtractRequest)  [api]
-             InvoiceService.extract(String,boolean)  [application]
-               SchemaPromptStructuredLlm.one(String,String,Class)  [infrastructure]
-                 SdkLlmChat.complete(ChatRequest)
-                   Claude claude-sonnet-5-5   via Anthropic SDK   1.1 s   330 in / 80 out tokens   end_turn
+time     : total 3.1 s   |   api wait 2.4 s (77%)   |   library work 0 ms (0%)   |   your code 45 ms (1%)   |   cold start 658 ms (21%, first call to api.anthropic.com)   |   1 model call, 1 http call, 8 methods
+flow     : start     took     layer                                     call
+           +20 ms    3.1 s    [structured-output/api]                   ExtractionController.extract(ExtractRequest)
+           +20 ms    3.1 s    [structured-output/application]             InvoiceService.extract(String,boolean)
+           +21 ms    3.1 s    [structured-output/application]               ValidatingExtractor.run(String,boolean,Function,Function)
+           +23 ms    3.1 s    [plain-llm/engine]                              EngineRouter.StructuredLlm.one(String,String,Class) -> sdk
+           +24 ms    3.1 s    [structured-output/infrastructure.plain]          SchemaPromptStructuredLlm.one(String,String,Class)
+           +25 ms    3.0 s    [llm-engines/fallback]                              ModelFallbackLlmChat.complete(ChatRequest)
+           +25 ms    3.0 s    [plain-llm/engine]                                    EngineRouter.LlmChat.complete(ChatRequest) -> sdk
+           +25 ms    3.0 s    [llm-engines/sdk]                                       SdkLlmChat.complete(ChatRequest)
+           +27 ms    3.0 s    [model/anthropic]                                         Claude claude-sonnet-5-5   via Anthropic SDK   300 in / 53 out tokens   end_turn
+           +536 ms   2.4 s    [http]                                                      via api.anthropic.com   HTTP 200
+                                                                                          phases   prepare 509 ms  |  api wait 2.4 s  |  finish 149 ms   (first call to api.anthropic.com since the app started: includes one-time Java warm-up)
 ```
 
 Each engine labels its own spans (`plain` and `sdk` in their clients, Spring AI's through a filter in `00-trace-logging`), so a call that bypasses the switch is never mislabelled.
@@ -127,35 +135,50 @@ It never runs on success, and never on a bad key, rate limit, parameter error or
 Every module writes a second log file, separate from the console: **`logs/api-journal-<module name>.log`** (relative to the folder you start the app from, git-ignored; one file per day, the lines carry the time). Each API call is a few lines in plain English, including **which of your classes and methods ran**:
 
 ```
-23:43:47  >> POST /ask   200 OK   3.3 s   trace 433a6fed
+18:55:02  >> POST /ask   200 OK   4.2 s   trace fa346917
+   time     : total 4.2 s   |   api wait 3.1 s (75%)   |   library work 74 ms (2%)   |   your code 316 ms (8%)   |   cold start 658 ms (16%, first call to api.anthropic.com)   |   2 model calls, 2 http calls, 4 methods
    asked    : {"q":"What is the status of order ORD-1001?"}
-   flow     : ToolController.ask(AskRequest)   3.3 s
-                ToolChatService.ask(String)   3.3 s
-                  Claude claude-sonnet-5-5   2.0 s   583 in / 58 out tokens   tool_use
-                    via api.anthropic.com   HTTP 200   1.3 s
-                  Tool getOrderStatus   4 ms
-                  OrderTools.getOrderStatus(String)   0 ms
-                    ToolSafetyPolicy.evaluate(String)   0 ms
-                  Claude claude-sonnet-5-5   1.1 s   654 in / 29 out tokens   end_turn
-                    via api.anthropic.com   HTTP 200   1.0 s
-   answered : {"answer":"Order ORD-1001 has shipped. ..."}
+   flow     : start     took     layer              call
+              +37 ms    4.1 s    [tool-calling]     ToolController.ask(AskRequest)
+              +37 ms    4.1 s    [tool-calling]       ToolChatService.ask(String)
+              +213 ms   2.4 s    [model/anthropic]      Claude claude-sonnet-5-5   via Spring AI   583 in / 58 out tokens   tool_use
+              +714 ms   1.7 s    [http]                   via api.anthropic.com   HTTP 200
+                                                          phases   prepare 501 ms  |  api wait 1.7 s  |  finish 157 ms   (first call to api.anthropic.com since the app started: includes one-time Java warm-up)
+              +2.7 s    6 ms     [tool]                 Tool getOrderStatus
+              +2.7 s    0 ms     [tool-calling]         OrderTools.getOrderStatus(String)
+              +2.7 s    0 ms     [tool-calling]           ToolSafetyPolicy.evaluate(String)
+              +2.7 s    1.5 s    [model/anthropic]      Claude claude-sonnet-5-5   via Spring AI   654 in / 27 out tokens   end_turn
+              +2.8 s    1.4 s    [http]                   via api.anthropic.com   HTTP 200
+                                                          phases   prepare 53 ms  |  api wait 1.4 s  |  finish 15 ms
+   answered : {"answer":"Order ORD-1001 has shipped. Do you need anything else for this order?"}
 ```
 
 The model line also says **which engine served the call** and the provider, e.g. `Claude claude-sonnet-5-5   via plain Java   1.9 s   ...`, `OpenAI gpt-4o-mini   via OpenAI SDK   ...`, `OpenCode deepseek-v4.1-flash   via Spring AI   ...` (labels: `Spring AI`, `plain Java`, `Anthropic SDK`, `OpenAI SDK`; the SDK label follows the provider). Providers: Claude, OpenAI, OpenCode, AICredits. Finish reasons are written in lower case (`stop`, `end_turn`, `tool_use`). Caveat: Spring AI names every OpenAI-shaped call `openai`, so on the `springai` engine an OpenCode or AICredits call reads `OpenAI`; plain and SDK name the gateway. Keys of the form `oc_sk_...` and `sk-live-...` are hidden like the others.
 
-In a layered module (01) each class also carries its layer, e.g. `ChatController.chat(String)  [api]`, `ChatService.ask(String)  [application]`, `GatewayChatProvider.call(String)  [infrastructure]`. Calls that have left the lesson module carry the library they came from instead: `[llm-engines]` (`SpringAiLlmChat`, `PlainLlmChat`, `SdkLlmChat`, the Claude client), `[plain-llm]` (`AnthropicMessages`) and `[sdk-llm]` (`AnthropicSdk`). So a flow reads top to bottom as: lesson code, then the one module that talks to a model, then the HTTP step.
+Each entry starts with a `time` line that says where the total went: `api wait` (HTTP calls to the provider), `library work` (inside a model, tool or search step but not waiting: the Spring AI or SDK code building the request and reading the reply), `your code` (outside any step: your own methods) and, on the first call to a provider since the app started, `cold start` (the one-time warm-up inside that call: class loading, lazy client set-up). Each has its share of the total, and the line ends with how many model calls, HTTP calls and traced methods ran. The parts add up to the total: overlapping steps are merged, and cold start is taken out of library work.
+
+The `flow` is a left-aligned table with four columns:
+
+| Column | Meaning |
+|---|---|
+| `start` | when the call began, as an offset from the start of the request |
+| `took` | how long it ran (a parent includes its children) |
+| `layer` | `[module/package]` of the class, e.g. `[llm-fundamentals/api]`, `[llm-fundamentals/infrastructure.openai]`, `[llm-engines/fallback]`, `[plain-llm/engine]`; a class in a module's root package gets just `[module]` (`[tool-calling]`); a class from another code base (added through `lab.journal.code-packages`) shows its own package, e.g. `[com.acme.billing]`. Steps show `[model/openai]`, `[http]`, `[tool]`, `[search]` |
+| `call` | `Class.method(parameter types)`, indented by who-called-whom |
+
+The layer column is as wide as the longest tag, so the `call` column always lines up. A flow reads top to bottom as: lesson code, then the shared modules that talk to a model (`llm-engines/fallback`, `plain-llm/engine`, `llm-engines/springai`), then the model step and its HTTP call. `EngineRouter.LlmChat.complete(...) -> springai` shows which engine the router picked for that call.
 
 **One-page cheat sheet to print or keep open: [docs/api-journal-cheatsheet.html](docs/api-journal-cheatsheet.html).**
 
-How to read it: **asked** is what the caller sent. **flow** is the path through your code: your methods (class.method(parameter types), time) with the model, embedding, vector-search, tool and HTTP steps they caused, indented by who called whom. **answered** (or **failed**) is what came back; a stream is joined back into the sentence. `trace` is the `X-Trace-Id` response header, so you can match a call to the console lines. When something fails, `FAILED:` appears on every method the exception passed through, then the exception handler.
+How to read it: the header gives the status and the total time. **time** says where that time went (see above). **engine** is the engine selected when the call arrived. **asked** is what the caller sent. **flow** is the path through your code: your methods with the model, embedding, vector-search, tool and HTTP steps they caused, indented by who called whom. **answered** (or **failed**) is what came back; a stream is joined back into the sentence. `trace` is the `X-Trace-Id` response header, so you can match a call to the console lines. When something fails, `FAILED:` appears on every method the exception passed through, then the exception handler.
 
 - **Find a call**: `grep -A12 'trace 433a6fed' logs/api-journal-*.log`. Entries start with `>>` at the beginning of the line; anything a caller typed is escaped onto one line, so it can never fake an entry.
 - **A streamed reply** (`/chat/stream`) is written when the stream really ends, marked `(streamed)`, with the real total time. Methods that return a stream are timed only until they return; the model step that follows is listed at the top level.
 - **Safe by default**: keys, tokens and passwords are replaced by `[REDACTED]`; text is cut (300 characters in this style); request headers are never logged; method arguments and return values are never recorded (class, method name, parameter TYPES and timings only).
-- **Where the time went**: each model step has a `phases` line: `prepare` (Java before the request leaves) | `network` (the HTTP call) | `finish` (Java after the reply; `streaming` for a stream). The first call to each provider is marked, because one-time Java warm-up lands in it (measured: about 0.5 s on the first call, 1 to 6 ms after). Network internals (DNS, connect, TLS, waiting for the model) need the profiler recipe in `docs/TRACING.md`.
-- **Hidden noise**: calls without parameters that took under 1 ms (getters) are hidden in this style and counted in one line. `lab.journal.style: detailed` shows everything: every attribute of every step, full class names, bodies up to `max-body-chars`.
+- **Where the time went**: each model step has a `phases` line: `prepare` (Java before the request leaves) | `api wait` (the HTTP call) | `finish` (Java after the reply; `streaming` for a stream). The first call to each provider is marked, because one-time Java warm-up lands in it (measured: about 0.5 s on the first call, 1 to 6 ms after). The inside of `api wait` (DNS, connect, TLS, waiting for the model) needs the profiler recipe in `docs/TRACING.md`.
+- **Nothing is hidden**: every traced method call is listed, including instant getters (`id()`, `model()`), so the flow is complete. `lab.journal.style: detailed` adds every attribute of every step, full class names, bodies up to `max-body-chars`.
 - **Switches** (in a module's `application.yml`): `lab.journal.enabled` (default `true`), `lab.journal.style` (`simple` default, or `detailed`), `lab.journal.trace-code` (`true`; `false` removes the class and method tracking), `lab.journal.code-packages` (`com.aiengineering`, comma separated), `lab.journal.max-body-chars` (4000), `lab.journal.include-prompt-text` (`false`, detailed style only), `lab.journal.file` (path). The file rolls at 10 MB, keeps 14 days, at most 200 MB.
-- **How the class and method tracking works**: at start-up your own beans (controllers, services, adapters) are wrapped in a thin proxy that notes each call. Limits: a method calling another method of the SAME object (`this.x()`) is not seen; final classes, records, configuration classes and filters are not wrapped; at most 300 calls are kept per request; calls made on threads that do not carry the trace id (some reactive code) are not attributed.
+- **How the class and method tracking works**: at start-up your own beans (controllers, services, adapters) are wrapped in a thin proxy that notes each call. Engine routers (JDK proxies, not beans) report themselves, so the flow shows `EngineRouter.OpenAiChat.call(...) -> springai`; code that Spring cannot wrap can call `CallRecorder.record(type, method, returnType, body)` by hand. Limits: a method calling another method of the SAME object (`this.x()`) is not seen (wrap that step in `CallRecorder.record` if it matters); final classes, records, configuration classes and filters are not wrapped; at most 300 calls are kept per request; calls made on threads that do not carry the trace id (some reactive code) are not attributed.
 - **Other limits**: texts can still contain personal data typed by a caller, so keep the file private and set a retention that fits your rules. Only calls that pass the trace filter are recorded (not `/actuator`, `/trace/*`, `/labkit/*` or static pages). Because the library supplies `logback-spring.xml`, Spring Boot's `logging.file.*` settings are not used; use `lab.journal.file` for the journal. The journal file is created when an app starts, so test runs of modules can leave empty or small `logs/` files (git-ignored).
 
 ## Security notes (read before you deploy or expose anything)

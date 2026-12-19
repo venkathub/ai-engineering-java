@@ -36,7 +36,11 @@ final class CodeTraceBeanPostProcessor implements BeanPostProcessor {
     private final boolean active;
 
     CodeTraceBeanPostProcessor(Supplier<TraceStore> store, List<String> packages, boolean active) {
-        this.tracer = new CodeTracer(store);
+        this(new CallRecorder(store), packages, active);
+    }
+
+    CodeTraceBeanPostProcessor(CallRecorder recorder, List<String> packages, boolean active) {
+        this.tracer = new CodeTracer(recorder);
         this.packages = packages.stream().map(p -> p.endsWith(".") ? p : p + ".").toList();
         this.active = active;
     }

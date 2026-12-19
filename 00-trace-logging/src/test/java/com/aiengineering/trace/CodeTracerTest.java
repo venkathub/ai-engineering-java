@@ -11,6 +11,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /** The tracer must record WHO ran (class, method, nesting) without ever recording values, and without changing behaviour. */
 class CodeTracerTest {
@@ -125,5 +126,26 @@ class CodeTracerTest {
     void signatureShowsAtMostFourParameterTypes() throws Exception {
         assertThat(CodeTracer.signature(SampleBeans.Service.class.getMethod("ask", String.class, int.class))).isEqualTo("ask(String,int)");
         assertThat(CodeTracer.signature(String.class.getMethod("replace", CharSequence.class, CharSequence.class))).isEqualTo("replace(CharSequence,CharSequence)");
+    }
+
+    @Test
+    void aHandWrittenRecordIsNestedUnderTheBeanThatCalledItAndNeverChangesTheResult() throws Throwable {
+        MDC.put("traceId", "t1");
+        var recorder = new CallRecorder(() -> store);
+        Object r = recorder.record("com.x.Outer", "outer()", String.class,
+                () -> recorder.record("com.x.Inner", "inner(String)", String.class, () -> "ok"));
+        assertThat(r).isEqualTo("ok");
+        assertThat(frames()).extracting(TraceStore.FrameDto::method, TraceStore.FrameDto::depth).containsExactly(
+                tuple("outer()", 0), tuple("inner(String)", 1));
+    }
+
+    @Test
+    void aHandWrittenRecordRunsTheCodeWithoutATraceAndRethrowsFailuresUnchanged() {
+        var recorder = new CallRecorder(() -> store);
+        assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> recorder.record("t", "m()", String.class, () -> "x"))).isNull();
+        MDC.put("traceId", "t1");
+        var boom = new IllegalStateException("boom");
+        assertThatThrownBy(() -> recorder.record("t", "m()", String.class, () -> { throw boom; })).isSameAs(boom);
+        assertThat(frames()).singleElement().extracting(TraceStore.FrameDto::error).asString().contains("IllegalStateException: boom");
     }
 }
