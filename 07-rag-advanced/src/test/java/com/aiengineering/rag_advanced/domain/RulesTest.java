@@ -85,7 +85,7 @@ class RulesTest {
         assertThat(p.user().split("</passages>", -1)).hasSize(2);
         assertThat(HelperPrompts.scores("[7, 0]", 2)).containsExactly(7, 0);
         assertThat(HelperPrompts.scores("Passage 1 is good.\n[1, 2]\nFinal: [ 8 ,3 ]", 2)).as("the last complete list wins").containsExactly(8, 3);
-        assertThat(HelperPrompts.scores("[12, 3]", 2)).as("capped at 10").containsExactly(10, 3);
+        assertThat(HelperPrompts.scores("[12, 3]", 2)).as("above the scale that was asked for: not accepted").isNull();
         for (String bad : new String[]{"[7]", "[7, 0, 3]", "[7, x]", "7, 0", "[7.5, 1]", "[-1, 2]", "", "[]"}) {
             assertThat(HelperPrompts.scores(bad, 2)).as(bad).isNull();
         }

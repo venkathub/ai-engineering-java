@@ -85,6 +85,36 @@ class ChunkingTest {
         assertThat(Chunking.split("# Only a title", ChunkStrategy.HEADINGS, WIDE, 200)).isEmpty();
     }
 
+    /** A heading line with a long run of spaces must not send a pattern matcher into endless backtracking. */
+    @Test
+    void aHostileHeadingLineIsReadInLinearTime() {
+        String text = "# a" + " ".repeat(40_000) + "b\nbody";
+        List<Chunking.Section> sections = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> Chunking.sections(text));
+        assertThat(sections).hasSize(1);
+        assertThat(sections.get(0).body()).endsWith("body");
+    }
+
+    /** The heading is put on top of every piece, so an endless "heading" would multiply what is embedded. */
+    @Test
+    void aLineTooLongToBeAHeadingIsBodyTextSoNoPieceGrowsFarBeyondTheChunkSize() {
+        String text = "# " + "T".repeat(30_000) + "\n" + "word ".repeat(1_990);
+        for (ChunkStrategy s : ChunkStrategy.values()) {
+            List<Piece> pieces = Chunking.split(text, s, new ChunkOptions(100, 0), 100);
+            assertThat(pieces).as(s.wire()).allSatisfy(p -> {
+                assertThat(p.text().length()).isLessThanOrEqualTo(100 + Chunking.TITLE_MAX + 1);
+                assertThat(p.context().length()).isLessThanOrEqualTo(100 + Chunking.TITLE_MAX + 1);
+            });
+            assertThat(pieces.stream().mapToInt(p -> p.text().length()).sum()).as("nothing is multiplied").isLessThan(text.length() * 3);
+        }
+        assertThat(Chunking.sections("## " + "x".repeat(Chunking.TITLE_MAX) + "\nbody").get(0).title()).hasSize(Chunking.TITLE_MAX);
+        assertThat(Chunking.sections("## " + "x".repeat(Chunking.TITLE_MAX + 1) + "\nbody").get(0).title()).as("one character more: a line of text, not a heading").isEmpty();
+        assertThat(Chunking.sections("## Tent ##  \nbody").get(0).title()).isEqualTo("Tent");
+        assertThat(Chunking.sections("##\tTent\r\nbody").get(0).title()).isEqualTo("Tent");
+        assertThat(Chunking.sections("## C# basics\nbody").get(0).title()).as("a hash inside the title stays").isEqualTo("C# basics");
+        assertThat(Chunking.sections("####### seven\nbody").get(0).title()).isEmpty();
+        assertThat(Chunking.sections("## ##\nbody").get(0).title()).as("a heading of marks only has no title").isEmpty();
+    }
+
     @Test
     void theStrategyNamesAreParsedAndAnUnknownOneIsRefused() {
         assertThat(ChunkStrategy.names()).containsExactly("fixed", "headings", "parent-child");

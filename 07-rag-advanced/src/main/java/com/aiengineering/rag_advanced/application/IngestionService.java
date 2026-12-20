@@ -67,7 +67,11 @@ public class IngestionService {
         return done;
     }
 
-    /** One ingest at a time: "is this source new, is there room" and the write that follows must not interleave with another ingest. */
+    /**
+     * One ingest at a time: "is this source new, is there room" and the write that follows must not interleave with another ingest.
+     * The document limit is per tenant, and any plain name is a tenant in this lab, so the store as a whole is not capped here.
+     * A real service knows its tenants and meters each one.
+     */
     private synchronized Ingested ingest(String tenant, String source, String text, ChunkStrategy strategy, ChunkOptions options, int childSize) {
         List<Piece> pieces = splitter.split(text, strategy, options, childSize);
         if (pieces.isEmpty()) throw new IllegalArgumentException("The text has headings but nothing under them.");
@@ -82,7 +86,14 @@ public class IngestionService {
         List<StoredChunk> fresh = pieces.stream()
                 .map(p -> new StoredChunk(UUID.randomUUID().toString(), tenant, source, p.index(), p.section(), p.text(), p.context())).toList();
         store.add(fresh);   // embedding happens in here; if it fails, the old version below is untouched
-        if (!old.isEmpty()) store.remove(old.stream().map(StoredChunk::id).toList());
+        if (!old.isEmpty()) {
+            try {
+                store.remove(old.stream().map(StoredChunk::id).toList());
+            } catch (RuntimeException failed) {
+                store.remove(fresh.stream().map(StoredChunk::id).toList());   // do not leave two versions of the document searchable
+                throw failed;
+            }
+        }
         return new Ingested(tenant, source, strategy.wire(), text.length(), fresh.size(), old.size());
     }
 
@@ -96,7 +107,8 @@ public class IngestionService {
         return new DocumentView(tenant, source, chunks.stream().mapToInt(c -> c.text().length()).sum(), chunks);
     }
 
-    public Removed delete(String tenant, String source) {
+    /** Shares the lock with ingest: a delete between its two writes would remove the new version and leave the caller told it was stored. */
+    public synchronized Removed delete(String tenant, String source) {
         List<StoredChunk> chunks = store.chunks(Inputs.tenant(tenant), Inputs.source(source));
         if (!chunks.isEmpty()) store.remove(chunks.stream().map(StoredChunk::id).toList());
         return new Removed(tenant, source, chunks.size());

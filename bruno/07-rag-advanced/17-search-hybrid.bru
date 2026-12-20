@@ -22,6 +22,8 @@ assert {
   res.body.embeddingCalls: eq 1
   res.body.candidates[0].fusedRank: eq 1
   res.body.candidates[1].fusedRank: eq 2
+  res.body.candidates[1].section: eq Spare part NW-3717
+  res.body.candidates[1].number: gt 0
   res.body.used: eq 3
 }
 

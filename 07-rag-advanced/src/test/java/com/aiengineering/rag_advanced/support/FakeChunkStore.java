@@ -22,6 +22,8 @@ import java.util.TreeMap;
  * for the keyword search. The same contract test runs against this and against the real Postgres adapter, which keeps this fake honest.
  */
 public class FakeChunkStore implements ChunkStore {
+    /** Set to make the next remove fail once, as a database error between two writes would. */
+    public RuntimeException failNextRemove;
     private static final Set<String> SMALL = Set.of("the", "a", "an", "of", "to", "is", "are", "do", "i", "you", "how", "what", "for", "in", "on", "and", "or",
             "it", "be", "can", "my", "we", "our", "your", "have", "does", "at", "by", "from", "with", "not", "that", "this", "its", "if", "me", "will");
     private final FakeEmbeddingModel embeddings;
@@ -90,13 +92,18 @@ public class FakeChunkStore implements ChunkStore {
 
     @Override
     public void remove(List<String> ids) {
+        if (failNextRemove != null) {
+            RuntimeException once = failNextRemove;
+            failNextRemove = null;
+            throw once;
+        }
         ids.forEach(id -> {
             held.remove(id);
             vectors.remove(id);
         });
     }
 
-    /** Lower-case words; a code like NW-3717 stays one word, as Postgres keeps it. */
+    /** Lower-case words; a code like NW-3717 stays one word. Postgres splits it into "nw" and "-3717", so there every NW- part matches; the contract pins only what both agree on. */
     static Set<String> words(String text) {
         Set<String> out = new LinkedHashSet<>();
         for (String raw : text.toLowerCase(Locale.ROOT).split("[^a-z0-9-]+")) {

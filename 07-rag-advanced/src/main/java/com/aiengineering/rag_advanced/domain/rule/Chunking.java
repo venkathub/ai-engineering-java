@@ -7,8 +7,6 @@ import com.aiengineering.rag_advanced.domain.model.Piece;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * <b>Rule</b>: the three ways this module cuts a document (see {@link ChunkStrategy}).
@@ -24,7 +22,11 @@ import java.util.regex.Pattern;
  * A text without headings is one section with an empty title, so the last two strategies still work on it.
  */
 public final class Chunking {
-    private static final Pattern HEADING = Pattern.compile("^#{1,6}\\s+(.+?)\\s*#*\\s*$");
+    /**
+     * A heading is put on top of every piece of its section, so its length is limited. A longer line that starts with {@code #} is
+     * ordinary text: otherwise one endless "heading" would be embedded again with every piece.
+     */
+    public static final int TITLE_MAX = 120;
 
     private Chunking() {}
 
@@ -58,10 +60,10 @@ public final class Chunking {
         String title = "";
         StringBuilder body = new StringBuilder();
         for (String line : text.split("\\R", -1)) {
-            Matcher heading = HEADING.matcher(line);
-            if (heading.matches()) {
+            String heading = heading(line);
+            if (heading != null) {
                 if (!body.toString().isBlank()) sections.add(new Section(title, body.toString().strip()));
-                title = heading.group(1).strip();
+                title = heading;
                 body.setLength(0);
             } else {
                 body.append(line).append('\n');
@@ -69,6 +71,24 @@ public final class Chunking {
         }
         if (!body.toString().isBlank()) sections.add(new Section(title, body.toString().strip()));
         return sections;
+    }
+
+    /**
+     * The title when the line is a Markdown heading (one to six {@code #}, a space or tab, then text; closing {@code #} marks are
+     * dropped), otherwise null. Read character by character on purpose: a pattern for this backtracks badly on a line that holds a
+     * long run of spaces, and the line comes from whoever sends the text.
+     */
+    static String heading(String line) {
+        int marks = 0;
+        while (marks < line.length() && line.charAt(marks) == '#') marks++;
+        if (marks < 1 || marks > 6 || marks == line.length()) return null;
+        char after = line.charAt(marks);
+        if (after != ' ' && after != '\t') return null;
+        String title = line.substring(marks).strip();
+        int end = title.length();
+        while (end > 0 && title.charAt(end - 1) == '#') end--;
+        if (end < title.length() && (end == 0 || Character.isWhitespace(title.charAt(end - 1)))) title = title.substring(0, end).strip();   // "## Tent ##", not "## C#"
+        return title.isEmpty() || title.length() > TITLE_MAX ? null : title;
     }
 
     private static String titled(String title, String text) {

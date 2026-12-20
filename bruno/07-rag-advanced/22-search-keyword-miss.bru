@@ -17,6 +17,7 @@ body:json {
 assert {
   res.status: eq 200
   res.body.embeddingCalls: eq 0
+  res.body.candidates[0]: isDefined
   res.body.candidates[0].section: neq Refund policy
 }
 

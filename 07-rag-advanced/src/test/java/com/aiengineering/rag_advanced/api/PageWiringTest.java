@@ -127,7 +127,7 @@ class PageWiringTest {
         assertThat(js).as("the steps on their own").contains("body: {question: $('#q').value, history: earlier()}").contains("body: {question: $('#q').value, count: num('#ecount')}");
         assertThat(js).as("the scoreboard, with and without the model").contains("body: withModel ? {withModel: true} : {}");
         assertThat(js).as("an empty number field sends null, so the server default applies").contains("return v === '' ? null : Number(v);");
-        assertThat(js).contains("'X-Lab-Key'").contains("method: 'DELETE'");
+        assertThat(js).contains("'X-Lab-Key'").contains("method: 'DELETE'").contains("api('/documents/sample', {out: '#dout', method: 'POST'");
     }
 
     @Test
@@ -145,7 +145,7 @@ class PageWiringTest {
         int n = 0;
         while (calls.find()) {
             n++;
-            assertThat(calls.group(1)).as("every button names the box it fills").contains("out");
+            assertThat(calls.group(1)).as("every button names the box it fills").containsPattern("^[^{]*\\{out[:,]");
         }
         assertThat(n).isGreaterThanOrEqualTo(15);
         assertThat(js).as("an OK answer without JSON is an error, not silence").contains("if (r.json == null)");

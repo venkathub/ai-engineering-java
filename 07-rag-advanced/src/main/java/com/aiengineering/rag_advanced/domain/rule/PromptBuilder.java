@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * answer only from them and to cite the numbers, and one agreed sentence for "not in the documents".
  * <ul>
  *   <li><b>What is new here</b>: a passage is the <i>context</i> of a retrieved chunk, which for parent-child chunking is the whole
- *       section, and each passage names its section. Better retrieval changes which passages arrive; the prompt itself stays the same.</li>
+ *       section, and each passage names its source. Better retrieval changes which passages arrive; the prompt itself stays the same.</li>
  *   <li><b>Documents are data</b>: a passage's own {@code </context>} tag and fake passage headers are defused, so the fence cannot be
  *       closed from inside. This lowers the risk of a document giving orders; it does not remove it (module 12).</li>
  * </ul>

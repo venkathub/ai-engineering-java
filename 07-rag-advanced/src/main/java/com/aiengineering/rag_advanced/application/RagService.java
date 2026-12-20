@@ -61,7 +61,7 @@ public class RagService {
         this.defaults = defaults;
     }
 
-    /** Checks every value of a request and fills in the defaults. {@code expand: true} means the configured number of wordings. */
+    /** Checks every value of a request and fills in the defaults. {@code expand} is a number of extra wordings; null or 0 turns it off. */
     public SearchOptions options(String tenant, String source, String question, List<String> history, String mode, Boolean rewrite, Integer expand, Boolean rerank,
                                  Integer topK, Double threshold) {
         return new SearchOptions(Inputs.tenant(tenant), Inputs.sourceFilter(source), Inputs.question(question), Inputs.history(history), SearchMode.parse(mode),

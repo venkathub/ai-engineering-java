@@ -79,6 +79,14 @@ class IngestionServiceTest {
     }
 
     @Test
+    void whenRemovingTheOldVersionFailsTheNewOneIsTakenOutAgain() {
+        w.ingestion.ingestText("acme", "notes", "Opening hours are 9 to 5.", null, null, null, null);
+        ((com.aiengineering.rag_advanced.support.FakeChunkStore) w.store).failNextRemove = new IllegalStateException("database blip");
+        assertThatThrownBy(() -> w.ingestion.ingestText("acme", "notes", "Opening hours are 10 to 6.", null, null, null, null)).hasMessageContaining("database blip");
+        assertThat(w.store.chunks("acme", "notes")).as("one version, not two").extracting(StoredChunk::text).containsExactly("Opening hours are 9 to 5.");
+    }
+
+    @Test
     void theLimitsArePerTenantAndReplacingADocumentIsAlwaysAllowed() {
         for (int i = 1; i <= 8; i++) w.ingestion.ingestText("acme", "doc-" + i, "Text number " + i + ".", null, null, null, null);
         assertThatThrownBy(() -> w.ingestion.ingestText("acme", "doc-9", "One more.", null, null, null, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("8 documents");

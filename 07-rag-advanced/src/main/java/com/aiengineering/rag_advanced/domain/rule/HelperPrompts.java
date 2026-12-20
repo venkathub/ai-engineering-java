@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  *       text) is untrusted. So that text is fenced in tags and the system prompt says to treat it as data.</li>
  *   <li><b>A helper's reply is text, not a result</b>: a model can add a sentence, number its lines or return five scores for six
  *       passages. Every reply is therefore parsed strictly, and when it cannot be read the step is skipped and the retrieval goes on
- *       without it. A helper must never be able to break a search.</li>
+ *       without it. A reply that cannot be read never breaks a search. A helper call that fails (timeout, rate limit) does fail the request.</li>
  * </ul>
  */
 public final class HelperPrompts {
@@ -117,7 +117,12 @@ public final class HelperPrompts {
                     clean = false;
                     break;
                 }
-                found.add(Math.min(10, Integer.parseInt(number)));
+                int score = Integer.parseInt(number);
+                if (score > 10) {   // not the scale that was asked for: do not guess what the model meant
+                    clean = false;
+                    break;
+                }
+                found.add(score);
             }
             if (clean && found.size() == expected) last = found;
         }

@@ -88,7 +88,7 @@ public class Retriever {
                 out += r.outputTokens();
             }
             steps.add(new Step("rewrite", !r.modelCalled() ? "Skipped: there is no history, so nothing to resolve. No model call."
-                    : r.changed() ? "The question was rewritten to stand on its own: " + searched : "The model returned the question unchanged."));
+                    : r.changed() ? "The question was rewritten to stand on its own: " + searched : "The question was kept: the model returned it unchanged, or its reply was empty or longer than " + com.aiengineering.rag_advanced.domain.rule.HelperPrompts.QUERY_MAX + " characters."));
         }
 
         // 2. expand

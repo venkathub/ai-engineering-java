@@ -75,6 +75,10 @@ class PgVectorChunkStoreTest extends ChunkStoreContract {
         store.add(List.of(chunk("acme", "policies", 1, "Refund policy", "Refund policy\nReturns within 45 days for a refund.")));
         String hostile = "acme' OR '1'='1";
         assertThat(store.keyword(hostile, null, "refund", 5)).isEmpty();
+        assertThat(store.vector(hostile, null, "refund", 5)).as("the vector filter is turned into text by Spring AI: this adapter lets only plain names reach it").isEmpty();
+        assertThat(store.vector("acme", "policies' OR 'a'='a", "refund", 5)).isEmpty();
+        assertThat(store.vector("acme\\", null, "refund", 5)).isEmpty();
+        assertThat(store.vector("acme", null, "refund", 5)).hasSize(1);
         assertThat(store.documents(hostile)).isEmpty();
         assertThat(store.chunks(hostile, "policies' OR 'a'='a")).isEmpty();
         assertThat(store.keyword("acme", null, "refund'); DROP TABLE " + TABLE + "; --", 5)).hasSize(1);

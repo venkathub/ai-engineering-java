@@ -18,6 +18,7 @@ assert {
   res.status: eq 200
   res.body.searched: eq How long is its warranty?
   res.body.helperCalls: eq 0
+  res.body.candidates[0]: isDefined
   res.body.candidates[0].section: neq Trailhead 2 tent
 }
 

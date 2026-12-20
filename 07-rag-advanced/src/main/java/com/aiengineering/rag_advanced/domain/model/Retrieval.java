@@ -9,7 +9,7 @@ import java.util.List;
  * @param question           the question as it was asked
  * @param searched           the question as it was searched: different from {@code question} when the rewrite step changed it
  * @param queries            every wording that was searched; more than one when expansion was on
- * @param candidates         every chunk any search returned, used ones first, with its place at each stage
+ * @param candidates         every chunk any search returned, in final order, with its place at each stage
  * @param used               how many passages go into the prompt
  * @param helperCalls        chat-model calls made to retrieve (rewrite, expand, rerank), before any answer is written
  * @param embeddingCalls     embedding calls made for the searches

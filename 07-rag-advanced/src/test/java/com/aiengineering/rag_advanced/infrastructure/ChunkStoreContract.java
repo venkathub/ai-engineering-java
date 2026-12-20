@@ -114,8 +114,20 @@ abstract class ChunkStoreContract {
         assertThat(store.keyword("nobody", null, "refund", 5)).isEmpty();
         assertThat(store.keyword("acme", null, "zebra", 5)).isEmpty();
         assertThat(store.keyword("acme", "parts", "refund", 5)).isEmpty();
+        assertThat(store.keyword("acme", "parts", "tent peg steel", 5)).as("the source filter narrows, it does not empty").extracting(Scored::chunk).containsExactly(peg);
         assertThat(store.keyword("acme", null, "the of and", 5)).as("a question of small words only has nothing to look for").isEmpty();
         assertThat(embeddings.calls).as("no embedding call at all").hasSize(before);
+    }
+
+    /** Word endings are cut once, on both sides the same way. Cutting the question's words twice turns "purchase" into a word no text contains. */
+    @Test
+    void keywordSearchFindsWordsWhoseStemCouldBeCutAgain() {
+        StoredChunk terms = chunk("acme", "terms", 1, "Terms", "Terms\nA purchase needs a license. The warehouse sends a response about your courses.");
+        store.add(List.of(terms));
+        for (String word : List.of("purchase", "license", "warehouse", "response", "courses", "purchases", "Is my purchase covered?")) {
+            assertThat(store.keyword("acme", null, word, 5)).as(word).extracting(Scored::chunk).containsExactly(terms);
+        }
+        assertThat(store.keyword("acme", null, "parent-child", 5)).isEmpty();
     }
 
     @Test

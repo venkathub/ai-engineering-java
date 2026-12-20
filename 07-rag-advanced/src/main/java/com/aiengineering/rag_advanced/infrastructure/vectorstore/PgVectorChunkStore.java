@@ -30,11 +30,15 @@ import java.util.function.Supplier;
  *       joined with "or" and the ranking does the rest.</li>
  *   <li><b>Equal scores are common</b> (six part descriptions that all contain "part" once). They come back in document order, so the same
  *       question gives the same list after the documents were added again; ordering ties by the random row id would not.</li>
- *   <li><b>No value is ever put into SQL text</b>: tenant, source and query are bind parameters; the filter expression is built from
- *       objects, not from a string. Only the table name is text, and it comes from configuration and is checked.</li>
+ *   <li><b>The words are cut to their stems once.</b> {@code plainto_tsquery} does it; its result is then cast to a query, not parsed
+ *       again. Parsing it again would cut the stems a second time ("purchase" to "purchas" to "purcha") and match nothing.</li>
+ *   <li><b>Values and SQL text</b>: in this class's own SQL, tenant, source and query are bind parameters, and the table name comes from
+ *       configuration and is checked. The vector search is different: Spring AI writes the filter value, escaped, into its statement.
+ *       So a tenant or source that is not a plain name (letters, digits, underscore, hyphen) never reaches it; the search is empty.</li>
  *   <li><b>No index on the text here</b>: the full-text vector is computed per row while searching, which is fine for a few hundred
  *       chunks. A real table gets a stored {@code tsvector} column with a GIN index.</li>
- *   <li><b>Database errors</b> become one fixed sentence; a driver's own message names host, table and SQL.</li>
+ *   <li><b>Database errors</b> become one fixed sentence for the caller; a driver's own message names host, table and SQL. The real
+ *       error goes to the server log.</li>
  * </ul>
  */
 @Component
@@ -67,6 +71,7 @@ public class PgVectorChunkStore implements ChunkStore {
 
     @Override
     public List<Scored> vector(String tenant, String source, String query, int k) {
+        if (!ChunkDocuments.plainName(tenant) || (source != null && !ChunkDocuments.plainName(source))) return List.of();
         FilterExpressionBuilder is = new FilterExpressionBuilder();
         Filter.Expression only = source == null ? is.eq(ChunkDocuments.TENANT, tenant).build()
                 : is.and(is.eq(ChunkDocuments.TENANT, tenant), is.eq(ChunkDocuments.SOURCE, source)).build();
@@ -78,7 +83,7 @@ public class PgVectorChunkStore implements ChunkStore {
 
     @Override
     public List<Scored> keyword(String tenant, String source, String query, int k) {
-        String sql = "WITH q AS (SELECT to_tsquery('english', replace(plainto_tsquery('english', ?)::text, ' & ', ' | ')) AS words) "
+        String sql = "WITH q AS (SELECT replace(plainto_tsquery('english', ?)::text, ' & ', ' | ')::tsquery AS words) "
                 + "SELECT id::text AS id, content, metadata->>'source' AS source, (metadata->>'index')::int AS idx, coalesce(metadata->>'section', '') AS section, "
                 + "metadata->>'context' AS context, ts_rank_cd(to_tsvector('english', content), q.words) AS score "
                 + "FROM " + table + ", q WHERE metadata->>'tenant' = ? AND (?::text IS NULL OR metadata->>'source' = ?) "
@@ -119,11 +124,14 @@ public class PgVectorChunkStore implements ChunkStore {
         });
     }
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(PgVectorChunkStore.class);
+
     /** Runs one piece of database work. An embedding failure inside it passes through unchanged; only a database failure is reworded. */
     private static <T> T database(Supplier<T> work) {
         try {
             return work.get();
         } catch (DataAccessException hidden) {
+            LOG.warn("Database call failed", hidden);
             throw new IllegalStateException("The vector database could not be reached or refused the request. Is Postgres running?");
         }
     }

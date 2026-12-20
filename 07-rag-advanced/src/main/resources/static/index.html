@@ -48,7 +48,7 @@
       <div class="err" id="err" hidden></div>
 
       <section data-p="docs" role="tabpanel">
-        <div class="why"><b>Ingest, per tenant.</b> Every chunk is stored with its tenant and its source name. Adding a source again replaces it, for that tenant only. The samples are two made-up shops: <b>northwind</b> (six documents) and <b>globex</b> (one). Their facts are invented, so a right answer can only come from a retrieved chunk. The cost is one embedding call per document. There is no reason to skip this step: nothing else works on an empty store.</div>
+        <div class="why"><b>Ingest, per tenant.</b> Every chunk is stored with its tenant and its source name. Adding a source again replaces it, for that tenant only. A document you add to northwind also changes that shop's search results and its scoreboard. The samples are two made-up shops: <b>northwind</b> (six documents) and <b>globex</b> (one). Their facts are invented, so a right answer can only come from a retrieved chunk. The cost is one embedding call per document. There is no reason to skip this step: nothing else works on an empty store.</div>
         <div class="btns"><button class="btn primary" id="sampleb" type="button">Add the sample documents</button><span class="cost">7 embedding calls: one per document</span></div>
         <div class="row">
           <div><label class="f" for="src">Source name</label><input type="text" id="src" maxlength="64" value="my-notes"></div>
@@ -120,7 +120,7 @@
       <section data-p="score" role="tabpanel" hidden>
         <div class="why"><b>Measure, do not guess.</b> Ten questions for the northwind sample documents are searched under each technique, and the place of the right chunk is recorded. Only retrieval is measured: no answer is written. Measured in one run, right chunk first in: 6 of 10 with vector, 6 with keyword, 7 with hybrid, 8 with hybrid + rewrite, 10 with hybrid + rewrite + rerank. Right chunk in the top three: 8, 8, 10, 10, 10. Your run can differ. These are ten questions written by the author of the documents; a real evaluation needs many questions from real users. The tenant selector is not used here. Add the sample documents first.</div>
         <div class="btns"><button class="btn primary" id="scoreb" type="button">Run the three free techniques</button><span class="cost">about 20 embedding calls, no chat call</span></div>
-        <div class="btns"><button class="btn primary" id="scoremb" type="button">Run all five, with the model</button><span class="cost">about 20 embedding calls + about 12 chat calls; takes around half a minute</span></div>
+        <div class="btns"><button class="btn primary" id="scoremb" type="button">Run all five, with the model</button><span class="cost">about 40 embedding calls + about 12 chat calls; takes around half a minute</span></div>
         <div id="bout"></div>
       </section>
     </div>
@@ -229,7 +229,7 @@ function verdictNodes(a) {
   nodes.push(el('div', 'kv', 'Answer call: ' + a.inputTokens + ' input tokens, ' + a.outputTokens + ' output tokens. Helper calls (' + t.helperCalls + '): ' + t.helperInputTokens + ' input, '
     + t.helperOutputTokens + ' output. Sum: ' + totalTokens(a) + ' tokens in ' + chatCalls(a) + ' chat call(s).'));
   if (a.modelCalled) {
-    if (a.citations.length) nodes.push(el('div', 'good', 'Cites ' + a.citations.map(c => '[' + c.number + '] ' + c.source + ' #' + c.index).join(', ') + '. Every cited number was in the prompt.'));
+    if (a.citations.length) nodes.push(el('div', 'good', 'Cites ' + a.citations.map(c => '[' + c.number + '] ' + c.source + ' #' + c.index).join(', ') + '.' + (a.unknownCitations.length ? '' : ' Every cited number was in the prompt.')));
     else if (!a.saidUnknown) nodes.push(el('div', 'vio', 'The answer cites no passage, so it cannot be traced to a source.'));
     if (a.unknownCitations.length) nodes.push(el('div', 'vio', 'Cites ' + a.unknownCitations.map(n => '[' + n + ']').join(', ') + ', which was never in the prompt: a made-up reference.'));
     if (a.saidUnknown) nodes.push(el('div', 'kv', 'The model was given passages and still said it does not know: they were found but did not hold the answer.'));

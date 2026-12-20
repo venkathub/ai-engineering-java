@@ -74,4 +74,13 @@ class AdaptersTest {
         assertThat(c).isEqualTo(new StoredChunk("x", "", "", 0, "", "Some text.", "Some text."));
         assertThat(ChunkDocuments.toScored(new Document("x", "Some text.", Map.of())).score()).isZero();
     }
+
+    /** Spring AI's advisor fails on two equal queries, and a model may well return the question itself as a "new" wording. */
+    @Test
+    void theFrameworkExpanderNeverHandsOverTheSameWordingTwice() {
+        var q = java.util.List.of(new org.springframework.ai.rag.Query("How long is the warranty?"), new org.springframework.ai.rag.Query(" how long is the WARRANTY? "),
+                new org.springframework.ai.rag.Query("Warranty period?"), new org.springframework.ai.rag.Query("Warranty period?"));
+        assertThat(com.aiengineering.rag_advanced.infrastructure.springai.ModularRagAugmenter.distinct(q)).extracting(org.springframework.ai.rag.Query::text)
+                .containsExactly("How long is the warranty?", "Warranty period?");
+    }
 }

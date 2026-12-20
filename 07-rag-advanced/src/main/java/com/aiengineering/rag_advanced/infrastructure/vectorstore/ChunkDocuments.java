@@ -24,6 +24,13 @@ public final class ChunkDocuments {
 
     private ChunkDocuments() {}
 
+    private static final java.util.regex.Pattern PLAIN = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{1,64}");
+
+    /** True for a value that is safe inside a Spring AI filter expression, which ends up as text in the SQL statement. */
+    public static boolean plainName(String value) {
+        return value != null && PLAIN.matcher(value).matches();
+    }
+
     public static Document toDocument(StoredChunk chunk) {
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put(TENANT, chunk.tenant());

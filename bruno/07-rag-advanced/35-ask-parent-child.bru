@@ -20,6 +20,7 @@ assert {
   res.body.retrieval.candidates[0].number: eq 1
   res.body.retrieval.candidates[0].section: eq Ridgeline 3 tent
   res.body.prompt.user: contains two doors
+  res.body.retrieval.used: lte 2
 }
 
 docs {
