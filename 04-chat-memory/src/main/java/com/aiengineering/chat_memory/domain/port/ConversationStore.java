@@ -22,6 +22,9 @@ public interface ConversationStore {
     /** Adds these turns at the end, together or not at all. */
     void append(ConversationKey key, List<Turn> turns);
 
+    /** Swaps the whole history for these turns, together or not at all. Only a self-managing memory (Spring AI's, which evicts) needs this. */
+    void replace(ConversationKey key, List<Turn> turns);
+
     /** Forgets the conversation. Returns how many turns were removed (0 when there were none). */
     int delete(ConversationKey key);
 

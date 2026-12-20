@@ -34,7 +34,9 @@ class SecurityPolicyTest {
     void conversationsAreGuardedForReadingWritingAndDeletingBecauseTheyHoldWhatUsersSaid() throws Exception {
         var f = filterWithKey();
         assertEquals(401, status(f, "POST", "/conversations/demo-1/messages"));
+        assertEquals(401, status(f, "POST", "/conversations/demo-1/messages/stream"));
         assertEquals(401, status(f, "POST", "/conversations/demo-1/preview"));
+        assertEquals(401, status(f, "POST", "/conversations/demo-1/compare"));
         assertEquals(401, status(f, "GET", "/conversations/demo-1/messages"), "stored chats are private even though reading them costs no tokens");
         assertEquals(401, status(f, "DELETE", "/conversations/demo-1"));
         assertEquals(401, status(f, "GET", "/conversations"));

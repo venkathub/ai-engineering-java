@@ -42,6 +42,12 @@ public class InMemoryConversationStore implements ConversationStore {
     }
 
     @Override
+    public void replace(ConversationKey key, List<Turn> turns) {
+        if (turns.isEmpty()) conversations.remove(key);
+        else conversations.put(key, List.copyOf(turns));
+    }
+
+    @Override
     public int delete(ConversationKey key) {
         List<Turn> removed = conversations.remove(key);
         return removed == null ? 0 : removed.size();

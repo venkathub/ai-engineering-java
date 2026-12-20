@@ -19,8 +19,13 @@ public final class TokenEstimate {
         return text == null || text.isEmpty() ? 0 : (text.length() + CHARS_PER_TOKEN - 1) / CHARS_PER_TOKEN;
     }
 
+    /** One message as it travels: its text plus the framing. */
+    public static int of(Turn turn) {
+        return of(turn.text()) + PER_MESSAGE;
+    }
+
     public static int of(List<Turn> turns) {
-        return turns.stream().mapToInt(t -> of(t.text()) + PER_MESSAGE).sum();
+        return turns.stream().mapToInt(TokenEstimate::of).sum();
     }
 
     public static int of(String system, List<Turn> turns) {

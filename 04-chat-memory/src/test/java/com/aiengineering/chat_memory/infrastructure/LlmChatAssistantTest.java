@@ -42,4 +42,37 @@ class LlmChatAssistantTest {
         assertThat(reply.usage()).isEqualTo(Usage.NONE);
         assertThat(reply.finishReason()).isNull();
     }
+
+    @Test
+    void aStreamPassesTextOnAsItArrivesThenEndsWithTheWholeReply() {
+        var sent = new AtomicReference<ChatRequest>();
+        LlmChat llm = new LlmChat() {
+            @Override public ChatOutcome complete(ChatRequest request) { throw new AssertionError("a stream must not make a blocking call"); }
+            @Override public reactor.core.publisher.Flux<com.aiengineering.llm.chat.StreamChunk> stream(ChatRequest request) {
+                sent.set(request);
+                return reactor.core.publisher.Flux.just(new com.aiengineering.llm.chat.StreamChunk.Text("Hel"), new com.aiengineering.llm.chat.StreamChunk.Text("lo"),
+                        new com.aiengineering.llm.chat.StreamChunk.Usage(12, 3));
+            }
+        };
+        var chunks = new LlmChatAssistant(llm).stream("Be brief.", List.of(Turn.user("hi"), Turn.assistant("yes?"), Turn.user("greet me"))).collectList().block();
+        assertThat(sent.get().messages()).hasSize(3);
+        assertThat(sent.get().system()).isEqualTo("Be brief.");
+        assertThat(chunks).containsExactly(new com.aiengineering.chat_memory.domain.model.ReplyChunk.Text("Hel"), new com.aiengineering.chat_memory.domain.model.ReplyChunk.Text("lo"),
+                new com.aiengineering.chat_memory.domain.model.ReplyChunk.Done(new com.aiengineering.chat_memory.domain.model.Reply("Hello", new Usage(12, 3), null)));
+    }
+
+    @Test
+    void aStreamThatFailsPassesTheFailureOnAndNeverSaysDone() {
+        LlmChat llm = new LlmChat() {
+            @Override public ChatOutcome complete(ChatRequest request) { throw new AssertionError(); }
+            @Override public reactor.core.publisher.Flux<com.aiengineering.llm.chat.StreamChunk> stream(ChatRequest request) {
+                return reactor.core.publisher.Flux.<com.aiengineering.llm.chat.StreamChunk>just(new com.aiengineering.llm.chat.StreamChunk.Text("Hel"))
+                        .concatWith(reactor.core.publisher.Flux.error(new IllegalStateException("connection reset")));
+            }
+        };
+        var seen = new java.util.ArrayList<com.aiengineering.chat_memory.domain.model.ReplyChunk>();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new LlmChatAssistant(llm).stream("s", List.of(Turn.user("hi"))).doOnNext(seen::add).blockLast())
+                .hasMessage("connection reset");
+        assertThat(seen).containsExactly(new com.aiengineering.chat_memory.domain.model.ReplyChunk.Text("Hel"));
+    }
 }

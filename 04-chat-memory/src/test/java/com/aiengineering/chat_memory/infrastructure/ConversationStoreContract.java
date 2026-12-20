@@ -67,4 +67,23 @@ abstract class ConversationStoreContract {
         store().append(ASHA, List.of(Turn.user("q2"), Turn.assistant("a2")));
         assertThat(before).hasSize(2);
     }
+
+    @Test
+    void replaceSwapsTheWholeHistoryOfThatConversationOnly() {
+        store().append(ASHA, List.of(Turn.user("q1"), Turn.assistant("a1"), Turn.user("q2"), Turn.assistant("a2")));
+        store().append(RAVI, List.of(Turn.user("ravi's note"), Turn.assistant("ok")));
+        store().replace(ASHA, List.of(Turn.user("q2"), Turn.assistant("a2")));
+        assertThat(store().history(ASHA)).containsExactly(Turn.user("q2"), Turn.assistant("a2"));
+        assertThat(store().history(RAVI)).hasSize(2);
+        store().append(ASHA, List.of(Turn.user("q3"), Turn.assistant("a3")));
+        assertThat(store().history(ASHA)).extracting(Turn::text).as("later turns still come after the replaced ones").containsExactly("q2", "a2", "q3", "a3");
+    }
+
+    @Test
+    void replacingWithNothingRemovesTheConversation() {
+        store().append(ASHA, List.of(Turn.user("q1"), Turn.assistant("a1")));
+        store().replace(ASHA, List.of());
+        assertThat(store().history(ASHA)).isEmpty();
+        assertThat(store().conversations("asha")).isEmpty();
+    }
 }

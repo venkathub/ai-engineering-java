@@ -56,12 +56,23 @@ public class JdbcConversationStore implements ConversationStore {
 
     @Override
     public void append(ConversationKey key, List<Turn> turns) {
+        tx.executeWithoutResult(status -> insert(key, turns));
+    }
+
+    /** Delete and insert in one transaction: a reader sees the old history or the new one, never an empty or half-written one. */
+    @Override
+    public void replace(ConversationKey key, List<Turn> turns) {
         tx.executeWithoutResult(status -> {
-            for (Turn t : turns) {
-                jdbc.update("insert into chat_memory_turn (user_id, conversation_id, role, content) values (?, ?, ?, ?)",
-                        key.user(), key.id(), t.role().name(), t.text());
-            }
+            jdbc.update("delete from chat_memory_turn where user_id = ? and conversation_id = ?", key.user(), key.id());
+            insert(key, turns);
         });
+    }
+
+    private void insert(ConversationKey key, List<Turn> turns) {
+        for (Turn t : turns) {
+            jdbc.update("insert into chat_memory_turn (user_id, conversation_id, role, content) values (?, ?, ?, ?)",
+                    key.user(), key.id(), t.role().name(), t.text());
+        }
     }
 
     @Override

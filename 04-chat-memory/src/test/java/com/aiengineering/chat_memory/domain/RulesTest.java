@@ -16,9 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The pure rules: the window, the token estimate, the input limits and the conversation key. No Spring, no store, no model. */
-class RulesTest {
+public class RulesTest {
     /** u1 a1 u2 a2 ... : {@code pairs} question-and-answer pairs. */
-    static List<Turn> pairs(int pairs) {
+    public static List<Turn> pairs(int pairs) {
         List<Turn> out = new ArrayList<>();
         for (int i = 1; i <= pairs; i++) {
             out.add(Turn.user("u" + i));
