@@ -1,0 +1,26 @@
+meta {
+  name: Index: an unrelated question still gets K hits
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{host}}:8085/index/faq/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"query": "What is the capital of France?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.hits[2].score: lt 0.3
+  res.body.hits[0].score: lt 0.3
+  res.body.scanned: eq 6
+}
+
+docs {
+  One embedding call for the question. Nothing in the FAQ is about France, yet three texts come back (best score about 0.10): top-K always returns K.
+}

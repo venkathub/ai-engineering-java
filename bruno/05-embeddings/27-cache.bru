@@ -1,0 +1,23 @@
+meta {
+  name: Cache figures (no model call)
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{host}}:8085/cache
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.entries: gt 10
+  res.body.hits: gt 10
+  res.body.misses: gt 10
+  res.body.maxEntries: eq 1000
+}
+
+docs {
+  No model call; the numbers come from the requests above. How many vectors are kept and how many texts were answered without a model call during this folder.
+}

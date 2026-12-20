@@ -1,0 +1,24 @@
+meta {
+  name: A bad index name is refused (free)
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{host}}:8085/index/bad%20name/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"query": "hello"}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains Index name
+}
+
+docs {
+  Free. Names are letters, digits, underscore and hyphen only. No dot: a name must never look like a static file such as notes.js, which the access filter treats differently from an API path.
+}

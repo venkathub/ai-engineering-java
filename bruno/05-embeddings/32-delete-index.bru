@@ -1,0 +1,20 @@
+meta {
+  name: Delete index faq (no model call)
+  type: http
+  seq: 32
+}
+
+delete {
+  url: {{host}}:8085/index/faq
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.removedItems: eq 6
+}
+
+docs {
+  No model call; expects the six texts added above. Leaves the app as this folder found it. The cache keeps its vectors; request 01 empties it.
+}

@@ -1,149 +1,282 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>05 - Embeddings - Playground</title>
+<title>05 Embeddings</title><link rel="stylesheet" href="/labkit/lab.css">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2230;--mut:#667085;--line:#e2e5ea;--acc:#3b5bdb;--ok:#2f9e44;--bad:#e03131;--warn:#e8890c}
-@media(prefers-color-scheme:dark){:root{--bg:#12141a;--card:#1b1f29;--ink:#e8eaf0;--mut:#9aa3b2;--line:#2c3240;--acc:#7c93ff}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-header{padding:1.2rem 1.5rem;border-bottom:1px solid var(--line);background:var(--card)}
-h1{margin:0 0 .2rem;font-size:1.35rem}.sub{color:var(--mut)}
-nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.7rem 1.5rem;border-bottom:1px solid var(--line)}
-nav a{padding:.15rem .55rem;border:1px solid var(--line);border-radius:999px;color:var(--mut);text-decoration:none;font-size:.8rem;background:var(--card)}
-nav a.cur{background:var(--acc);color:#fff;border-color:var(--acc)}
-main{max-width:900px;margin:1rem auto;padding:0 1rem}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:1rem}
-.card h2{margin:0;font-size:1.05rem}.m{font:600 .75rem ui-monospace,monospace;padding:.1rem .4rem;border-radius:4px;background:var(--acc);color:#fff;margin-right:.4rem}
-.path{font-family:ui-monospace,monospace;color:var(--mut);font-size:.85rem}
-.badge{font-size:.7rem;padding:.05rem .45rem;border-radius:999px;border:1px solid var(--line);margin-left:.4rem}
-.badge.free{color:var(--ok);border-color:var(--ok)}.badge.cost{color:var(--warn);border-color:var(--warn)}
-.tip{background:rgba(59,91,219,.08);border-left:3px solid var(--acc);padding:.35rem .6rem;margin:.6rem 0;font-size:.85rem;border-radius:0 6px 6px 0}
-label{display:block;font-size:.8rem;color:var(--mut);margin:.55rem 0 .15rem}
-input[type=text],input[type=number],textarea{width:100%;padding:.45rem .55rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
-textarea{min-height:5.2rem;font-family:ui-monospace,monospace;font-size:.85rem}
-button{margin-top:.7rem;padding:.45rem 1rem;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
-button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc);margin-left:.4rem}
-button:disabled{opacity:.5;cursor:wait}
-pre{margin:.7rem 0 0;padding:.7rem;border-radius:6px;background:var(--bg);border:1px solid var(--line);white-space:pre-wrap;word-break:break-word;max-height:380px;overflow:auto;font-size:.85rem}
-.meta{font-size:.78rem;margin-top:.5rem;color:var(--mut)}.s2{color:var(--ok)}.s4{color:var(--warn)}.s5{color:var(--bad)}
-#health{font-size:.8rem}.up{color:var(--ok)}.down{color:var(--bad)}
-</style></head><body>
-<header><h1>05 - Embeddings</h1><div class="sub">Text becomes a vector; similar meaning = similar vector. Rank sentences by meaning, not keywords.</div>
-<div class="sub" style="margin-top:.4rem">Needs: <b>OPENAI_API_KEY (embeddings)</b> &middot; Port 8085 &middot; <span id="health">checking...</span></div></header>
-<nav id="nav"></nav><main id="main"></main>
-<script>
-const M = {"dir": "05-embeddings", "port": 8085, "title": "05 - Embeddings", "intro": "Text becomes a vector; similar meaning = similar vector. Rank sentences by meaning, not keywords.", "needs": "OPENAI_API_KEY (embeddings)", "requests": [{"id": "similarity", "name": "Rank by meaning", "method": "POST", "path": "/similarity", "desc": "Embeds the query and each sentence, returns cosine scores.", "fields": [{"name": "query", "default": "How do I get my money back?", "type": "text", "in": "b", "label": "query"}, {"name": "corpus", "default": "Our refund policy allows returns within 30 days.\nThe office is closed on public holidays.\nTo reset your password click Forgot Password.\nShipping takes three to five business days.", "type": "lines", "in": "b", "label": "corpus"}], "cost": "embeddings", "body": "json", "kind": "http", "mcp": null, "tip": "No shared keywords with the top hit - that is semantic search.", "asserts": [], "status": 200}, {"id": "embed", "name": "Peek at a vector", "method": "GET", "path": "/embed", "desc": "Dimensions and the first 10 numbers of an embedding.", "fields": [{"name": "text", "default": "hello world", "type": "text", "in": "q", "label": "text"}], "cost": "embeddings", "body": "json", "kind": "http", "mcp": null, "tip": "", "asserts": [], "status": 200}]};
-const MODS = [{"dir": "01-llm-fundamentals", "port": 8081, "title": "01 - LLM Fundamentals"}, {"dir": "02-prompt-engineering", "port": 8082, "title": "02 - Prompt Engineering"}, {"dir": "03-structured-output", "port": 8083, "title": "03 - Structured Output"}, {"dir": "04-chat-memory", "port": 8084, "title": "04 - Chat Memory"}, {"dir": "05-embeddings", "port": 8085, "title": "05 - Embeddings"}, {"dir": "06-rag-basics", "port": 8086, "title": "06 - RAG Basics"}, {"dir": "07-rag-advanced", "port": 8087, "title": "07 - Advanced RAG"}, {"dir": "08-tool-calling", "port": 8088, "title": "08 - Tool Calling"}, {"dir": "09-agents", "port": 8089, "title": "09 - Agents & Workflows"}, {"dir": "10-mcp-server", "port": 8090, "title": "10 - MCP Server"}, {"dir": "11-mcp-client", "port": 8091, "title": "11 - MCP Client"}, {"dir": "12-guardrails-security", "port": 8092, "title": "12 - Guardrails & Security"}, {"dir": "13-evaluation", "port": 8093, "title": "13 - Evaluation"}, {"dir": "14-observability-cost", "port": 8094, "title": "14 - Observability & Cost"}, {"dir": "15-resilience-caching", "port": 8095, "title": "15 - Resilience & Caching"}, {"dir": "16-multimodal", "port": 8096, "title": "16 - Multimodal (Vision)"}, {"dir": "17-multi-provider", "port": 8097, "title": "17 - Multi-Provider"}, {"dir": "18-capstone-support-desk", "port": 8098, "title": "18 - Capstone Support Desk"}];
-const $ = (s, el=document) => el.querySelector(s);
-document.getElementById('nav').innerHTML = MODS.map(m => `<a class="${m.dir===M.dir?'cur':''}" href="http://localhost:${m.port}/" title="${m.title}">${m.dir.split('-')[0]}</a>`).join('');
-fetch('/actuator/health').then(r=>r.json()).then(j=>{const h=$('#health');h.textContent=j.status;h.className=j.status==='UP'?'up':'down'}).catch(()=>{$('#health').textContent='unreachable';$('#health').className='down'});
-let mcpSession = null;
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.tabs button{font:inherit;font-size:13px;border:1px solid var(--line2);background:var(--surface);color:var(--text);border-radius:8px;padding:5px 11px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--core);border-color:var(--core);color:#fff}.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px}.row>div{flex:1 1 130px;min-width:0}.row input,.row select{width:100%;box-sizing:border-box}
+.pre{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--soft);font:12.5px/1.5 var(--mono);white-space:pre;overflow:auto;max-height:300px}
+.vio{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--badbg);color:var(--bad);font-size:13px}.good{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--okbg);color:var(--ok);font-size:13px}
+.kv{font-size:12.5px;color:var(--muted);margin-top:4px}
+.gridwrap{overflow:auto;margin-top:6px}table.grid{border-collapse:collapse;font:12px/1.3 var(--mono)}table.grid th,table.grid td{border:1px solid var(--line2);padding:4px 7px;text-align:right}table.grid th{color:var(--muted);font-weight:600}
+table.grid td.hit{outline:2px solid var(--core);outline-offset:-2px;font-weight:600}
+</style></head>
+<body><div class="lab-wrap">
+<!-- WHAT: embeddings: a text becomes a list of numbers, and texts that mean the same get lists that point the same way.
+     WHY: this is what search by meaning, RAG (module 06), duplicate detection and clustering are built on.
+     WHEN: station 05 on the Core line, after chat memory and before RAG. WHERE: needs OPENAI_API_KEY (Anthropic has no embeddings API); the "free" buttons call no model. -->
+<div class="top"><span class="line-chip" style="background:var(--core)"></span><h1>05 Embeddings</h1>
+  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span class="badge" id="cacheb" hidden></span><span style="flex:1"></span>
+  <button class="btn sm" id="mb" type="button" aria-expanded="false">Course map</button></div>
+<div id="map" hidden></div>
+<div class="grid2">
+  <div class="stack">
+    <div class="card">
+      <div class="row">
+        <div><label class="f" for="model">Embedding model</label><select id="model"></select></div>
+        <div style="flex:3 1 260px"><label class="f" for="q">Question (used by Rank, Shorter vectors and Index)</label><input type="text" id="q" maxlength="2000" value="How do I get my money back?"></div>
+      </div>
+      <label class="f" for="texts">Texts, one per line (used by Rank, Grid, Batch, Shorter vectors and Index)</label><textarea id="texts" rows="6"></textarea>
+      <div class="chips" id="tchips"></div>
+      <div class="why">An embedding call returns numbers, never text. It has input tokens and no output tokens, and it is far cheaper than a chat call. Vectors are cached in this app: asking again for a text it has seen costs nothing.</div>
+      <div role="tablist" class="tabs" aria-label="Concepts" id="tabs"></div>
+      <div class="err" id="err" hidden></div>
 
-function field(req, f) {
-  const id = `${req.id}__${f.name}`;
-  let input;
-  if (f.type === 'area' || f.type === 'lines' || f.type === 'json') input = `<textarea id="${id}"></textarea>`;
-  else if (f.type === 'check') input = `<input type="checkbox" id="${id}">`;
-  else if (f.type === 'file') input = `<input type="file" id="${id}">`;
-  else input = `<input type="${f.type==='number'?'number':'text'}" step="any" id="${id}">`;
-  const hint = f.type==='lines' ? ' (one per line)' : f.type==='json' ? ' (JSON)' : '';
-  return `<label for="${id}">${f.label}${hint}</label>${input}`;
-}
-function val(req, f) {
-  const el = document.getElementById(`${req.id}__${f.name}`);
-  if (f.type === 'check') return el.checked;
-  if (f.type === 'file') return el.files[0] || null;
-  if (f.type === 'lines') return el.value.split('\n').map(s=>s.trim()).filter(Boolean);
-  if (f.type === 'json') return JSON.parse(el.value);
-  if (f.type === 'number') return el.value === '' ? null : Number(el.value);
-  return el.value;
-}
-function render() {
-  $('#main').innerHTML = M.requests.map(req => `
-   <div class="card" id="c_${req.id}">
-    <h2><span class="m">${req.method}</span>${req.name}<span class="badge ${req.cost==='free'?'free':'cost'}">${req.cost==='free'?'free':req.cost+' (costs tokens)'}</span></h2>
-    <div class="path">${req.path}</div><p style="margin:.4rem 0">${req.desc}</p>
-    ${req.tip?`<div class="tip">Try: ${req.tip}</div>`:''}
-    ${req.fields.map(f=>field(req,f)).join('')}
-    <button data-run="${req.id}">Send</button><button class="sec" data-curl="${req.id}">Copy curl</button>
-    <div class="meta" id="m_${req.id}"></div><pre id="o_${req.id}" hidden></pre>
-   </div>`).join('');
-  M.requests.forEach(req => req.fields.forEach(f => {
-    const el = document.getElementById(`${req.id}__${f.name}`);
-    if (f.type==='check') el.checked = !!f.default; else if (f.type!=='file') el.value = f.type==='lines' ? String(f.default) : f.default;
-  }));
-  document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => run(M.requests.find(r=>r.id===b.dataset.run), b));
-  document.querySelectorAll('[data-curl]').forEach(b => b.onclick = () => copyCurl(M.requests.find(r=>r.id===b.dataset.curl)));
-}
-function build(req) {
-  let path = req.path, q = new URLSearchParams(), body = {};
-  const parts = new FormData();
-  for (const f of req.fields) {
-    const v = val(req, f);
-    if (f.in === 'p') path = path.replace(`{${f.name}}`, encodeURIComponent(v));
-    else if (f.in === 'q') { if (v !== null && v !== '') q.append(f.name, v); }
-    else { if (v !== null && v !== '') body[f.name] = v; if (v !== null) parts.append(f.name, f.type==='file'?v:String(v)); }
-  }
-  const url = path + (q.toString() ? '?' + q : '');
-  return {url, body, parts};
-}
-function show(req, status, ms, text) {
-  const m = $('#m_'+req.id), o = $('#o_'+req.id);
-  m.innerHTML = `<span class="s${String(status)[0]}">HTTP ${status}</span> &middot; ${ms} ms`;
-  let shown = text; try { shown = JSON.stringify(JSON.parse(text), null, 2); } catch {}
-  o.textContent = shown; o.hidden = false;
-}
-function sseJson(text) { // MCP answers as SSE ("data: {...}") or plain JSON
-  const line = text.split('\n').find(l => l.startsWith('data:'));
-  return line ? line.slice(5).trim() : text;
-}
-async function mcp(method, params, sessionNeeded=true) {
-  const headers = {'Content-Type':'application/json','Accept':'application/json, text/event-stream'};
-  if (mcpSession) headers['Mcp-Session-Id'] = mcpSession;
-  const res = await fetch('/mcp', {method:'POST', headers, body: JSON.stringify(method.startsWith('notifications/') ? {jsonrpc:'2.0',method,params} : {jsonrpc:'2.0',id:Date.now(),method,params})});
-  const sid = res.headers.get('Mcp-Session-Id'); if (sid) mcpSession = sid;
-  return {res, text: await res.text()};
-}
-async function run(req, btn) {
-  btn.disabled = true; const t0 = performance.now();
+      <section data-p="vec" role="tabpanel">
+        <div class="why"><b>A text becomes a vector.</b> The model returns a fixed number of numbers (the dimensions) whatever the length of the text. No single number means anything on its own; only the direction of the whole list does. Its length is about 1.</div>
+        <label class="f" for="vtext">Text</label><input type="text" id="vtext" maxlength="2000" value="How do I get my money back?">
+        <div class="row">
+          <div><label class="f" for="vdim">Dimensions (empty = the model's own size)</label><input id="vdim" type="number" min="8" max="3072"></div>
+          <div><label class="f"><input type="checkbox" id="vcache" checked> Use the cache</label></div>
+        </div>
+        <div class="btns"><button class="btn primary" id="vecb" type="button">Embed</button><span class="cost">1 embedding call, or none when cached</span></div>
+        <div id="vout"></div>
+      </section>
+
+      <section data-p="cmp" role="tabpanel" hidden>
+        <div class="why"><b>Two texts, three measures.</b> Cosine compares direction (1 = same, 0 = unrelated). Dot also counts length. Euclidean is a distance: lower is closer. Because these vectors have length 1, all three always agree on which text is closer. Keyword overlap is the old way: shared words only.</div>
+        <label class="f" for="ca">Text a</label><input type="text" id="ca" maxlength="2000">
+        <label class="f" for="cb">Text b</label><input type="text" id="cb" maxlength="2000">
+        <div class="chips" id="cchips"></div>
+        <div class="btns"><button class="btn primary" id="cmpb" type="button">Compare</button><span class="cost">1 embedding call for both texts</span></div>
+        <div id="cout"></div>
+        <h2>The same arithmetic on vectors you type</h2>
+        <div class="row">
+          <div><label class="f" for="ha">Vector a (numbers, comma separated)</label><input type="text" id="ha" value="3, 4"></div>
+          <div><label class="f" for="hb">Vector b</label><input type="text" id="hb" value="6, 8"></div>
+        </div>
+        <div class="btns"><button class="btn" id="mathb" type="button">Calculate</button><span class="free">free</span></div>
+        <div id="mout"></div>
+      </section>
+
+      <section data-p="rank" role="tabpanel" hidden>
+        <div class="why"><b>Search by meaning.</b> The question and all texts are embedded in one call, then every text is compared with the question. The last column shows the place each text would have if only shared words counted.</div>
+        <div class="row"><div><label class="f" for="measure">Sort by</label><select id="measure"><option value="cosine">cosine</option><option value="dot">dot</option><option value="euclidean">euclidean (distance)</option></select></div></div>
+        <div class="btns"><button class="btn primary" id="rankb" type="button">Rank the texts</button><span class="cost">1 embedding call; only new texts are paid for</span></div>
+        <div id="rout"></div>
+      </section>
+
+      <section data-p="grid" role="tabpanel" hidden>
+        <div class="why"><b>Every text against every text.</b> The grid shows the cosine similarity of each pair; outlined cells are at or above the threshold. Texts joined that way form a group: near-duplicates with a high threshold, rough topics with a lower one. A good threshold depends on the model, so read the numbers first.</div>
+        <div class="row"><div><label class="f" for="thr">Threshold (cosine, -1 to 1; empty = 0.6)</label><input id="thr" type="number" min="-1" max="1" step="0.05"></div></div>
+        <div class="btns"><button class="btn primary" id="gridb" type="button">Compare all texts</button><span class="cost">1 embedding call</span></div>
+        <div id="gout"></div>
+      </section>
+
+      <section data-p="batch" role="tabpanel" hidden>
+        <div class="why"><b>Batching and caching.</b> One request can carry many texts. Batching saves round trips, not tokens. Caching saves both: the same text with the same model and size always gives the same vector, so it never needs to be paid for twice.</div>
+        <div class="btns"><button class="btn primary" id="batchb" type="button">Embed the texts both ways</button><span class="cost">1 call + 1 call per text (first 20 texts, cache off)</span></div>
+        <div id="bout"></div>
+        <div class="btns"><button class="btn" id="cstat" type="button">Cache figures</button><button class="btn" id="cclear" type="button">Empty the cache</button><span class="free">free</span></div>
+        <div id="cacheout"></div>
+      </section>
+
+      <section data-p="dims" role="tabpanel" hidden>
+        <div class="why"><b>Shorter vectors.</b> The text-embedding-3 models can return fewer numbers. A vector of 256 needs a sixth of the storage of 1536 and compares faster. This ranks the texts at each size and checks the order against the full size.</div>
+        <label class="f" for="sizes">Sizes to try (comma separated, at most 4; the full size is always added)</label><input type="text" id="sizes" value="64, 256, 512">
+        <div class="btns"><button class="btn primary" id="dimb" type="button">Compare sizes</button><span class="cost">1 embedding call per size</span></div>
+        <div id="dout"></div>
+      </section>
+
+      <section data-p="index" role="tabpanel" hidden>
+        <div class="why"><b>A vector index by hand.</b> Indexing embeds the texts once and stores the vectors. Searching embeds only the question and compares it with every stored vector. An index belongs to one model and one size: vectors of another model cannot be compared with it. It lives in memory and is shared by everyone using this app.</div>
+        <div class="row">
+          <div><label class="f" for="iname">Index name</label><input type="text" id="iname" maxlength="64" value="faq"></div>
+          <div><label class="f" for="idim">Dimensions (new index only)</label><input id="idim" type="number" min="8" max="3072"></div>
+          <div><label class="f" for="topk">Top K (empty = 3)</label><input id="topk" type="number" min="1" max="50"></div>
+          <div><label class="f" for="mins">Minimum score (empty = none)</label><input id="mins" type="number" min="-1" max="1" step="0.05"></div>
+        </div>
+        <div class="btns"><button class="btn primary" id="addb" type="button">Add the texts</button><span class="cost">1 embedding call for the new texts</span></div>
+        <div class="btns"><button class="btn primary" id="searchb" type="button">Search with the question</button><span class="cost">1 embedding call for the question</span></div>
+        <div class="btns"><button class="btn" id="showb" type="button">Show this index</button><button class="btn" id="listb" type="button">List all indexes</button><button class="btn" id="delb" type="button">Delete this index</button><span class="free">free</span></div>
+        <div id="iout"></div>
+      </section>
+    </div>
+  </div>
+  <div class="card" id="insp"></div>
+</div>
+</div>
+<script src="/labkit/lab.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const showErr = m => { const e = $('#err'); e.textContent = m || ''; e.hidden = !m; };
+// Access key: only needed when the server runs with LAB_API_KEY. Save it once in the browser console: localStorage.labKey = 'your key'
+const keyHdr = () => { const k = localStorage.getItem('labKey'); return k ? {'X-Lab-Key': k} : {}; };
+fetch('/actuator/health').then(r => r.json()).then(j => { $('#dot').className = 'dot ' + (j.status === 'UP' ? 'up' : 'down'); $('#dt').textContent = j.status === 'UP' ? 'running on :' + location.port : j.status; }).catch(() => { $('#dt').textContent = 'unreachable'; });
+Lab.courseMap($('#map'), '05');
+$('#mb').addEventListener('click', () => { const h = $('#map').hidden; $('#map').hidden = !h; $('#mb').setAttribute('aria-expanded', String(h)); });
+const ins = Lab.inspector($('#insp'));
+
+const TABS = [['vec', 'A vector'], ['cmp', 'Compare two'], ['rank', 'Rank'], ['grid', 'Grid + groups'], ['batch', 'Batch + cache'], ['dims', 'Shorter vectors'], ['index', 'Index + search']];
+TABS.forEach(([id, label], i) => { const b = el('button', '', label); b.type = 'button'; b.role = 'tab'; b.dataset.t = id; b.setAttribute('aria-selected', String(i === 0)); $('#tabs').append(b); });
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; showErr('');
+  document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  document.querySelectorAll('section[data-p]').forEach(s => { s.hidden = s.dataset.p !== b.dataset.t; }); });
+
+const fail = (status, m) => showErr(status === 401 ? m + " In the browser console run: localStorage.labKey = 'your key'" : m);
+// One request. opts.out names the box this call fills: it is emptied first, so a failed call never leaves an older result on screen.
+async function api(url, opts, buttons) {
+  const o = opts || {};
+  showErr(''); (buttons || []).forEach(b => b.disabled = true); ins.busy(); if (o.out) fill(o.out);
+  let r;
   try {
-    const {url, body, parts} = build(req);
-    if (req.kind === 'mcp') {
-      if (!mcpSession && req.mcp.method !== 'initialize') {
-        await mcp('initialize', {protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'playground',version:'1'}});
-        await mcp('notifications/initialized', {});
-      }
-      const params = req.mcp.tool ? {name: req.mcp.tool, arguments: body} : req.mcp.params;
-      const {res, text} = await mcp(req.mcp.method, params);
-      if (req.mcp.method === 'initialize') await mcp('notifications/initialized', {});
-      show(req, res.status, Math.round(performance.now()-t0), sseJson(text) + (mcpSession ? `\n\n(session: ${mcpSession})` : ''));
-    } else if (req.kind === 'stream') {
-      const res = await fetch(url, {headers:{Accept:'text/event-stream'}});
-      const o = $('#o_'+req.id); o.hidden = false; o.textContent = '';
-      const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
-      while (true) { const {done, value} = await rd.read(); if (done) break;
-        buf += dec.decode(value, {stream:true}); const lines = buf.split('\n'); buf = lines.pop();
-        for (const l of lines) if (l.startsWith('data:')) o.textContent += l.slice(5).replace(/^ /,''); else if (l==='') {} }
-      $('#m_'+req.id).innerHTML = `<span class="s${String(res.status)[0]}">HTTP ${res.status}</span> &middot; ${Math.round(performance.now()-t0)} ms (streamed)`;
-    } else {
-      const opt = {method: req.method, headers: {}};
-      if (req.method !== 'GET' && req.body === 'json') { opt.headers['Content-Type']='application/json'; opt.body = JSON.stringify(body); }
-      else if (req.body === 'text') { opt.headers['Content-Type']='text/plain'; opt.body = String(Object.values(body)[0] ?? ''); }
-      else if (req.body === 'multipart') opt.body = parts;
-      const res = await fetch(url, opt); const text = await res.text();
-      show(req, res.status, Math.round(performance.now()-t0), text);
-      const tid = res.headers.get('X-Trace-Id');
-      if (tid) $('#m_'+req.id).innerHTML += ` &middot; trace id <b>${tid}</b> (search it in the IntelliJ console)`;
-    }
-  } catch (e) { show(req, 'ERR', Math.round(performance.now()-t0), String(e)); }
-  btn.disabled = false;
+    const headers = {...keyHdr()}; const init = {method: o.method || (o.body === undefined ? 'GET' : 'POST'), headers};
+    if (o.body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(o.body); }
+    r = await Lab.call(url, init);
+  } catch (e) { showErr('Request failed: ' + e.message); ins.empty(); return null; }
+  finally { (buttons || []).forEach(b => b.disabled = false); refreshCache(); }
+  if (!r.ok) { fail(r.status, (r.json && r.json.error) || ('HTTP ' + r.status)); ins.empty(); return null; }
+  if (r.json == null) { showErr('The server answered HTTP ' + r.status + ' without JSON, so there is nothing to show.'); ins.empty(); return null; }
+  // The trace is extra: a problem loading or drawing it must not hide an answer that arrived.
+  try {
+    const t = await Lab.loadTrace(r.traceId);
+    if (!t) ins.empty('The trace of this call could not be loaded. The answer shown is still the real one.');
+    else if (t.spans && t.spans.length) ins.show(t);
+    else ins.empty('No model call was made: this was a free button, or every vector came from the cache.');
+  } catch (e) { ins.empty('The trace of this call could not be shown. The answer shown is still the real one.'); }
+  return r.json;
 }
-function copyCurl(req) {
-  const {url, body} = build(req); let c = `curl -s -X ${req.method} 'http://localhost:${M.port}${url}'`;
-  if (req.kind === 'mcp') c = '# MCP needs a session; use the page or Bruno collection';
-  else if (req.method !== 'GET' && req.body === 'json') c += ` -H 'Content-Type: application/json' -d '${JSON.stringify(body).replace(/'/g,"'\\''")}'`;
-  else if (req.body === 'text') c += ` -H 'Content-Type: text/plain' -d '${String(Object.values(body)[0]??'').replace(/'/g,"'\\''")}'`;
-  else if (req.body === 'multipart') c += ' -F file=@yourfile  # adjust field name';
-  navigator.clipboard.writeText(c); $('#m_'+req.id).textContent = 'curl copied to clipboard';
+const num = id => { const v = $(id).value.trim(); return v === '' ? undefined : Number(v); };
+const model = () => $('#model').value || undefined;
+const question = () => $('#q').value;
+const lines = () => $('#texts').value.split('\n').map(s => s.trim()).filter(Boolean);
+const numbers = id => $(id).value.split(',').map(s => s.trim()).filter(Boolean).map(Number);
+const f4 = x => Number(x).toFixed(4);
+const cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+const paid = r => r.inputTokens + ' input tokens sent to the model' + (r.cacheHits ? ', ' + r.cacheHits + ' text(s) answered from the cache' : '') + '.';
+// The index routes all start with /index/{name}; the name is checked by the server (letters, digits, underscore, hyphen).
+const idx = suffix => '/index/' + encodeURIComponent($('#iname').value.trim()) + suffix;
+const named = () => { if ($('#iname').value.trim()) return true; showErr('Enter an index name first.'); return false; };
+// Fills a box with fresh content: everything is added as text nodes, so nothing a model or a user typed can become markup.
+const fill = (id, ...nodes) => { const box = $(id); box.replaceChildren(...nodes); return box; };
+async function refreshCache() {
+  try { const r = await fetch('/cache', {headers: keyHdr()}); if (!r.ok) return; const c = await r.json(); const b = $('#cacheb'); b.textContent = 'cache: ' + c.entries + ' vectors, ' + c.hits + ' hits'; b.hidden = false; } catch (e) { /* the badge is a convenience; the Batch + cache tab shows errors */ }
 }
-render();
-</script></body></html>
+
+// ---- shared sample sets
+const SETS = [
+  ['Support FAQ', 'How do I get my money back?', ['Our refund policy allows returns within 30 days', 'Reset your password from the login page', 'Orders ship within two business days', 'You can cancel your subscription at any time', 'Invoices are available under Billing', 'Our offices are open Monday to Friday']],
+  ['Near-duplicates', 'I cannot log in', ['How do I reset my password?', 'I forgot my password, how can I change it?', 'Where can I download my invoice?', 'I need a copy of my bill', 'Do you ship to Canada?', 'What is your refund policy?']],
+  ['Where it goes wrong', 'The food was good', ['The food was good', 'The food was not good', 'The food was bad', 'The meal was tasty', 'Das Essen war gut', 'good', 'INV-2041']]];
+SETS.forEach(([label, q, texts]) => { const c = el('button', 'chip', label); c.type = 'button'; c.addEventListener('click', () => { $('#q').value = q; $('#texts').value = texts.join('\n'); }); $('#tchips').append(c); });
+$('#texts').value = SETS[0][2].join('\n');
+const PAIRS = [
+  ['Same meaning, no shared word', 'How do I get my money back?', 'Our refund policy allows returns within 30 days'],
+  ['Negation', 'I love this product', 'I do not love this product'],
+  ['Two languages', 'Where is the train station?', 'Wo ist der Bahnhof?'],
+  ['Same word, other meaning', 'The bank raised its interest rates', 'We sat on the bank of the river'],
+  ['Unrelated', 'How do I get my money back?', 'Tomatoes need a lot of sun']];
+PAIRS.forEach(([label, a, b]) => { const c = el('button', 'chip', label); c.type = 'button'; c.addEventListener('click', () => { $('#ca').value = a; $('#cb').value = b; }); $('#cchips').append(c); });
+$('#ca').value = PAIRS[0][1]; $('#cb').value = PAIRS[0][2];
+
+// ---- 1 a vector
+$('#vecb').addEventListener('click', async () => {
+  const r = await api('/vector', {out: '#vout', body: {text: $('#vtext').value, model: model(), dimensions: num('#vdim'), cache: $('#vcache').checked}}, [$('#vecb')]); if (!r) return;
+  fill('#vout', el('div', 'pre', 'model        ' + r.model + '\ndimensions   ' + r.dimensions + '\nlength       ' + f4(r.norm) + '   (about 1: the model normalises its vectors)\nstorage      ' + r.bytes + ' bytes  (4 bytes per number)\nfirst ' + r.first.length + '      ' + r.first.map(x => x.toFixed(4)).join('  ') + '  ...'),
+    el('div', 'kv', r.cached ? 'From the cache: no model call, no tokens.' : r.inputTokens + ' input tokens. There are no output tokens: the answer is numbers.'));
+});
+
+// ---- 2 compare two
+const measuresText = r => 'cosine      ' + f4(r.cosine) + '   direction only; higher is closer\ndot         ' + f4(r.dot) + '   direction and length; higher is closer\neuclidean   ' + f4(r.euclidean) + '   a distance; LOWER is closer';
+$('#cmpb').addEventListener('click', async () => {
+  const r = await api('/compare', {out: '#cout', body: {a: $('#ca').value, b: $('#cb').value, model: model()}}, [$('#cmpb')]); if (!r) return;
+  fill('#cout', el('div', 'pre', measuresText(r) + '\nkeywords    ' + f4(r.keywordOverlap) + '   shared words / all words'),
+    el('div', 'kv', r.model + ', ' + r.dimensions + ' dimensions. ' + paid(r)),
+    el('div', r.keywordOverlap === 0 ? 'good' : 'kv', r.keywordOverlap === 0 ? 'No word in common, yet the vectors are compared all the same: meaning does not need shared words.' : 'The texts share words, so a keyword search would also have connected them.'));
+});
+$('#mathb').addEventListener('click', async () => {
+  const r = await api('/math', {out: '#mout', body: {a: numbers('#ha'), b: numbers('#hb')}}, [$('#mathb')]); if (!r) return;
+  fill('#mout', el('div', 'pre', 'length a    ' + f4(r.normA) + '\nlength b    ' + f4(r.normB) + '\n' + measuresText(r)),
+    el('div', 'kv', 'Try 3, 4 against 6, 8: the same direction and twice the length. Cosine stays 1, dot and distance do not.'));
+});
+
+// ---- 3 rank
+$('#rankb').addEventListener('click', async () => {
+  const r = await api('/rank', {out: '#rout', body: {query: question(), texts: lines(), measure: $('#measure').value, model: model()}}, [$('#rankb')]); if (!r) return;
+  const head = '#   cosine   dot      euclid   words    by words   text\n';
+  const rows = r.results.map(x => String(x.rank).padEnd(4) + f4(x.cosine).padEnd(9) + f4(x.dot).padEnd(9) + f4(x.euclidean).padEnd(9) + f4(x.keywordOverlap).padEnd(9) + ('#' + x.keywordRank).padEnd(11) + cut(x.text, 70)).join('\n');
+  const best = r.results[0];
+  fill('#rout', el('div', 'pre', head + rows), el('div', 'kv', 'Sorted by ' + r.measure + ' with ' + r.model + ' (' + r.dimensions + ' dimensions). ' + r.providerCalls + ' model call(s). ' + paid(r)),
+    el('div', best.keywordOverlap === 0 || best.keywordRank !== 1 ? 'good' : 'kv', best.keywordOverlap === 0 ? 'The first text shares no word with the question. A keyword search had nothing to find it by; its "by words" place is only a tie.'
+      : best.keywordRank === 1 ? 'Shared words alone would have picked the same first text here.' : 'By shared words the first text would have been at place ' + best.keywordRank + ': meaning found what keywords missed.'));
+});
+
+// ---- 4 grid + groups
+$('#gridb').addEventListener('click', async () => {
+  const r = await api('/groups', {out: '#gout', body: {texts: lines(), threshold: num('#thr'), model: model()}}, [$('#gridb')]); if (!r) return;
+  const table = el('table', 'grid'); const head = el('tr'); head.append(el('th', '', ''));
+  r.texts.forEach((t, i) => head.append(el('th', '', 'T' + (i + 1)))); table.append(head);
+  r.matrix.forEach((row, i) => { const tr = el('tr'); tr.append(el('th', '', 'T' + (i + 1)));
+    row.forEach((v, j) => { const td = el('td', i !== j && v >= r.threshold ? 'hit' : '', v.toFixed(2)); td.style.background = 'color-mix(in srgb, var(--core) ' + Math.round(Math.max(0, Math.min(1, v)) * 45) + '%, transparent)'; td.title = r.texts[i] + '  |  ' + r.texts[j]; tr.append(td); });
+    table.append(tr); });
+  const wrap = el('div', 'gridwrap'); wrap.append(table);
+  fill('#gout', wrap, el('div', 'pre', r.texts.map((t, i) => ('T' + (i + 1)).padEnd(5) + t).join('\n')),
+    el('h2', '', r.groups.length + ' group(s) at threshold ' + r.threshold),
+    el('div', 'pre', r.groups.map((g, i) => 'group ' + (i + 1) + (g.length === 1 ? '  (alone)' : '') + '\n' + g.map(t => '   ' + t).join('\n')).join('\n')),
+    el('div', 'kv', 'Closest pair (' + f4(r.closest.cosine) + '): "' + cut(r.closest.a, 60) + '"  and  "' + cut(r.closest.b, 60) + '". ' + r.pairs.length + ' pair(s) at or above the threshold. ' + paid(r)));
+});
+
+// ---- 5 batch + cache
+$('#batchb').addEventListener('click', async () => {
+  const r = await api('/batch', {out: '#bout', body: {texts: lines().slice(0, 20), model: model()}}, [$('#batchb')]); if (!r) return;
+  const line = (name, c) => name.padEnd(22) + String(c.providerCalls).padEnd(10) + (c.millis + ' ms').padEnd(12) + c.inputTokens;
+  fill('#bout', el('div', 'pre', ''.padEnd(22) + 'requests'.padEnd(10) + 'time'.padEnd(12) + 'input tokens\n' + line('one request for all', r.batched) + '\n' + line('one request per text', r.oneByOne)),
+    el('div', r.sameVectors ? 'good' : 'vio', r.texts + ' texts. ' + (r.sameVectors ? 'Both ways gave the same vectors. The difference is the number of round trips, and with it the time.' : 'The vectors differed between the two ways, which is not expected.')));
+});
+const drawCache = c => fill('#cacheout', el('div', 'pre', 'vectors kept   ' + c.entries + ' of at most ' + c.maxEntries + '\nhits           ' + c.hits + '   texts answered without a model call\nmisses         ' + c.misses + '   texts that had to be embedded'));
+$('#cstat').addEventListener('click', async () => { const r = await api('/cache', {out: '#cacheout'}, [$('#cstat')]); if (r) drawCache(r); });
+$('#cclear').addEventListener('click', async () => { const r = await api('/cache', {out: '#cacheout', method: 'DELETE'}, [$('#cclear')]); if (r) drawCache(r); });
+
+// ---- 6 shorter vectors
+$('#dimb').addEventListener('click', async () => {
+  const r = await api('/dimensions', {out: '#dout', body: {query: question(), texts: lines(), sizes: numbers('#sizes'), model: model()}}, [$('#dimb')]); if (!r) return;
+  const head = 'size    bytes   top score   same first   same order   first text\n';
+  const rows = r.rows.map(x => String(x.dimensions).padEnd(8) + String(x.bytesPerVector).padEnd(8) + f4(x.topScore).padEnd(12) + (x.sameTopAsFull ? 'yes' : 'NO').padEnd(13) + (x.sameOrderAsFull ? 'yes' : 'NO').padEnd(13) + cut(x.order[0], 50)).join('\n');
+  const worst = r.rows.find(x => !x.sameTopAsFull);
+  fill('#dout', el('div', 'pre', head + rows), el('div', 'kv', r.model + ', full size ' + r.fullDimensions + '. "same" compares each size with the full size on THESE texts; it is not a general guarantee.'),
+    el('div', worst ? 'vio' : 'good', worst ? 'At ' + worst.dimensions + ' dimensions a different text came first: too short for these texts.' : 'Every size put the same text first. Scores change with the size, so a threshold chosen at one size does not carry over to another.'));
+});
+
+// ---- 7 index + search
+$('#addb').addEventListener('click', async () => {
+  if (!named()) return;
+  const r = await api(idx('/items'), {out: '#iout', body: {texts: lines(), model: model(), dimensions: num('#idim')}}, [$('#addb')]); if (!r) return;
+  fill('#iout', el('div', 'good', r.added + ' text(s) added to "' + r.index + '", ' + r.skippedDuplicates + ' already there. It now holds ' + r.items + ' vectors of ' + r.model + ' with ' + r.dimensions + ' dimensions.'), el('div', 'kv', paid(r)));
+});
+$('#searchb').addEventListener('click', async () => {
+  if (!named()) return;
+  const r = await api(idx('/search'), {out: '#iout', body: {query: question(), topK: num('#topk'), minScore: num('#mins')}}, [$('#searchb')]); if (!r) return;
+  fill('#iout', el('div', 'pre', r.hits.length ? 'score    text\n' + r.hits.map(h => f4(h.score).padEnd(9) + cut(h.text, 80)).join('\n') : '(no hits)'),
+    el('div', 'kv', 'Compared the question with all ' + r.scanned + ' stored vector(s); kept at most ' + r.topK + (r.minScore > -1 ? ' with a score of at least ' + r.minScore : '') + '. ' + paid(r)),
+    el('div', 'kv', r.scanned === 0 ? 'The index is empty or does not exist, so nothing was embedded. Add the texts first.' : r.hits.length === 0 ? 'Nothing reached the minimum score. That is the useful answer when nothing relevant is stored.' : 'Without a minimum score a search always returns K texts, even when none is relevant.'));
+});
+$('#showb').addEventListener('click', async () => {
+  if (!named()) return;
+  const r = await api(idx(''), {out: '#iout'}, [$('#showb')]); if (!r) return;
+  fill('#iout', el('div', 'kv', r.info.items ? '"' + r.info.name + '": ' + r.info.items + ' vectors of ' + r.info.model + ', ' + r.info.dimensions + ' dimensions, ' + r.info.bytes + ' bytes of numbers.' : '"' + r.info.name + '" is empty or does not exist. That is not an error.'),
+    el('div', 'pre', r.texts.length ? r.texts.map((t, i) => String(i + 1).padEnd(4) + t).join('\n') : '(none)'));
+});
+$('#listb').addEventListener('click', async () => {
+  const r = await api('/index', {out: '#iout'}, [$('#listb')]); if (!r) return;
+  fill('#iout', el('div', 'pre', r.length ? 'name'.padEnd(24) + 'model'.padEnd(26) + 'size'.padEnd(8) + 'items\n' + r.map(i => cut(i.name, 22).padEnd(24) + i.model.padEnd(26) + String(i.dimensions).padEnd(8) + i.items).join('\n') : '(no indexes)'));
+});
+$('#delb').addEventListener('click', async () => {
+  if (!named()) return;
+  const r = await api(idx(''), {out: '#iout', method: 'DELETE'}, [$('#delb')]); if (!r) return;
+  fill('#iout', el('div', 'good', r.removedItems + ' vector(s) removed with index "' + r.index + '". Deleting again is not an error.'));
+});
+
+api('/settings', {}).then(r => { if (!r) return; Object.entries(r.models).forEach(([name, size]) => { const o = el('option', '', name + ' (' + size + ' dimensions)'); o.value = name; o.selected = name === r.defaultModel; $('#model').append(o); }); });
+</script>
+</body></html>

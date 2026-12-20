@@ -1,0 +1,27 @@
+meta {
+  name: A shorter vector: 256 dimensions
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{host}}:8085/vector
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "How do I get my money back?", "dimensions": 256}
+}
+
+assert {
+  res.status: eq 200
+  res.body.dimensions: eq 256
+  res.body.bytes: eq 1024
+  res.body.cached: eq false
+  res.body.inputTokens: gt 0
+}
+
+docs {
+  One embedding call. The same text at another size is another vector, so the cache does not answer it. 1024 bytes instead of 6144.
+}

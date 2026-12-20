@@ -1,0 +1,24 @@
+meta {
+  name: An empty list is refused (free)
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{host}}:8085/rank
+  body: json
+  auth: none
+}
+
+body:json {
+  {"query": "hello", "texts": []}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains 1 to 50
+}
+
+docs {
+  Free. Lists hold 1 to 50 texts of at most 2000 characters: every limit is also a cost limit.
+}

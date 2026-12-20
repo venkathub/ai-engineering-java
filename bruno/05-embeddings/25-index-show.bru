@@ -1,0 +1,23 @@
+meta {
+  name: Index: what it holds (no model call)
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{host}}:8085/index/faq
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.info.items: eq 6
+  res.body.info.dimensions: eq 1536
+  res.body.info.bytes: eq 36864
+  res.body.texts[0]: contains refund
+}
+
+docs {
+  No model call; needs the index built by the requests above. Six vectors of 1536 numbers at 4 bytes each: 36864 bytes for six short sentences.
+}

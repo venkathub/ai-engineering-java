@@ -1,0 +1,26 @@
+meta {
+  name: The same text again comes from the cache
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{host}}:8085/vector
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "How do I get my money back?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.cached: eq true
+  res.body.inputTokens: eq 0
+  res.body.dimensions: eq 1536
+}
+
+docs {
+  No model call this time: in the journal CachedEmbedder.embed has no line under it and the header says 0 model calls. Same text + same model + same size = same vector.
+}

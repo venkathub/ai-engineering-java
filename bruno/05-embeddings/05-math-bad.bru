@@ -1,0 +1,24 @@
+meta {
+  name: Vectors of different sizes cannot be compared (free)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{host}}:8085/math
+  body: json
+  auth: none
+}
+
+body:json {
+  {"a": [1], "b": [1, 2]}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains same number of dimensions
+}
+
+docs {
+  Free. A 400. The same rule is why vectors from two embedding models can never be compared.
+}

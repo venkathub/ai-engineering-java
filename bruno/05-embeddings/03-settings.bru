@@ -1,0 +1,23 @@
+meta {
+  name: Settings (free)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{host}}:8085/settings
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.defaultModel: eq text-embedding-3-small
+  res.body.models.text-embedding-3-large: eq 3072
+  res.body.measures[0]: eq cosine
+  res.body.maxTexts: eq 50
+}
+
+docs {
+  Free. The models a request may choose with their vector sizes, and the limits. Readable without the access key.
+}

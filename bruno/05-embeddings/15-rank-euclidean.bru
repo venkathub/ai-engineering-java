@@ -1,0 +1,28 @@
+meta {
+  name: The same ranking by distance, answered from the cache
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{host}}:8085/rank
+  body: json
+  auth: none
+}
+
+body:json {
+  {"query": "How do I get my money back?", "texts": ["Our refund policy allows returns within 30 days", "Reset your password from the login page", "Orders ship within two business days", "You can cancel your subscription at any time", "Invoices are available under Billing", "Our offices are open Monday to Friday"], "measure": "euclidean"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.results[0].text: contains refund
+  res.body.providerCalls: eq 0
+  res.body.cacheHits: eq 7
+  res.body.inputTokens: eq 0
+  res.body.measure: eq euclidean
+}
+
+docs {
+  No model call: all seven vectors are cached. Sorted by distance (lower is closer) the order is the same as by cosine, because these vectors have length 1.
+}

@@ -1,0 +1,29 @@
+meta {
+  name: A text becomes a vector
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{host}}:8085/vector
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "How do I get my money back?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.dimensions: eq 1536
+  res.body.bytes: eq 6144
+  res.body.inputTokens: gt 0
+  res.body.cached: eq false
+  res.body.norm: gt 0.99
+  res.body.first[7]: isNumber
+}
+
+docs {
+  One embedding call (8 input tokens, no output tokens). 1536 numbers, 6144 bytes, length about 1. In the journal: EmbeddingController.vector -> EmbeddingService.vector -> CachedEmbedder.embed -> SpringAiEmbedder.embed -> Embedding model.
+}

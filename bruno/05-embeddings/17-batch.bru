@@ -1,0 +1,28 @@
+meta {
+  name: One request for all texts, or one request each
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{host}}:8085/batch
+  body: json
+  auth: none
+}
+
+body:json {
+  {"texts": ["Our refund policy allows returns within 30 days", "Reset your password from the login page", "Orders ship within two business days"]}
+}
+
+assert {
+  res.status: eq 200
+  res.body.batched.providerCalls: eq 1
+  res.body.oneByOne.providerCalls: eq 3
+  res.body.sameVectors: eq true
+  res.body.batched.inputTokens: gt 0
+  res.body.texts: eq 3
+}
+
+docs {
+  Four embedding calls, cache off on purpose: the texts are paid for twice. The journal shows SpringAiEmbedder.embed once with three texts, then three times with one. Same tokens, same vectors, more round trips.
+}

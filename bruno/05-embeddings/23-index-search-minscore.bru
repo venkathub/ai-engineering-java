@@ -1,0 +1,27 @@
+meta {
+  name: Index: a minimum score turns that into no hits
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{host}}:8085/index/faq/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"query": "What is the capital of France?", "minScore": 0.25}
+}
+
+assert {
+  res.status: eq 200
+  res.body.hits[0]: isUndefined
+  res.body.scanned: eq 6
+  res.body.minScore: eq 0.25
+  res.body.cacheHits: eq 1
+}
+
+docs {
+  No model call (the question is cached). With a minimum score of 0.25 the search answers "nothing found". The right value depends on the model: the true match in this FAQ scores 0.33, the noise 0.10.
+}
