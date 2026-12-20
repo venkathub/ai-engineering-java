@@ -1,0 +1,20 @@
+meta {
+  name: Show it as another tenant (free)
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{host}}:8087/documents/spare-parts?tenant=globex
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.chunks[0]: isUndefined
+}
+
+docs {
+  Free. Another tenant sees an empty document, not an error: the answer does not reveal that someone else has it.
+}

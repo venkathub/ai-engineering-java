@@ -1,0 +1,26 @@
+meta {
+  name: Search inside one document
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "Which part fits the Trailhead 2 tent?", "source": "spare-parts", "mode": "hybrid"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.candidates[0].source: eq spare-parts
+  res.body.candidates[1].source: eq spare-parts
+  res.body.candidates[2].source: eq spare-parts
+}
+
+docs {
+  One embedding call. A second filter on the metadata, next to the tenant.
+}

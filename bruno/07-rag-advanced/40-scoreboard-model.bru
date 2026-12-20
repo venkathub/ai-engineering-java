@@ -1,0 +1,29 @@
+meta {
+  name: Scoreboard: with rewrite and rerank
+  type: http
+  seq: 40
+}
+
+post {
+  url: {{host}}:8087/scoreboard
+  body: json
+  auth: none
+}
+
+body:json {
+  {"withModel": true}
+}
+
+assert {
+  res.status: eq 200
+  res.body.rows[4]: isDefined
+  res.body.rows[5]: isUndefined
+  res.body.rows[3].chatCalls: eq 1
+  res.body.rows[4].chatCalls: eq 11
+  res.body.rows[4].hitAt1: gte 8
+  res.body.rows[4].hitAt3: eq 10
+}
+
+docs {
+  Forty embedding calls and twelve chat calls; takes about half a minute. Measured: hybrid + rewrite 8 / 10, hybrid + rewrite + rerank 10 / 10 with eleven chat calls for ten questions.
+}

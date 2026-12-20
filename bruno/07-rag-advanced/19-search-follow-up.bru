@@ -1,0 +1,27 @@
+meta {
+  name: Search a follow-up as typed
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How long is its warranty?", "history": ["Tell me about the Trailhead 2 tent.", "It is a two-person, three-season tent that weighs 1.9 kg."]}
+}
+
+assert {
+  res.status: eq 200
+  res.body.searched: eq How long is its warranty?
+  res.body.helperCalls: eq 0
+  res.body.candidates[0]: isDefined
+  res.body.candidates[0].section: neq Trailhead 2 tent
+}
+
+docs {
+  One embedding call. The history is sent but nothing reads it: the store sees "its" and returns every warranty text. Measured: the tent is fourth.
+}

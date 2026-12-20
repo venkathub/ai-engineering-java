@@ -1,0 +1,28 @@
+meta {
+  name: Search a code: keyword (free)
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How much is NW-3717?", "mode": "keyword"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.mode: eq keyword
+  res.body.embeddingCalls: eq 0
+  res.body.helperCalls: eq 0
+  res.body.candidates[0].section: eq Spare part NW-3717
+  res.body.candidates[0].keywordRank: eq 1
+}
+
+docs {
+  Free. Postgres full-text search: no model of any kind is called. The exact code is first.
+}

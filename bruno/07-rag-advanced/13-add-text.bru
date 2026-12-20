@@ -1,0 +1,27 @@
+meta {
+  name: Add a text with parent-child chunks (1 embedding call)
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{host}}:8087/documents
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "acme", "source": "tent-guide", "text": "## Ridgeline 3 tent\nA three-person, four-season tent that weighs 3.4 kg. It has two doors and two porches. The warranty is 4 years and covers poles, seams and zips. Damage by fire is not covered.\n\n## Ridgeline footprint\nA groundsheet cut to the shape of the Ridgeline 3 tent. It weighs 310 g and has no warranty.", "strategy": "parent-child", "childSize": 100}
+}
+
+assert {
+  res.status: eq 200
+  res.body.tenant: eq acme
+  res.body.strategy: eq parent-child
+  res.body.chunks: gt 2
+  res.body.replacedChunks: eq 0
+}
+
+docs {
+  One embedding call for all pieces, no chat model. A third tenant, created just by naming it.
+}

@@ -1,0 +1,27 @@
+meta {
+  name: Rewrite without history (free)
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{host}}:8087/rewrite
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": "How long is its warranty?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.modelCalled: eq false
+  res.body.changed: eq false
+  res.body.standalone: eq How long is its warranty?
+  res.body.inputTokens: eq 0
+}
+
+docs {
+  Free. No history, no call.
+}

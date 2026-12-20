@@ -1,0 +1,26 @@
+meta {
+  name: Keyword search misses other words (free)
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "Can I get my money back if I do not like it?", "mode": "keyword"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.embeddingCalls: eq 0
+  res.body.candidates[0]: isDefined
+  res.body.candidates[0].section: neq Refund policy
+}
+
+docs {
+  Free. The text says "refund", the question says "money back": no shared word, so the right chunk is not found.
+}

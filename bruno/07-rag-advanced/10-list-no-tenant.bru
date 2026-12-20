@@ -1,0 +1,20 @@
+meta {
+  name: List without a tenant (free, 400)
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{host}}:8087/documents
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains tenant
+}
+
+docs {
+  Free. There is no way to read without saying whose documents.
+}

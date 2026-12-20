@@ -1,0 +1,26 @@
+meta {
+  name: Spring AI advisor with rewrite and expand
+  type: http
+  seq: 38
+}
+
+post {
+  url: {{host}}:8087/ask/springai
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "globex", "question": "And how long does it take?", "history": ["Do you offer express delivery?"], "rewrite": true, "expand": 2}
+}
+
+assert {
+  res.status: eq 200
+  res.body.modelCalled: eq true
+  res.body.retrieved[0].chunk.tenant: eq globex
+  res.body.retrieved[0].chunk.section: eq Shipping
+}
+
+docs {
+  Three chat calls: Spring AI's CompressionQueryTransformer and MultiQueryExpander each make one through Spring AI's own ChatClient (they do not follow the engine switch), then the answer.
+}

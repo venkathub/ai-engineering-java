@@ -1,0 +1,33 @@
+meta {
+  name: Scoreboard: three techniques
+  type: http
+  seq: 39
+}
+
+post {
+  url: {{host}}:8087/scoreboard
+  body: json
+  auth: none
+}
+
+body:json {
+  {}
+}
+
+assert {
+  res.status: eq 200
+  res.body.rows[2]: isDefined
+  res.body.rows[3]: isUndefined
+  res.body.rows[0].technique: eq vector
+  res.body.rows[2].technique: eq hybrid
+  res.body.rows[0].chatCalls: eq 0
+  res.body.rows[2].hitAt3: gte 9
+  res.body.rows[2].meanReciprocal: gt 0.7
+  res.body.details[9]: isDefined
+  res.body.details[10]: isUndefined
+  res.body.details[0].rank.keyword: eq 1
+}
+
+docs {
+  Twenty embedding calls, no chat model. Measured, right chunk first / in the top three of ten: vector 6 / 8, keyword 6 / 8, hybrid 7 / 10.
+}

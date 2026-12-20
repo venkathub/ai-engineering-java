@@ -1,0 +1,24 @@
+meta {
+  name: Unknown search mode (free, 400)
+  type: http
+  seq: 43
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How long do I have to return an item?", "mode": "bm25"}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains hybrid
+}
+
+docs {
+  Free. The error names the modes that exist.
+}

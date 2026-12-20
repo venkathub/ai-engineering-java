@@ -1,0 +1,20 @@
+meta {
+  name: Delete it again (free)
+  type: http
+  seq: 49
+}
+
+delete {
+  url: {{host}}:8087/documents/tent-guide?tenant=acme
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.removedChunks: eq 0
+}
+
+docs {
+  Free. Not an error.
+}

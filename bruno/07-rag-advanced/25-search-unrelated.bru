@@ -1,0 +1,26 @@
+meta {
+  name: Search for something that is not there
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "What is the capital of France?", "mode": "hybrid", "rerank": true}
+}
+
+assert {
+  res.status: eq 200
+  res.body.used: eq 0
+  res.body.candidates[0]: isUndefined
+  res.body.helperCalls: eq 0
+}
+
+docs {
+  One embedding call. Every vector hit is below the threshold and no word matches, so there is nothing to rerank and no chat call is made.
+}

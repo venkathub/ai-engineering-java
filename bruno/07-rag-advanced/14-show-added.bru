@@ -1,0 +1,22 @@
+meta {
+  name: Show the parent-child chunks (free)
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{host}}:8087/documents/tent-guide?tenant=acme
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.chunks[2]: isDefined
+  res.body.chunks[0].section: eq Ridgeline 3 tent
+  res.body.chunks[0].context: contains fire is not covered
+}
+
+docs {
+  Free. Each chunk has a short text (searched) and a longer context (given to the model).
+}

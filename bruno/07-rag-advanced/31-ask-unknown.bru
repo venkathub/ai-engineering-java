@@ -1,0 +1,27 @@
+meta {
+  name: Ask what the documents do not say
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{host}}:8087/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "What is the capital of France?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.modelCalled: eq false
+  res.body.saidUnknown: eq true
+  res.body.answer: contains I don't know
+  res.body.inputTokens: eq 0
+}
+
+docs {
+  One embedding call, no chat model: nothing passed the threshold, so the agreed sentence is returned without asking.
+}

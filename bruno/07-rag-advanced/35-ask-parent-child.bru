@@ -1,0 +1,28 @@
+meta {
+  name: Ask over parent-child chunks
+  type: http
+  seq: 35
+}
+
+post {
+  url: {{host}}:8087/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "acme", "question": "What does the Ridgeline 3 warranty not cover?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: contains fire
+  res.body.retrieval.candidates[0].number: eq 1
+  res.body.retrieval.candidates[0].section: eq Ridgeline 3 tent
+  res.body.prompt.user: contains two doors
+  res.body.retrieval.used: lte 2
+}
+
+docs {
+  One embedding call and one chat call. A small piece was found; the prompt holds its whole section, including sentences the piece did not have.
+}

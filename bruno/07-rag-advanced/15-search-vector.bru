@@ -1,0 +1,29 @@
+meta {
+  name: Search a code: vector
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How much is NW-3717?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.mode: eq vector
+  res.body.helperCalls: eq 0
+  res.body.embeddingCalls: eq 1
+  res.body.steps[0].name: eq search
+  res.body.candidates[0].vectorRank: eq 1
+  res.body.candidates[0].source: eq spare-parts
+}
+
+docs {
+  One embedding call, no chat model. Module 06's search. Measured: the right part is fifth, behind four look-alikes whose scores are within 0.03 of each other.
+}

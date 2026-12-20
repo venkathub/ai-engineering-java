@@ -1,0 +1,24 @@
+meta {
+  name: A tenant that is not a plain name (free, 400)
+  type: http
+  seq: 42
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind' OR '1'='1", "question": "How long do I have to return an item?"}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains tenant
+}
+
+docs {
+  Free. Letters, digits, underscore and hyphen only. The store would treat it as a value anyway; this refuses it earlier.
+}

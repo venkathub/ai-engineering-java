@@ -21,25 +21,47 @@ spring:
   ai:
     model:
       chat: anthropic
-      embedding: openai
+      embedding: openai                  # Anthropic has no embeddings API
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
     anthropic:
       api-key: ${ANTHROPIC_API_KEY:missing}
-      chat:
-        options:
-          model: claude-sonnet-5-5
-          max-tokens: 1024
     openai:
       api-key: ${OPENAI_API_KEY:missing}
       embedding:
+        metadata-mode: none               # embed the chunk text only. Spring AI's default (embed) puts "source: ..." and "index: ..." in front of it first
         options:
-          model: text-embedding-3-small   # 1536 dimensions - must match pgvector dimensions below
+          model: text-embedding-3-small   # 1536 numbers per vector: must match 'dimensions' below, and must not change while chunks are stored
     vectorstore:
       pgvector:
-        table-name: rag_advanced_store    # own table so modules do not mix data
+        table-name: rag_advanced_chunks   # own table so modules do not mix data (the earlier skeleton used rag_advanced_store; that table is left alone)
         initialize-schema: true           # learning convenience; use migrations in production
         dimensions: 1536
         distance-type: COSINE_DISTANCE
         index-type: HNSW
+app:
+  rag:
+    chunk-size: 500                      # characters per chunk, and per parent section (100 to 2000)
+    overlap: 50                          # characters repeated from the previous chunk (0 to half the chunk size)
+    child-size: 200                      # parent-child chunking: the size of the small pieces that are searched
+    top-k: 3                             # how many passages go into the prompt (1 to 8)
+    candidates: 8                        # how many chunks each search returns and the reranker reads: wider than top-k on purpose
+    threshold: 0.22                      # minimum cosine similarity for a vector hit to count (0 to 1); keyword hits need none
+    expand: 2                            # how many other wordings POST /expand asks for by default (1 to 3)
+    rerank-min: 3                        # a candidate the reranker scores below this (0 to 10) is not used
+    max-documents: 50                    # per tenant
+    max-chunks-per-document: 100         # every chunk is one embedding to pay for
+    max-answer-tokens: 500               # cap on the length, and so the cost, of one model reply
+lab:
+  provider-switch:
+    gateways: true
+  security:
+    api-key: ${LAB_API_KEY:}           # empty = no key needed. When set, send it in the X-Lab-Key header.
+    rate-limit-per-minute: 120         # per client address; 0 turns the limit off
+    open-get-paths: /engine,/settings  # readable without the key (GET only); everything else except the page and tooling is guarded
 logging:
   # LEARNING MODE: follow one request end to end by searching the console for its trace id (shown as [xxxxxxxx]).
   # Lines: trace.http (request in/out) | trace.observation (indented AI layers + timings) | SimpleLoggerAdvisor (full prompt/response) | our own steps.

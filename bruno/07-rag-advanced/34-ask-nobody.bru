@@ -1,0 +1,25 @@
+meta {
+  name: Ask as a tenant without documents
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{host}}:8087/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "nobody", "question": "How long do I have to return an item?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.modelCalled: eq false
+  res.body.retrieval.candidates[0]: isUndefined
+}
+
+docs {
+  One embedding call, no chat model. An unknown tenant simply owns nothing.
+}

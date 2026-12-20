@@ -1,0 +1,26 @@
+meta {
+  name: Add the sample documents (7 embedding calls)
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{host}}:8087/documents/sample
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[6]: isDefined
+  res.body[7]: isUndefined
+  res.body[0].tenant: eq northwind
+  res.body[0].strategy: eq headings
+  res.body[5].source: eq spare-parts
+  res.body[5].chunks: eq 6
+  res.body[6].tenant: eq globex
+}
+
+docs {
+  One embedding call per document, no chat model. Six documents for northwind and one for globex, cut at their headings. Running it again replaces them.
+}

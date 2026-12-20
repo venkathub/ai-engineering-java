@@ -1,0 +1,27 @@
+meta {
+  name: Ask where the fact sits in another text
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{host}}:8087/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "Is delivery free?", "mode": "hybrid", "rerank": true}
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: contains 40
+  res.body.retrieval.candidates[0].source: eq summit-club
+  res.body.retrieval.candidates[0].rerankScore: gte 6
+  res.body.retrieval.helperCalls: eq 1
+}
+
+docs {
+  Two chat calls: rerank and answer. The shipping text scores higher in the search; the model that reads both puts the loyalty text first (measured 9 against 3), because only it says when delivery costs nothing.
+}

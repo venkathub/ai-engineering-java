@@ -1,0 +1,32 @@
+meta {
+  name: Search a code: hybrid
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How much is NW-3717?", "mode": "hybrid"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.mode: eq hybrid
+  res.body.steps[1].name: eq fuse
+  res.body.helperCalls: eq 0
+  res.body.embeddingCalls: eq 1
+  res.body.candidates[0].fusedRank: eq 1
+  res.body.candidates[1].fusedRank: eq 2
+  res.body.candidates[1].section: eq Spare part NW-3717
+  res.body.candidates[1].number: gt 0
+  res.body.used: eq 3
+}
+
+docs {
+  One embedding call, no chat model. Both searches, merged by rank. Measured: the right part moves from fifth to second, so it is in the prompt.
+}

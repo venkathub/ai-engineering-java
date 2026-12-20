@@ -1,0 +1,30 @@
+meta {
+  name: Search a code: hybrid + rerank
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How much is NW-3717?", "mode": "hybrid", "rerank": true}
+}
+
+assert {
+  res.status: eq 200
+  res.body.steps[2].name: eq rerank
+  res.body.helperCalls: eq 1
+  res.body.helperInputTokens: gt 100
+  res.body.candidates[0].section: eq Spare part NW-3717
+  res.body.candidates[0].rerankScore: gte 7
+  res.body.candidates[0].number: eq 1
+  res.body.candidates[1].rerankScore: lte 3
+}
+
+docs {
+  One embedding call and one chat call that carries all eight candidates (measured 564 input tokens). The model scores the right part 10 and the look-alikes 0, so only one passage goes into the prompt.
+}

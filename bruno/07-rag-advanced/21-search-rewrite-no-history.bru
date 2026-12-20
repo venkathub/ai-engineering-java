@@ -1,0 +1,26 @@
+meta {
+  name: Rewrite without history makes no call
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How long is its warranty?", "rewrite": true}
+}
+
+assert {
+  res.status: eq 200
+  res.body.steps[0].name: eq rewrite
+  res.body.steps[0].detail: contains Skipped
+  res.body.helperCalls: eq 0
+}
+
+docs {
+  One embedding call, no chat model: without history there is nothing to resolve, so the rewrite call is not made.
+}

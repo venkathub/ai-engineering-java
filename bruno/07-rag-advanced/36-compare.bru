@@ -1,0 +1,29 @@
+meta {
+  name: Basic or advanced
+  type: http
+  seq: 36
+}
+
+post {
+  url: {{host}}:8087/compare
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How long is its warranty?", "history": ["Tell me about the Trailhead 2 tent.", "It is a two-person, three-season tent that weighs 1.9 kg."], "mode": "hybrid", "rewrite": true}
+}
+
+assert {
+  res.status: eq 200
+  res.body.basic.retrieval.mode: eq vector
+  res.body.basic.retrieval.helperCalls: eq 0
+  res.body.advanced.retrieval.mode: eq hybrid
+  res.body.advanced.retrieval.helperCalls: eq 1
+  res.body.advanced.answer: contains 5
+  res.body.advanced.retrieval.candidates[0].section: eq Trailhead 2 tent
+}
+
+docs {
+  Three chat calls: one answer the plain way, then rewrite and answer. Measured: the plain answer lists the jacket and the stove and never mentions the tent; the advanced one says 5 years.
+}
