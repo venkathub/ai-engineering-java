@@ -25,8 +25,21 @@ import java.util.List;
  *   <li><b>Which paths</b>: two modes, chosen by configuration.
  *       <ol><li>{@code lab.security.guarded-paths} set (module 01): ONLY those paths are guarded. An entry matches the path itself or anything below it
  *               ({@code /chat} matches {@code /chat} and {@code /chat/stream}; {@code /lab/} matches everything under {@code /lab/}).</li>
- *           <li>Not set (modules 02, 03): EVERY path is guarded except the page, static files, {@code /actuator}, {@code /trace/}, {@code /labkit/}
- *               and {@code lab.security.open-get-paths} (open for GET only, so reading is free and changing is guarded).</li></ol></li>
+ *           <li>Not set (modules 02 to 04): EVERY path is guarded except the page and its static files (GET and HEAD only), {@code /actuator},
+ *               {@code /trace/} and {@code lab.security.open-get-paths} (open for GET only, so reading is free and changing is guarded).</li></ol></li>
+ *   <li><b>What counts as a static file</b>: a GET or HEAD for a name ending in {@code .html}, {@code .js}, {@code .css} or {@code .ico} that sits either
+ *       directly under the root ({@code /index.html}, {@code /favicon.ico}) or directly inside a shared kit folder ({@code /labkit/lab.js},
+ *       {@code /llmkit/engine-picker.js}). That is where the modules really keep them: each module's {@code static/} holds only {@code index.html},
+ *       {@code 00-trace-logging} serves {@code /labkit/} and {@code 00-llm-engines} serves {@code /llmkit/}.
+ *       The suffix alone is NOT enough. It used to be, for any method and any depth, and then {@code DELETE /conversations/x.js} needed no key,
+ *       because the last segment of an API path can be a name the caller chooses.
+ *       This rule was chosen over a fixed list of file names so a module can add {@code /app.js} beside its page without changing this library.
+ *       The price: never map a controller to a root-level GET path that ends in a caller-chosen name (such as {@code GET /{name}}); such a path
+ *       would be open when the name ends in one of the four suffixes.</li>
+ *   <li><b>Only a plain path can be open</b>: the decision is made on the raw request URI, but Spring MVC matches controllers after dropping
+ *       {@code ;path-parameters}, so {@code /memory;.js} reaches the {@code /memory} controller while its text ends in {@code .js}.
+ *       A URI with anything but letters, digits, {@code . _ ~ -} and single slashes, or with a segment that starts with a dot
+ *       ({@code ;}, {@code %}, {@code //}, {@code ..}), is therefore always guarded, in both modes.</li>
  *   <li><b>Who</b>: a client is its remote address. {@code X-Forwarded-For} is deliberately NOT trusted, because any caller can forge it;
  *       behind a trusted proxy configure Spring's forward-headers support instead.</li>
  *   <li><b>Which defaults</b>: suit localhost learning (no key, 120 requests a minute). A real deployment should set a key, or better, put an
@@ -38,6 +51,9 @@ import java.util.List;
 public class LabAccessFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(LabAccessFilter.class);
     public static final String KEY_HEADER = "X-Lab-Key";
+
+    private static final List<String> STATIC_SUFFIXES = List.of(".html", ".js", ".css", ".ico");
+    private static final List<String> STATIC_FOLDERS = List.of("/labkit/", "/llmkit/");
 
     private final byte[] expectedKey;
     private final RateLimiter limiter;
@@ -70,11 +86,39 @@ public class LabAccessFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String p = request.getRequestURI();
+        // Fail closed: a URI that Spring MVC may read differently from its raw text (";x", "%2e", "//", "..") is never open.
+        if (!isPlainPath(p)) return false;
         if (!guardedPaths.isEmpty()) return guardedPaths.stream().noneMatch(g -> matches(p, g));
-        // Guard the API, not the page or the tooling: static files, health checks and the trace viewer stay open.
-        if (p.equals("/") || p.endsWith(".html") || p.endsWith(".js") || p.endsWith(".css") || p.endsWith(".ico")
-                || p.startsWith("/actuator") || p.startsWith("/trace/") || p.startsWith("/labkit/")) return true;
-        return "GET".equals(request.getMethod()) && openGetPaths.stream().anyMatch(p::equals);
+        // Guard the API, not the page or the tooling: health checks and the trace viewer stay open.
+        if (matches(p, "/actuator") || p.startsWith("/trace/")) return true;
+        String method = request.getMethod();
+        if ("GET".equals(method)) return p.equals("/") || isStaticFile(p) || openGetPaths.contains(p);
+        return "HEAD".equals(method) && (p.equals("/") || isStaticFile(p));
+    }
+
+    /**
+     * Segments of letters, digits and {@code . _ ~ -} that do not start with a dot, joined by single slashes.
+     * A loop, not a regular expression: a pattern with a repeated group can overflow the stack on a very long URI.
+     */
+    static boolean isPlainPath(String path) {
+        if (path.isEmpty() || path.charAt(0) != '/') return false;
+        for (int i = 1; i < path.length(); i++) {
+            char c = path.charAt(i);
+            char before = path.charAt(i - 1);
+            boolean letterOrDigit = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+            if (letterOrDigit || c == '_' || c == '~' || c == '-') continue;
+            if ((c == '.' || c == '/') && before != '/') continue;
+            return false;
+        }
+        return true;
+    }
+
+    /** A static-file suffix on a name directly under the root or directly inside a shared kit folder; deeper paths belong to the API. */
+    private static boolean isStaticFile(String path) {
+        int lastSlash = path.lastIndexOf('/');
+        String folder = path.substring(0, lastSlash + 1);
+        String name = path.substring(lastSlash + 1);
+        return (folder.equals("/") || STATIC_FOLDERS.contains(folder)) && STATIC_SUFFIXES.stream().anyMatch(name::endsWith);
     }
 
     private static boolean matches(String path, String guarded) {
