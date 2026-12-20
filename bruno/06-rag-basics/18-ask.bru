@@ -1,0 +1,32 @@
+meta {
+  name: Ask: a grounded answer with citations
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{host}}:8086/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": "How long do I have to return an item?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.modelCalled: eq true
+  res.body.saidUnknown: eq false
+  res.body.style: eq guarded
+  res.body.answer: contains 45
+  res.body.citations[0].source: eq refund-policy
+  res.body.unknownCitations[0]: isUndefined
+  res.body.prompt.user: contains <context>
+  res.body.inputTokens: gt 200
+  res.body.outputTokens: gt 5
+}
+
+docs {
+  One embedding call and one chat call (about 600 input and 45 output tokens measured). Journal: Retriever.retrieve, PromptAssembler.grounded, LlmChatAssistant.reply, CitationChecker.check. The response carries the exact prompt the model received.
+}

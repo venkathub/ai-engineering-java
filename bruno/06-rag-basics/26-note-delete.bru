@@ -1,0 +1,20 @@
+meta {
+  name: Remove the note (free)
+  type: http
+  seq: 26
+}
+
+delete {
+  url: {{host}}:8086/documents/internal-note
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.removedChunks: eq 1
+}
+
+docs {
+  Free. Deleting needs no model call.
+}

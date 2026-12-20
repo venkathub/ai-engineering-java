@@ -1,0 +1,21 @@
+meta {
+  name: Show a source that does not exist (free)
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{host}}:8086/documents/never-added
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.chunks[0]: isUndefined
+  res.body.characters: eq 0
+}
+
+docs {
+  Free. An unknown source is an empty document, not an error.
+}

@@ -1,0 +1,24 @@
+meta {
+  name: Show one document (free)
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{host}}:8086/documents/refund-policy
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.source: eq refund-policy
+  res.body.chunks[0].index: eq 1
+  res.body.chunks[0].text: contains 45 days
+  res.body.chunks[1].index: eq 2
+  res.body.chunks[2]: isUndefined
+}
+
+docs {
+  Free. The stored chunks in order. The start of chunk 2 repeats the end of chunk 1: that is the overlap.
+}

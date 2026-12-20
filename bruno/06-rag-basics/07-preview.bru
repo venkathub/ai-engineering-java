@@ -1,0 +1,32 @@
+meta {
+  name: Chunk preview (free)
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{host}}:8086/chunks/preview
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "Gift wrapping at Northwind Outfitters.\n\nGift wrapping costs 3 euros per item and can be added at checkout. The wrapping paper is recycled.\n\nA gift message of up to 200 characters is free. Wrapped items can still be returned, but the wrapping fee is not refunded.", "chunkSize": 120, "overlap": 30}
+}
+
+assert {
+  res.status: eq 200
+  res.body.size: eq 120
+  res.body.overlap: eq 30
+  res.body.characters: eq 262
+  res.body.chunks[0].index: eq 1
+  res.body.chunks[0].start: eq 0
+  res.body.chunks[1].start: eq 77
+  res.body.chunks[3].index: eq 4
+  res.body.chunks[4]: isUndefined
+  res.body.estimatedTokens: gt 60
+}
+
+docs {
+  Free: nothing is embedded or stored. 262 characters at size 120 with overlap 30 give 4 chunks; chunk 2 starts at 77, inside chunk 1, which is the overlap. Try sizes here before paying for embeddings.
+}

@@ -1,0 +1,26 @@
+meta {
+  name: Settings (free)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{host}}:8086/settings
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.store: isString
+  res.body.chunkSize: eq 500
+  res.body.overlap: eq 50
+  res.body.topK: eq 4
+  res.body.threshold: eq 0.22
+  res.body.styles[0]: eq guarded
+  res.body.sampleSources[0]: eq refund-policy
+}
+
+docs {
+  Free. The defaults and limits, and which store holds the vectors (pgvector or memory). Readable without the access key.
+}

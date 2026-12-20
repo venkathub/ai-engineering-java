@@ -1,0 +1,27 @@
+meta {
+  name: Ingest the three sample documents
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{host}}:8086/documents/sample
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[0].source: eq refund-policy
+  res.body[0].chunks: eq 2
+  res.body[0].replacedChunks: eq 0
+  res.body[1].source: eq shipping
+  res.body[1].chunks: eq 1
+  res.body[2].source: eq account-help
+  res.body[2].chunks: eq 2
+  res.body[3]: isUndefined
+}
+
+docs {
+  Three embedding calls, one per document (150, 109 and 123 input tokens measured). In the journal each document shows Splitter.split, the store checking for an old version and the document limit, then the store adding the chunks with one embedding call.
+}

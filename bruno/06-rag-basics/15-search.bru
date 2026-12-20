@@ -1,0 +1,31 @@
+meta {
+  name: Retrieval only
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{host}}:8086/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": "How long do I have to return an item?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.topK: eq 4
+  res.body.threshold: eq 0.22
+  res.body.used: gte 2
+  res.body.hits[0].number: eq 1
+  res.body.hits[0].source: eq refund-policy
+  res.body.hits[0].used: eq true
+  res.body.hits[0].score: gt 0.4
+  res.body.hits[4]: isUndefined
+}
+
+docs {
+  One embedding call for the question (10 input tokens), no chat model. Measured top scores 0.50 and 0.47, both from refund-policy. Debug here first when an answer is wrong.
+}

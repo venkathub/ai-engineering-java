@@ -1,0 +1,20 @@
+meta {
+  name: Delete it again (free)
+  type: http
+  seq: 32
+}
+
+delete {
+  url: {{host}}:8086/documents/gift-wrapping
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.removedChunks: eq 0
+}
+
+docs {
+  Free. Deleting twice is not an error. The three sample documents stay, so the lab page has something to ask about.
+}

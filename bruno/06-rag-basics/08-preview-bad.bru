@@ -1,0 +1,24 @@
+meta {
+  name: Preview with an overlap that is too large (free)
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{host}}:8086/chunks/preview
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "x", "chunkSize": 200, "overlap": 150}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains Overlap
+}
+
+docs {
+  Free. The overlap may be at most half the chunk size; otherwise most of every chunk would be a repeat.
+}

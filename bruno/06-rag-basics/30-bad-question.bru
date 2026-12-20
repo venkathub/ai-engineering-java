@@ -1,0 +1,24 @@
+meta {
+  name: Empty question (free)
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{host}}:8086/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": " "}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains Question must not be empty
+}
+
+docs {
+  Free. Refused before the question is embedded.
+}

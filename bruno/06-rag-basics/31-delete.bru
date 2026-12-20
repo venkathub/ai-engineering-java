@@ -1,0 +1,21 @@
+meta {
+  name: Delete a document (free)
+  type: http
+  seq: 31
+}
+
+delete {
+  url: {{host}}:8086/documents/gift-wrapping
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.source: eq gift-wrapping
+  res.body.removedChunks: gte 2
+}
+
+docs {
+  Free. Removes every chunk of the source.
+}
