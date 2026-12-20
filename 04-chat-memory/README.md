@@ -99,7 +99,21 @@ Same as modules 01 to 03, from the shared library `00-lab-guards`: optional `X-L
 ## Tests (`./mvnw -pl 04-chat-memory -am verify`, no API key and no Docker needed)
 139 tests: `RulesTest` and `TrimmingRulesTest` (window, token budget, when to summarise, the summary's wording, limits), `ChatServiceTest`, `StrategiesTest` and `StreamingTest` (the turn under every strategy, compare, streams that finish, break or are abandoned, with a scripted model), `ConversationStoreContract` and `SummaryStoreContract` run by the in-memory and the JDBC stores (JDBC on H2 in PostgreSQL mode), `SpringAiWindowMemoryTest` (Spring AI's real memory class, so an upgrade that changes its eviction is noticed), `LlmChatAssistantTest`, `ApiContractTest` (JSON shapes, SSE events, status codes, masked errors), `SecurityPolicyTest`, `PageWiringTest` (the page's element ids, the routes it calls, valid JavaScript), `ArchitectureTest`.
 Checked by hand on real Postgres 17: both tables are created, and history, preview, compare, list and delete return seeded rows correctly. The lab page was clicked through in a browser for the free tabs (what is sent, strategies, stored, isolation).
-Live check: `python3 tools/bruno_check.py bruno/04-chat-memory --port 8084` (25 requests; 8 of them call the model, 9 model calls in all). Requests 01 to 14 were run on Sonnet 5.5 with the Postgres store and the Spring AI engine: all assertions passed. Requests 15 and 16 (bad input) were run too. **Not yet run against a real model**: requests 19 to 24 (stream, token budget, summary, Spring AI memory); their logic is covered by the tests above with a scripted model. The `plain` and `sdk` engines were not run live in this module either.
+Live check: `python3 tools/bruno_check.py bruno/04-chat-memory --port 8084` (25 requests; 8 of them call the model, 9 model calls in all). Run on 2026-12-20 on Sonnet 5.5 with the Postgres store and the Spring AI engine: 105 of 105 assertions passed. The `plain` and `sdk` engines were not run live in this module.
+
+Measured in that run (single run, so read the numbers as an example, not a benchmark):
+| Request | Strategy | Stored messages sent | Model calls | Tokens (in / out) |
+|---|---|---|---|---|
+| 19 stream | window | 0 | 1 | 46 / 21 |
+| 20 | tokens, budget 2000 | 2 | 1 | 79 / 90 |
+| 22 | summary, window 0 | 0, plus a summary of 6 | 2 | summarising call 326 / 116, then the chat call 183 / 5 |
+| 24 | springai, window 2 | 2 | 1 | 56 / 191 |
+
+Two things that run showed:
+- **A summary is not free.** On a conversation this short the summarising call (326 input tokens) cost more than sending the 6 messages would have. Summaries pay off on long conversations, where one call replaces many messages on every later turn.
+- **A window forgets the evidence, not only the facts.** Request 22 answered "Asha" from the summary alone. Request 24 then sent only the last two messages ("What is my name?" and "Asha"), and Spring AI's eviction had deleted the rest and the summary. The model replied that it did not actually know the name and that "Asha" had been its mistake: it saw its own answer with nothing to support it.
+
+In the journal, a streamed turn lists the calls up to the model; the save happens after the stream ends and is not listed in that entry's flow (request 20 proves it happened: it sent the 2 messages the stream stored).
 
 ## Three engines
 The model call (`LlmChat`: engines, keys, retries, retired-model fallback) lives in `00-llm-engines`, so the engine switch works here too: `POST /engine` with `{"engine":"springai|plain|sdk"}`, `GET /engine` to read it. The same history reaches the model on all three, because this module builds the message list itself.

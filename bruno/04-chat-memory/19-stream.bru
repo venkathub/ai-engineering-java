@@ -16,10 +16,9 @@ body:json {
 
 assert {
   res.status: eq 200
-  res.body: contains event:delta
   res.body: contains event:result
 }
 
 docs {
-  1 model call. Server-sent events: delta {text} many times, then one result (the same fields as a normal turn) or one problem. The question and answer are stored only after the last piece arrived.
+  1 model call. Server-sent events: delta {text} many times, then one result (the same fields as a normal turn) or one problem (an assert block holds one check per key, so only the final event is checked here). The question and answer are stored only after the last piece arrived.
 }
