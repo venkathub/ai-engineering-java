@@ -1,0 +1,20 @@
+meta {
+  name: An unsafe conversation id is a 400 (free)
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{host}}:8084/conversations/bad!id/messages
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains Conversation
+}
+
+docs {
+  Free. Ids are letters, digits, dot, underscore and hyphen, 1 to 64.
+}

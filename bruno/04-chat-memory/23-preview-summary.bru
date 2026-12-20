@@ -1,0 +1,27 @@
+meta {
+  name: Preview: the stored summary is reused (free)
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-2/preview
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"And where do I live?","strategy":"summary","window":4}
+}
+
+assert {
+  res.status: eq 200
+  res.body.summarisedMessages: eq 6
+  res.body.summaryDue: eq false
+  res.body.historySent: eq 2
+  res.body.system: contains Summary of the earlier part
+}
+
+docs {
+  Free. The summary from request 22 is stored per conversation and reused: 6 messages are covered by it, the 2 newer ones are sent word for word, and no new summarising call is due.
+}

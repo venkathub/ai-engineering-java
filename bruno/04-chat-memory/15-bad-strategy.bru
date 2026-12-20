@@ -1,0 +1,24 @@
+meta {
+  name: Unknown strategy: 400 (free)
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-2/messages
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"hi","strategy":"magic"}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains Strategy must be one of
+}
+
+docs {
+  Free: rejected before anything is loaded or sent. The strategies are window, tokens, summary, springai.
+}

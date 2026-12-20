@@ -1,0 +1,20 @@
+meta {
+  name: Forget the conversation (free)
+  type: http
+  seq: 14
+}
+
+delete {
+  url: {{host}}:8084/conversations/demo-1
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.deletedMessages: eq 4
+}
+
+docs {
+  Free. Removes the 4 stored messages. Run it again: deletedMessages is 0, not an error.
+}

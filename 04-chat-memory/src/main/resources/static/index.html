@@ -1,149 +1,206 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>04 - Chat Memory - Playground</title>
+<title>04 Chat memory</title><link rel="stylesheet" href="/labkit/lab.css">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2230;--mut:#667085;--line:#e2e5ea;--acc:#3b5bdb;--ok:#2f9e44;--bad:#e03131;--warn:#e8890c}
-@media(prefers-color-scheme:dark){:root{--bg:#12141a;--card:#1b1f29;--ink:#e8eaf0;--mut:#9aa3b2;--line:#2c3240;--acc:#7c93ff}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-header{padding:1.2rem 1.5rem;border-bottom:1px solid var(--line);background:var(--card)}
-h1{margin:0 0 .2rem;font-size:1.35rem}.sub{color:var(--mut)}
-nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.7rem 1.5rem;border-bottom:1px solid var(--line)}
-nav a{padding:.15rem .55rem;border:1px solid var(--line);border-radius:999px;color:var(--mut);text-decoration:none;font-size:.8rem;background:var(--card)}
-nav a.cur{background:var(--acc);color:#fff;border-color:var(--acc)}
-main{max-width:900px;margin:1rem auto;padding:0 1rem}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:1rem}
-.card h2{margin:0;font-size:1.05rem}.m{font:600 .75rem ui-monospace,monospace;padding:.1rem .4rem;border-radius:4px;background:var(--acc);color:#fff;margin-right:.4rem}
-.path{font-family:ui-monospace,monospace;color:var(--mut);font-size:.85rem}
-.badge{font-size:.7rem;padding:.05rem .45rem;border-radius:999px;border:1px solid var(--line);margin-left:.4rem}
-.badge.free{color:var(--ok);border-color:var(--ok)}.badge.cost{color:var(--warn);border-color:var(--warn)}
-.tip{background:rgba(59,91,219,.08);border-left:3px solid var(--acc);padding:.35rem .6rem;margin:.6rem 0;font-size:.85rem;border-radius:0 6px 6px 0}
-label{display:block;font-size:.8rem;color:var(--mut);margin:.55rem 0 .15rem}
-input[type=text],input[type=number],textarea{width:100%;padding:.45rem .55rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
-textarea{min-height:5.2rem;font-family:ui-monospace,monospace;font-size:.85rem}
-button{margin-top:.7rem;padding:.45rem 1rem;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
-button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc);margin-left:.4rem}
-button:disabled{opacity:.5;cursor:wait}
-pre{margin:.7rem 0 0;padding:.7rem;border-radius:6px;background:var(--bg);border:1px solid var(--line);white-space:pre-wrap;word-break:break-word;max-height:380px;overflow:auto;font-size:.85rem}
-.meta{font-size:.78rem;margin-top:.5rem;color:var(--mut)}.s2{color:var(--ok)}.s4{color:var(--warn)}.s5{color:var(--bad)}
-#health{font-size:.8rem}.up{color:var(--ok)}.down{color:var(--bad)}
-</style></head><body>
-<header><h1>04 - Chat Memory</h1><div class="sub">LLMs are stateless; memory re-sends history. Conversations are isolated by id and stored in Postgres.</div>
-<div class="sub" style="margin-top:.4rem">Needs: <b>ANTHROPIC_API_KEY + Postgres (docker compose -f infra/docker-compose.yml up -d)</b> &middot; Port 8084 &middot; <span id="health">checking...</span></div></header>
-<nav id="nav"></nav><main id="main"></main>
-<script>
-const M = {"dir": "04-chat-memory", "port": 8084, "title": "04 - Chat Memory", "intro": "LLMs are stateless; memory re-sends history. Conversations are isolated by id and stored in Postgres.", "needs": "ANTHROPIC_API_KEY + Postgres (docker compose -f infra/docker-compose.yml up -d)", "requests": [{"id": "send", "name": "Send message", "method": "POST", "path": "/conversations/{id}/messages", "desc": "Chat inside a conversation id.", "fields": [{"name": "id", "default": "demo-1", "type": "text", "in": "p", "label": "conversation id"}, {"name": "message", "default": "My name is Asha and I love Java.", "type": "area", "in": "b", "label": "message"}], "cost": "LLM", "body": "text", "kind": "http", "mcp": null, "tip": "Send a name, then ask 'What is my name?'. Change the id and ask again.", "asserts": [], "status": 200}, {"id": "history", "name": "Show stored history", "method": "GET", "path": "/conversations/{id}/messages", "desc": "What is stored (and re-sent to the model) for this conversation.", "fields": [{"name": "id", "default": "demo-1", "type": "text", "in": "p", "label": "conversation id"}], "cost": "free", "body": "json", "kind": "http", "mcp": null, "tip": "", "asserts": [], "status": 200}]};
-const MODS = [{"dir": "01-llm-fundamentals", "port": 8081, "title": "01 - LLM Fundamentals"}, {"dir": "02-prompt-engineering", "port": 8082, "title": "02 - Prompt Engineering"}, {"dir": "03-structured-output", "port": 8083, "title": "03 - Structured Output"}, {"dir": "04-chat-memory", "port": 8084, "title": "04 - Chat Memory"}, {"dir": "05-embeddings", "port": 8085, "title": "05 - Embeddings"}, {"dir": "06-rag-basics", "port": 8086, "title": "06 - RAG Basics"}, {"dir": "07-rag-advanced", "port": 8087, "title": "07 - Advanced RAG"}, {"dir": "08-tool-calling", "port": 8088, "title": "08 - Tool Calling"}, {"dir": "09-agents", "port": 8089, "title": "09 - Agents & Workflows"}, {"dir": "10-mcp-server", "port": 8090, "title": "10 - MCP Server"}, {"dir": "11-mcp-client", "port": 8091, "title": "11 - MCP Client"}, {"dir": "12-guardrails-security", "port": 8092, "title": "12 - Guardrails & Security"}, {"dir": "13-evaluation", "port": 8093, "title": "13 - Evaluation"}, {"dir": "14-observability-cost", "port": 8094, "title": "14 - Observability & Cost"}, {"dir": "15-resilience-caching", "port": 8095, "title": "15 - Resilience & Caching"}, {"dir": "16-multimodal", "port": 8096, "title": "16 - Multimodal (Vision)"}, {"dir": "17-multi-provider", "port": 8097, "title": "17 - Multi-Provider"}, {"dir": "18-capstone-support-desk", "port": 8098, "title": "18 - Capstone Support Desk"}];
-const $ = (s, el=document) => el.querySelector(s);
-document.getElementById('nav').innerHTML = MODS.map(m => `<a class="${m.dir===M.dir?'cur':''}" href="http://localhost:${m.port}/" title="${m.title}">${m.dir.split('-')[0]}</a>`).join('');
-fetch('/actuator/health').then(r=>r.json()).then(j=>{const h=$('#health');h.textContent=j.status;h.className=j.status==='UP'?'up':'down'}).catch(()=>{$('#health').textContent='unreachable';$('#health').className='down'});
-let mcpSession = null;
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.tabs button{font:inherit;font-size:13px;border:1px solid var(--line2);background:var(--surface);color:var(--text);border-radius:8px;padding:5px 11px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--core);border-color:var(--core);color:#fff}.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px}.row>div{flex:1 1 130px;min-width:0}.row input,.row select{width:100%;box-sizing:border-box}
+.pre{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--soft);font:12.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
+.vio{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--badbg);color:var(--bad);font-size:13px}.good{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--okbg);color:var(--ok);font-size:13px}
+.kv{font-size:12.5px;color:var(--muted);margin-top:4px}
+.msg{margin:6px 0 0;padding:6px 10px;border-radius:8px;font-size:13px;white-space:pre-wrap;word-break:break-word}.msg.u{background:var(--soft)}.msg.a{border:1px solid var(--line2)}.msg b{font-weight:600;font-size:11.5px;color:var(--muted);display:block}
+</style></head>
+<body><div class="lab-wrap">
+<!-- WHAT: chat memory: a stateless model, the message list that makes it "remember", four ways to trim that list, where it is stored, and who may read it.
+     WHY: the model knows only what one request carries. Everything called memory is your code choosing which old messages to send again.
+     WHEN: station 04 on the Core line, after structured output. WHERE: needs ANTHROPIC_API_KEY and Postgres (or MEMORY_STORE=memory); the "free" buttons call no model. -->
+<div class="top"><span class="line-chip" style="background:var(--core)"></span><h1>04 Chat memory</h1>
+  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span class="badge" id="eng" hidden></span><span class="badge" id="prov" hidden></span><span class="badge" id="storeb" hidden></span><span style="flex:1"></span>
+  <button class="btn sm" id="mb" type="button" aria-expanded="false">Course map</button></div>
+<div id="map" hidden></div>
+<div class="grid2">
+  <div class="stack">
+    <div class="card">
+      <div class="row">
+        <div><label class="f" for="cid">Conversation id</label><input type="text" id="cid" maxlength="64" value="demo-1"></div>
+        <div><label class="f" for="uid">User (X-User-Id header, empty = anonymous)</label><input type="text" id="uid" maxlength="64" placeholder="anonymous"></div>
+      </div>
+      <div class="why">History is found by user AND conversation id. Both fields apply to every tab below. The user header is not a login: in production the user comes from authentication.</div>
+      <div role="tablist" class="tabs" aria-label="Concepts" id="tabs"></div>
+      <div class="err" id="err" hidden></div>
 
-function field(req, f) {
-  const id = `${req.id}__${f.name}`;
-  let input;
-  if (f.type === 'area' || f.type === 'lines' || f.type === 'json') input = `<textarea id="${id}"></textarea>`;
-  else if (f.type === 'check') input = `<input type="checkbox" id="${id}">`;
-  else if (f.type === 'file') input = `<input type="file" id="${id}">`;
-  else input = `<input type="${f.type==='number'?'number':'text'}" step="any" id="${id}">`;
-  const hint = f.type==='lines' ? ' (one per line)' : f.type==='json' ? ' (JSON)' : '';
-  return `<label for="${id}">${f.label}${hint}</label>${input}`;
-}
-function val(req, f) {
-  const el = document.getElementById(`${req.id}__${f.name}`);
-  if (f.type === 'check') return el.checked;
-  if (f.type === 'file') return el.files[0] || null;
-  if (f.type === 'lines') return el.value.split('\n').map(s=>s.trim()).filter(Boolean);
-  if (f.type === 'json') return JSON.parse(el.value);
-  if (f.type === 'number') return el.value === '' ? null : Number(el.value);
-  return el.value;
-}
-function render() {
-  $('#main').innerHTML = M.requests.map(req => `
-   <div class="card" id="c_${req.id}">
-    <h2><span class="m">${req.method}</span>${req.name}<span class="badge ${req.cost==='free'?'free':'cost'}">${req.cost==='free'?'free':req.cost+' (costs tokens)'}</span></h2>
-    <div class="path">${req.path}</div><p style="margin:.4rem 0">${req.desc}</p>
-    ${req.tip?`<div class="tip">Try: ${req.tip}</div>`:''}
-    ${req.fields.map(f=>field(req,f)).join('')}
-    <button data-run="${req.id}">Send</button><button class="sec" data-curl="${req.id}">Copy curl</button>
-    <div class="meta" id="m_${req.id}"></div><pre id="o_${req.id}" hidden></pre>
-   </div>`).join('');
-  M.requests.forEach(req => req.fields.forEach(f => {
-    const el = document.getElementById(`${req.id}__${f.name}`);
-    if (f.type==='check') el.checked = !!f.default; else if (f.type!=='file') el.value = f.type==='lines' ? String(f.default) : f.default;
-  }));
-  document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => run(M.requests.find(r=>r.id===b.dataset.run), b));
-  document.querySelectorAll('[data-curl]').forEach(b => b.onclick = () => copyCurl(M.requests.find(r=>r.id===b.dataset.curl)));
-}
-function build(req) {
-  let path = req.path, q = new URLSearchParams(), body = {};
-  const parts = new FormData();
-  for (const f of req.fields) {
-    const v = val(req, f);
-    if (f.in === 'p') path = path.replace(`{${f.name}}`, encodeURIComponent(v));
-    else if (f.in === 'q') { if (v !== null && v !== '') q.append(f.name, v); }
-    else { if (v !== null && v !== '') body[f.name] = v; if (v !== null) parts.append(f.name, f.type==='file'?v:String(v)); }
-  }
-  const url = path + (q.toString() ? '?' + q : '');
-  return {url, body, parts};
-}
-function show(req, status, ms, text) {
-  const m = $('#m_'+req.id), o = $('#o_'+req.id);
-  m.innerHTML = `<span class="s${String(status)[0]}">HTTP ${status}</span> &middot; ${ms} ms`;
-  let shown = text; try { shown = JSON.stringify(JSON.parse(text), null, 2); } catch {}
-  o.textContent = shown; o.hidden = false;
-}
-function sseJson(text) { // MCP answers as SSE ("data: {...}") or plain JSON
-  const line = text.split('\n').find(l => l.startsWith('data:'));
-  return line ? line.slice(5).trim() : text;
-}
-async function mcp(method, params, sessionNeeded=true) {
-  const headers = {'Content-Type':'application/json','Accept':'application/json, text/event-stream'};
-  if (mcpSession) headers['Mcp-Session-Id'] = mcpSession;
-  const res = await fetch('/mcp', {method:'POST', headers, body: JSON.stringify(method.startsWith('notifications/') ? {jsonrpc:'2.0',method,params} : {jsonrpc:'2.0',id:Date.now(),method,params})});
-  const sid = res.headers.get('Mcp-Session-Id'); if (sid) mcpSession = sid;
-  return {res, text: await res.text()};
-}
-async function run(req, btn) {
-  btn.disabled = true; const t0 = performance.now();
+      <section data-p="chat" role="tabpanel">
+        <div class="why"><b>One turn: load, trim, call, save.</b> The model keeps nothing between calls. With memory on, the stored turns are sent again with your new message, and the question and answer are saved afterwards. Untick memory to see the same model with no history.</div>
+        <label class="f" for="msg">Your message</label><textarea id="msg" maxlength="4000"></textarea>
+        <div class="chips" id="mchips"></div>
+        <div class="row">
+          <div><label class="f" for="strat">Strategy</label><select id="strat"><option value="window">window: last N messages</option><option value="tokens">tokens: fit a token budget</option><option value="summary">summary: old turns as a summary</option><option value="springai">springai: Spring AI memory (evicts)</option></select></div>
+          <div><label class="f" for="win">Window (messages, empty = default)</label><input id="win" type="number" min="0" max="100"></div>
+          <div><label class="f" for="bud">Budget (tokens, empty = default)</label><input id="bud" type="number" min="0" max="100000"></div>
+        </div>
+        <label class="f"><input type="checkbox" id="mem" checked> Memory <span class="muted">(off = stateless call: nothing loaded, nothing saved)</span></label>
+        <label class="f"><input type="checkbox" id="str"> Stream the answer <span class="muted">(the turn is saved only when the stream ends with a complete answer)</span></label>
+        <div class="btns"><button class="btn primary" id="send" type="button">Send</button><span class="cost">1 call; 2 when a summary is due</span></div>
+        <div id="cout"></div>
+        <div id="growth"></div>
+      </section>
+
+      <section data-p="sent" role="tabpanel" hidden>
+        <div class="why"><b>Memory is a message list.</b> This is exactly what the next call would carry: the system prompt, the kept history, then your message. Nothing else reaches the model. Uses the message, strategy, window and budget of the Chat tab.</div>
+        <div class="btns"><button class="btn primary" id="prev" type="button">Show what would be sent</button><span class="free">free</span></div>
+        <div id="pout"></div>
+      </section>
+
+      <section data-p="cmp" role="tabpanel" hidden>
+        <div class="why"><b>Four ways to trim, one conversation.</b> The same message under every strategy, next to "all" (no trimming). Token numbers are estimates (about 4 characters per token). Build up a few turns on the Chat tab first, then try a window of 2 or 3.</div>
+        <div class="btns"><button class="btn primary" id="cmpb" type="button">Compare strategies</button><span class="free">free</span></div>
+        <div id="cmpout"></div>
+      </section>
+
+      <section data-p="store" role="tabpanel" hidden>
+        <div class="why"><b>What is kept, and forgetting.</b> Trimming limits what is sent; the store keeps every turn (except with the springai strategy, which deletes what falls out of its window). Deleting a conversation removes its messages and its summary.</div>
+        <div class="btns"><button class="btn primary" id="hist" type="button">Show stored history</button><button class="btn" id="list" type="button">List my conversations</button><button class="btn" id="cfg" type="button">Settings</button><span class="free">free</span></div>
+        <div class="btns"><button class="btn" id="forget" type="button">Forget this conversation</button><span class="free">free</span></div>
+        <div id="sout"></div>
+      </section>
+
+      <section data-p="iso" role="tabpanel" hidden>
+        <div class="why"><b>Isolation.</b> Reads the conversation id above as a different user. Because the user is part of the storage key, the other user gets their own, usually empty, conversation and can never see yours.</div>
+        <label class="f" for="other">Other user</label><input type="text" id="other" maxlength="64" value="ravi">
+        <div class="btns"><button class="btn primary" id="isob" type="button">Read this conversation as both users</button><span class="free">free</span></div>
+        <div id="iout"></div>
+      </section>
+    </div>
+  </div>
+  <div class="card" id="insp"></div>
+</div>
+</div>
+<script src="/labkit/lab.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const showErr = m => { const e = $('#err'); e.textContent = m || ''; e.hidden = !m; };
+// Access key: only needed when the server runs with LAB_API_KEY. Save it once in the browser console: localStorage.labKey = 'your key'
+const keyHdr = () => { const k = localStorage.getItem('labKey'); return k ? {'X-Lab-Key': k} : {}; };
+// Whose conversation: sent as a header on every call, so the same id under two users is two conversations.
+const userHdr = u => { const v = (u === undefined ? $('#uid').value : u).trim(); return v ? {'X-User-Id': v} : {}; };
+const tokens = u => u ? u.inputTokens + ' in / ' + u.outputTokens + ' out tokens' : '';
+const conv = suffix => '/conversations/' + encodeURIComponent($('#cid').value.trim()) + suffix;
+fetch('/actuator/health').then(r => r.json()).then(j => { $('#dot').className = 'dot ' + (j.status === 'UP' ? 'up' : 'down'); $('#dt').textContent = j.status === 'UP' ? 'running on :' + location.port : j.status; }).catch(() => { $('#dt').textContent = 'unreachable'; });
+Lab.courseMap($('#map'), '04');
+$('#mb').addEventListener('click', () => { const h = $('#map').hidden; $('#map').hidden = !h; $('#mb').setAttribute('aria-expanded', String(h)); });
+const ins = Lab.inspector($('#insp'));
+
+const TABS = [['chat', 'Chat'], ['sent', 'What is sent'], ['cmp', 'Strategies'], ['store', 'Stored + forget'], ['iso', 'Isolation']];
+TABS.forEach(([id, label], i) => { const b = el('button', '', label); b.type = 'button'; b.role = 'tab'; b.dataset.t = id; b.setAttribute('aria-selected', String(i === 0)); $('#tabs').append(b); });
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; showErr('');
+  document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  document.querySelectorAll('section[data-p]').forEach(s => { s.hidden = s.dataset.p !== b.dataset.t; }); });
+
+const fail = (status, m) => showErr(status === 401 ? m + " In the browser console run: localStorage.labKey = 'your key'" : m);
+async function api(url, opts, buttons) {
+  const o = opts || {};
+  showErr(''); (buttons || []).forEach(b => b.disabled = true); ins.busy();
   try {
-    const {url, body, parts} = build(req);
-    if (req.kind === 'mcp') {
-      if (!mcpSession && req.mcp.method !== 'initialize') {
-        await mcp('initialize', {protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'playground',version:'1'}});
-        await mcp('notifications/initialized', {});
-      }
-      const params = req.mcp.tool ? {name: req.mcp.tool, arguments: body} : req.mcp.params;
-      const {res, text} = await mcp(req.mcp.method, params);
-      if (req.mcp.method === 'initialize') await mcp('notifications/initialized', {});
-      show(req, res.status, Math.round(performance.now()-t0), sseJson(text) + (mcpSession ? `\n\n(session: ${mcpSession})` : ''));
-    } else if (req.kind === 'stream') {
-      const res = await fetch(url, {headers:{Accept:'text/event-stream'}});
-      const o = $('#o_'+req.id); o.hidden = false; o.textContent = '';
-      const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
-      while (true) { const {done, value} = await rd.read(); if (done) break;
-        buf += dec.decode(value, {stream:true}); const lines = buf.split('\n'); buf = lines.pop();
-        for (const l of lines) if (l.startsWith('data:')) o.textContent += l.slice(5).replace(/^ /,''); else if (l==='') {} }
-      $('#m_'+req.id).innerHTML = `<span class="s${String(res.status)[0]}">HTTP ${res.status}</span> &middot; ${Math.round(performance.now()-t0)} ms (streamed)`;
-    } else {
-      const opt = {method: req.method, headers: {}};
-      if (req.method !== 'GET' && req.body === 'json') { opt.headers['Content-Type']='application/json'; opt.body = JSON.stringify(body); }
-      else if (req.body === 'text') { opt.headers['Content-Type']='text/plain'; opt.body = String(Object.values(body)[0] ?? ''); }
-      else if (req.body === 'multipart') opt.body = parts;
-      const res = await fetch(url, opt); const text = await res.text();
-      show(req, res.status, Math.round(performance.now()-t0), text);
-      const tid = res.headers.get('X-Trace-Id');
-      if (tid) $('#m_'+req.id).innerHTML += ` &middot; trace id <b>${tid}</b> (search it in the IntelliJ console)`;
-    }
-  } catch (e) { show(req, 'ERR', Math.round(performance.now()-t0), String(e)); }
-  btn.disabled = false;
+    const headers = {...keyHdr(), ...userHdr(o.user)}; const init = {method: o.method || (o.body === undefined ? 'GET' : 'POST'), headers};
+    if (o.body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(o.body); }
+    const r = await Lab.call(url, init);
+    if (!r.ok) { fail(r.status, (r.json && r.json.error) || ('HTTP ' + r.status)); ins.empty(); return null; }
+    const t = await Lab.loadTrace(r.traceId); if (t && t.spans && t.spans.length) ins.show(t); else ins.empty('This call used no model, so there is no model trace. That is the point of the free buttons.');
+    return r.json;
+  } catch (e) { showErr('Request failed: ' + e.message); ins.empty(); return null; }
+  finally { (buttons || []).forEach(b => b.disabled = false); }
 }
-function copyCurl(req) {
-  const {url, body} = build(req); let c = `curl -s -X ${req.method} 'http://localhost:${M.port}${url}'`;
-  if (req.kind === 'mcp') c = '# MCP needs a session; use the page or Bruno collection';
-  else if (req.method !== 'GET' && req.body === 'json') c += ` -H 'Content-Type: application/json' -d '${JSON.stringify(body).replace(/'/g,"'\\''")}'`;
-  else if (req.body === 'text') c += ` -H 'Content-Type: text/plain' -d '${String(Object.values(body)[0]??'').replace(/'/g,"'\\''")}'`;
-  else if (req.body === 'multipart') c += ' -F file=@yourfile  # adjust field name';
-  navigator.clipboard.writeText(c); $('#m_'+req.id).textContent = 'curl copied to clipboard';
+function samples(box, target, list) { list.forEach(([label, text]) => { const c = el('button', 'chip', label); c.type = 'button'; c.addEventListener('click', () => { target.value = text; }); box.append(c); }); }
+const num = id => { const v = $(id).value.trim(); return v === '' ? undefined : Number(v); };
+// The body every turn-shaped call sends: only the message is required, the server fills in defaults for the rest.
+function turnBody() {
+  const message = $('#msg').value.trim(); if (!message) { showErr('Enter a message first.'); return null; }
+  if (!$('#cid').value.trim()) { showErr('Enter a conversation id first.'); return null; }
+  return {message, memory: $('#mem').checked, strategy: $('#strat').value, window: num('#win'), budget: num('#bud')};
 }
-render();
-</script></body></html>
+const bubble = m => { const d = el('div', 'msg ' + (m.role === 'USER' ? 'u' : 'a')); d.append(el('b', '', m.role === 'USER' ? 'user' : 'assistant'), document.createTextNode(m.text)); return d; };
+
+// ---- 1 chat: one turn, blocking or streamed
+const growth = [];   // this page's turns, to show input tokens following the history
+function drawTurn(box, r) {
+  box.append(el('h2', '', 'Answer'), el('div', 'pre', r.answer));
+  box.append(el('div', r.memory ? 'good' : 'vio', r.memory
+    ? 'Memory on (' + r.strategy + '): ' + r.historySent + ' stored message(s) were sent again' + (r.historyDropped ? ', ' + r.historyDropped + ' were not' : '') + '. The store now holds ' + r.storedMessages + '.'
+    : 'Memory off: only your message was sent, and nothing was saved. The model cannot know anything said before.'));
+  box.append(el('div', 'kv', 'This call: ' + tokens(r.usage) + ' (the estimate before the call was ' + r.estimatedTokens + ' input tokens).' + (r.finishReason ? ' Stop reason: ' + r.finishReason + '.' : '') + ' Store: ' + r.store + '.'));
+  if (r.summary) box.append(el('h2', '', 'Summary standing in for ' + r.summarisedMessages + ' old messages (sent in the system prompt)'), el('div', 'pre', r.summary),
+    el('div', 'kv', r.summaryUsage.inputTokens ? 'Written in THIS turn by a second model call: ' + tokens(r.summaryUsage) + '.' : 'Reused from an earlier turn: no extra call this time.'));
+  if (r.strategy === 'springai' && r.memory) box.append(el('div', 'kv', 'Spring AI evicts on save: whatever fell out of its window of ' + r.window + ' has been deleted from the store. Check the "Stored + forget" tab.'));
+  growth.push(r); const g = $('#growth'); g.replaceChildren(el('h2', '', 'Turns sent from this page: input tokens follow the history'),
+    el('div', 'pre', 'turn  strategy   memory  sent  stored   in tok  out tok\n' + growth.map((x, i) => String(i + 1).padEnd(6) + x.strategy.padEnd(11) + (x.memory ? 'on' : 'off').padEnd(8) + String(x.historySent).padEnd(6) + String(x.storedMessages).padEnd(9) + String(x.usage.inputTokens).padEnd(8) + x.usage.outputTokens).join('\n')));
+}
+async function streamTurn(body, buttons, out) {
+  showErr(''); buttons.forEach(b => b.disabled = true); ins.busy(); out.replaceChildren();
+  const status = el('div', 'kv', 'Streaming: the text below is the model writing. Nothing is saved until it has finished.'); const live = el('div', 'pre', ''); out.append(status, live);
+  const t0 = performance.now(); let first = null, pieces = 0, tid = null, ended = false;   // ended: a result or a problem arrived
+  const handle = block => {
+    let ev = 'message'; const data = [];
+    block.split(/\r?\n/).forEach(l => { if (l.startsWith('event:')) ev = l.slice(6).trim(); else if (l.startsWith('data:')) data.push(l.slice(5).replace(/^ /, '')); });
+    if (!data.length) return; const d = JSON.parse(data.join('\n'));
+    if (ev === 'result' || ev === 'problem') ended = true;
+    if (ev === 'delta') { pieces++; if (first === null) first = performance.now() - t0; live.textContent += d.text; }
+    else if (ev === 'result') { status.textContent = 'Stream finished: first piece after ' + Math.round(first) + ' ms, last after ' + Math.round(performance.now() - t0) + ' ms, ' + pieces + ' pieces. The turn is now saved.'; live.remove(); drawTurn(out, d); }
+    else if (ev === 'problem') { status.textContent = 'Stream ended without a complete answer.'; out.append(el('div', 'vio', d.message)); }
+  };
+  try {
+    const res = await fetch(conv('/messages/stream'), {method: 'POST', headers: {'Content-Type': 'application/json', ...keyHdr(), ...userHdr()}, body: JSON.stringify(body)});
+    tid = res.headers.get('X-Trace-Id');
+    if (!res.ok) { let m = 'HTTP ' + res.status; try { m = (await res.json()).error || m; } catch (e) { /* not json */ } fail(res.status, m); out.replaceChildren(); ins.empty(); return; }
+    const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) { const {done, value} = await rd.read(); if (done) break; buf += dec.decode(value, {stream: true});
+      let i; while ((i = buf.search(/\r?\n\r?\n/)) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i).replace(/^\r?\n\r?\n/, ''); } }
+    if (buf.trim()) handle(buf);
+    if (!ended) { status.textContent = 'The stream stopped without a result.'; showErr('The stream ended without a result or a problem event, so it is unknown whether the turn was saved. Check the "Stored + forget" tab.'); }
+    const t = tid ? await Lab.loadTrace(tid) : null; if (t && t.spans && t.spans.length) ins.show(t); else ins.empty();
+  } catch (e) { showErr('Stream failed: ' + e.message); ins.empty(); }
+  finally { buttons.forEach(b => b.disabled = false); }
+}
+$('#msg').value = 'My name is Asha and I love Java.';
+samples($('#mchips'), $('#msg'), [['Tell it a name', 'My name is Asha and I love Java.'], ['Ask the name', 'What is my name? Answer with just the name.'], ['Add a fact', 'I live in Chennai and I am learning Spring AI.'], ['Ask for everything', 'List everything you know about me.']]);
+$('#send').addEventListener('click', async () => { const body = turnBody(); if (!body) return; const out = $('#cout');
+  if ($('#str').checked) return streamTurn(body, [$('#send')], out);
+  const r = await api(conv('/messages'), {body}, [$('#send')]); if (!r) return; out.replaceChildren(); drawTurn(out, r); });
+
+// ---- 2 what is sent
+$('#prev').addEventListener('click', async () => { const body = turnBody(); if (!body) return; const r = await api(conv('/preview'), {body}, [$('#prev')]); if (!r) return; const box = $('#pout'); box.replaceChildren();
+  box.append(el('div', 'kv', 'Strategy ' + r.strategy + ': ' + r.historySent + ' of ' + r.storedMessages + ' stored message(s) would be sent, ' + r.historyDropped + ' would not. About ' + r.estimatedTokens + ' input tokens (estimate).'));
+  if (r.summaryDue) box.append(el('div', 'vio', 'A summary is due: sending now would first make a summarising call, and then send far fewer messages than shown here.'));
+  box.append(el('h2', '', 'System prompt' + (r.summary ? ' (with the summary of ' + r.summarisedMessages + ' old messages)' : '')), el('div', 'pre', r.system), el('h2', '', 'Messages (' + r.messages.length + ')'));
+  r.messages.forEach(m => box.append(bubble(m)));
+  box.append(el('div', 'kv', 'The last message is the new one. Send it on the Chat tab and compare this estimate with the real input tokens.')); });
+
+// ---- 3 strategies side by side
+$('#cmpb').addEventListener('click', async () => { const body = turnBody(); if (!body) return; const r = await api(conv('/compare'), {body}, [$('#cmpb')]); if (!r) return; const box = $('#cmpout'); box.replaceChildren();
+  box.append(el('div', 'kv', r.storedMessages + ' message(s) stored. Window ' + r.window + ' messages, budget ' + r.budget + ' tokens.'),
+    el('div', 'pre', 'strategy   sent  not sent  est. tokens   note\n' + r.strategies.map(s => s.strategy.padEnd(11) + String(s.historySent).padEnd(6) + String(s.historyDropped).padEnd(10) + String(s.estimatedTokens).padEnd(14) + s.note).join('\n')));
+  box.append(el('div', 'kv', '"all" grows with every turn. window and tokens stay flat but forget what they drop. summary keeps the gist, costs an extra call now and then, and can lose detail. springai is a window too, but it deletes what it drops, so it is not compared here.')); });
+
+// ---- 4 stored history, list, settings, forget
+$('#hist').addEventListener('click', async () => { const r = await api(conv('/messages'), {}, [$('#hist')]); if (!r) return; const box = $('#sout'); box.replaceChildren();
+  box.append(el('div', 'kv', r.count + ' message(s) stored for "' + r.conversationId + '" of user ' + r.user + ' (store: ' + r.store + '). Resending all of them would cost about ' + r.estimatedTokens + ' tokens.'));
+  if (!r.count) box.append(el('div', 'kv', 'Nothing stored: an unknown conversation is an empty history, not an error.')); r.messages.forEach(m => box.append(bubble(m))); });
+$('#list').addEventListener('click', async () => { const r = await api('/conversations', {}, [$('#list')]); if (!r) return; const box = $('#sout'); box.replaceChildren();
+  box.append(el('h2', '', 'Conversations of this user'), el('div', 'pre', r.length ? r.map(c => c.conversationId.padEnd(40) + c.messages + ' messages').join('\n') : '(none)')); });
+$('#cfg').addEventListener('click', async () => { const r = await api('/memory', {}, [$('#cfg')]); if (!r) return; const box = $('#sout'); box.replaceChildren(); box.append(el('h2', '', 'Settings in force'), el('div', 'pre', JSON.stringify(r, null, 2))); });
+$('#forget').addEventListener('click', async () => { const r = await api(conv(''), {method: 'DELETE'}, [$('#forget')]); if (!r) return; const box = $('#sout'); box.replaceChildren();
+  box.append(el('div', 'good', r.deletedMessages + ' message(s) deleted for "' + r.conversationId + '" of user ' + r.user + '. Its summary, if any, is gone too. Deleting again is not an error.')); });
+
+// ---- 5 isolation
+$('#isob').addEventListener('click', async () => { const other = $('#other').value.trim(); if (!other) { showErr('Enter another user first.'); return; }
+  const mine = await api(conv('/messages'), {}, [$('#isob')]); if (!mine) return; const theirs = await api(conv('/messages'), {user: other}, [$('#isob')]); if (!theirs) return;
+  const box = $('#iout'); box.replaceChildren();
+  box.append(el('div', 'pre', 'user'.padEnd(20) + 'conversation'.padEnd(20) + 'messages\n' + [mine, theirs].map(h => h.user.padEnd(20) + h.conversationId.padEnd(20) + h.count).join('\n')),
+    el('div', mine.user === theirs.user ? 'vio' : 'good', mine.user === theirs.user ? 'Both reads used the same user, so they show the same conversation. Enter a different user.' : 'Same conversation id, two users, two separate histories. There is no query by conversation id alone.')); });
+
+api('/memory', {}).then(r => { if (!r) return; const b = $('#storeb'); b.textContent = 'store: ' + r.store; b.hidden = false; $('#win').placeholder = String(r.defaultWindow); $('#bud').placeholder = String(r.defaultBudget); });
+</script>
+<!-- The engine badge (Spring AI / plain Java / official SDK) is shared code from 00-llm-engines: it ships with the endpoint it calls. -->
+<script src="/llmkit/engine-picker.js" data-url="/engine"></script>
+<script src="/llmkit/provider-picker.js" data-url="/provider"></script>
+</body></html>

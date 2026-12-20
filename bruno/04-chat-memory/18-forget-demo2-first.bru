@@ -1,0 +1,19 @@
+meta {
+  name: Start demo-2 clean (free)
+  type: http
+  seq: 18
+}
+
+delete {
+  url: {{host}}:8084/conversations/demo-2
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Free. Requests 19 to 25 use conversation demo-2, so the counts they assert are exact.
+}

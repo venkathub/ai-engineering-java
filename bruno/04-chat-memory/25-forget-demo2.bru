@@ -1,0 +1,20 @@
+meta {
+  name: Forget demo-2 (free)
+  type: http
+  seq: 25
+}
+
+delete {
+  url: {{host}}:8084/conversations/demo-2
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.deletedMessages: eq 2
+}
+
+docs {
+  Free. Only the 2 messages Spring AI kept are left to delete. The summary was already removed when Spring AI cut the history it described.
+}

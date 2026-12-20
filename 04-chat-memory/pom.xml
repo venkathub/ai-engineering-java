@@ -13,13 +13,19 @@
 
   <dependencies>
     <dependency><groupId>com.aiengineering</groupId><artifactId>00-trace-logging</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.aiengineering</groupId><artifactId>00-lab-guards</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.aiengineering</groupId><artifactId>00-llm-engines</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
     <dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-starter-model-anthropic</artifactId></dependency>
-    <dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-starter-model-chat-memory-repository-jdbc</artifactId></dependency>
+    <!-- The OpenAI model CLASSES only (no starter, so no auto-configuration): lets 00-llm-engines offer OpenAI as a second provider. -->
+    <dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-openai</artifactId></dependency>
+    <!-- The conversation store: plain JDBC on Postgres. The table and its SQL are in JdbcConversationStore, on purpose, so you can read them. -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></dependency>
     <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+    <!-- Tests only: an in-process SQL database, so JdbcConversationStore is tested with real SQL and no Docker. -->
+    <dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId><scope>test</scope></dependency>
   </dependencies>
 
   <build>

@@ -1,0 +1,27 @@
+meta {
+  name: Window 0: nothing sent, still saved
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-2/messages
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"My favourite language is Java.","window":0}
+}
+
+assert {
+  res.status: eq 200
+  res.body.strategy: eq window
+  res.body.historySent: eq 0
+  res.body.historyDropped: eq 4
+  res.body.storedMessages: eq 6
+}
+
+docs {
+  1 model call. Trimming limits what is SENT. The store keeps everything: 6 messages now.
+}

@@ -1,0 +1,27 @@
+meta {
+  name: Spring AI memory: it evicts on save
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-2/messages
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"Say OK.","strategy":"springai","window":2}
+}
+
+assert {
+  res.status: eq 200
+  res.body.strategy: eq springai
+  res.body.historySent: eq 2
+  res.body.historyDropped: eq 6
+  res.body.storedMessages: eq 2
+}
+
+docs {
+  1 model call. Spring AI's MessageWindowChatMemory on the same store. 8 messages were stored; after this turn only 2 are left, because it deletes what falls out of its window. The other strategies never delete.
+}

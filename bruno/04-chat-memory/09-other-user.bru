@@ -1,0 +1,25 @@
+meta {
+  name: Another user, same conversation id: nothing to see (free)
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{host}}:8084/conversations/demo-1/messages
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: ravi
+}
+
+assert {
+  res.status: eq 200
+  res.body.user: eq ravi
+  res.body.count: eq 0
+}
+
+docs {
+  Free. The user is part of the storage key, so demo-1 of user ravi is a different, empty conversation. X-User-Id is NOT authentication: in production the user comes from the login.
+}

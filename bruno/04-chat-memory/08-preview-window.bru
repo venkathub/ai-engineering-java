@@ -1,0 +1,28 @@
+meta {
+  name: Preview with window 3: the window never starts on an answer (free)
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-1/preview
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"And what do I love?","window":3}
+}
+
+assert {
+  res.status: eq 200
+  res.body.window: eq 3
+  res.body.historySent: eq 2
+  res.body.historyDropped: eq 2
+  res.body.storedMessages: eq 4
+  res.body.messages[0].role: eq USER
+}
+
+docs {
+  Free. 4 messages are stored. A window of 3 would start on an assistant message, so that one is dropped too: 2 are sent, 2 are left out. The store still holds all 4.
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Summary: old turns travel as a summary
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-2/messages
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"What is my name? Answer with just the name.","strategy":"summary","window":0}
+}
+
+assert {
+  res.status: eq 200
+  res.body.strategy: eq summary
+  res.body.historySent: eq 0
+  res.body.summarisedMessages: eq 6
+  res.body.summary: isString
+  res.body.summaryUsage.inputTokens: gt 0
+  res.body.answer: contains Asha
+  res.body.storedMessages: eq 8
+}
+
+docs {
+  2 model calls: one writes the summary of the 6 stored messages, one answers. No old message is sent word for word (window 0), so the name can only come from the summary in the system prompt. A summary is written once more than window + summaryBatch messages are waiting.
+}

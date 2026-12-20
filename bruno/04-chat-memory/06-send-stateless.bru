@@ -1,0 +1,27 @@
+meta {
+  name: Same question with memory off: a stateless call
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-1/messages
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"What is my name? Answer with just the name.","memory":false}
+}
+
+assert {
+  res.status: eq 200
+  res.body.memory: eq false
+  res.body.historySent: eq 0
+  res.body.storedMessages: eq 0
+  res.body.answer: isString
+}
+
+docs {
+  1 model call. memory:false loads nothing and saves nothing, so the model cannot know the name. This is what every LLM call is without your code resending history.
+}

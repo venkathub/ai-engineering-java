@@ -1,0 +1,20 @@
+meta {
+  name: List my conversations (free)
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{host}}:8084/conversations
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body: isArray
+}
+
+docs {
+  Free. Only the caller's conversations (here the shared user anonymous), with their sizes.
+}

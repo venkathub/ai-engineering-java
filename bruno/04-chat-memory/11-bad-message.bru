@@ -1,0 +1,24 @@
+meta {
+  name: An empty message is a 400 (free)
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-1/messages
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":""}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains Message
+}
+
+docs {
+  Free. Refused before the store is read and before any model call.
+}

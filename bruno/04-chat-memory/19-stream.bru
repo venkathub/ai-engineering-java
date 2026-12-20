@@ -1,0 +1,24 @@
+meta {
+  name: Streamed turn (SSE): saved when the stream ends
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-2/messages/stream
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"My name is Asha and I live in Chennai."}
+}
+
+assert {
+  res.status: eq 200
+  res.body: contains event:result
+}
+
+docs {
+  1 model call. Server-sent events: delta {text} many times, then one result (the same fields as a normal turn) or one problem (an assert block holds one check per key, so only the final event is checked here). The question and answer are stored only after the last piece arrived.
+}

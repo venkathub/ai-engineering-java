@@ -1,0 +1,28 @@
+meta {
+  name: Turn 1: tell it a name
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-1/messages
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"My name is Asha and I love Java."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: isString
+  res.body.memory: eq true
+  res.body.historySent: eq 0
+  res.body.storedMessages: eq 2
+  res.body.usage.inputTokens: gt 0
+}
+
+docs {
+  1 model call. The first turn sends no history and stores two messages: your question and the answer.
+}

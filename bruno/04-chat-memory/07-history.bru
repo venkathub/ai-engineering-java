@@ -1,0 +1,24 @@
+meta {
+  name: Stored history (free)
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{host}}:8084/conversations/demo-1/messages
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.count: eq 4
+  res.body.messages[0].role: eq USER
+  res.body.messages[1].role: eq ASSISTANT
+  res.body.estimatedTokens: gt 0
+  res.body.store: isString
+}
+
+docs {
+  Free. Everything stored, oldest first. The stateless call above added nothing.
+}

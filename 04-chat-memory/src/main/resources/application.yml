@@ -14,18 +14,22 @@ spring:
     url: ${PGVECTOR_URL:jdbc:postgresql://localhost:5432/aidb}   # needs: docker compose -f infra/docker-compose.yml up -d
     username: ${PGVECTOR_USER:ai}
     password: ${PGVECTOR_PASSWORD:ai}
-  ai:
-    anthropic:
-      api-key: ${ANTHROPIC_API_KEY:missing}
-      chat:
-        options:
-          model: claude-sonnet-5-5
-          max-tokens: 1024
-    chat:
-      memory:
-        repository:
-          jdbc:
-            initialize-schema: always   # WHY: learning convenience; use Flyway/Liquibase migrations in production
+app:
+  memory:
+    store: ${MEMORY_STORE:jdbc}          # jdbc = Postgres (survives a restart) | memory = a map in this JVM (no Docker needed, lost on restart)
+    window: 20                           # how many stored messages are sent again with each new message (0 to 100); a request can override it
+    token-budget: 400                    # strategy 'tokens': estimated tokens of history to send (0 to 100000); a request can override it
+    summary-batch: 4                     # strategy 'summary': fold old turns into the summary once this many messages beyond the window have piled up
+    db-health:                           # is the database part of /actuator/health? Only when the store uses it (looked up by store name below).
+      jdbc: true
+      memory: false
+lab:
+  provider-switch:
+    gateways: true
+  security:
+    api-key: ${LAB_API_KEY:}           # empty = no key needed. When set, send it in the X-Lab-Key header.
+    rate-limit-per-minute: 120         # per client address; 0 turns the limit off
+    open-get-paths: /engine              # readable without the key (GET only); everything else except the page and tooling is guarded
 logging:
   # LEARNING MODE: follow one request end to end by searching the console for its trace id (shown as [xxxxxxxx]).
   # Lines: trace.http (request in/out) | trace.observation (indented AI layers + timings) | SimpleLoggerAdvisor (full prompt/response) | our own steps.
@@ -37,6 +41,9 @@ logging:
     com.aiengineering: DEBUG
     org.springframework.ai: DEBUG
 management:
+  health:
+    db:
+      enabled: ${app.memory.db-health.${app.memory.store}}   # with the in-memory store there is no database to report on
   endpoints:
     web:
       exposure:
