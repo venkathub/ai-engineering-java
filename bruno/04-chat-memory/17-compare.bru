@@ -1,0 +1,31 @@
+meta {
+  name: Compare the strategies on demo-1 (free)
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-1/compare
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"What is my name?","window":2,"budget":30}
+}
+
+assert {
+  res.status: eq 200
+  res.body.window: eq 2
+  res.body.budget: eq 30
+  res.body.strategies[0].strategy: eq all
+  res.body.strategies[0].historyDropped: eq 0
+  res.body.strategies[1].strategy: eq window
+  res.body.strategies[2].strategy: eq tokens
+  res.body.strategies[3].strategy: eq summary
+  res.body.strategies[3].note: isString
+}
+
+docs {
+  Free, no model call. The same message under every strategy: how many stored messages each would send and the estimated input tokens. "all" is the cost of no trimming. Most useful after a few turns on demo-1 (run it between 07 and 14).
+}

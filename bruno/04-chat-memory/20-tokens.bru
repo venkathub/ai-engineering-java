@@ -1,0 +1,28 @@
+meta {
+  name: Token budget: send what fits
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-2/messages
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"I am learning Spring AI.","strategy":"tokens","budget":2000}
+}
+
+assert {
+  res.status: eq 200
+  res.body.strategy: eq tokens
+  res.body.budget: eq 2000
+  res.body.historySent: eq 2
+  res.body.historyDropped: eq 0
+  res.body.storedMessages: eq 4
+}
+
+docs {
+  1 model call. The streamed turn was stored like any other, so it is sent again here. Lower budget to 10 and historySent becomes 0: the budget counts estimated tokens, not messages.
+}

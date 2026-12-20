@@ -16,6 +16,10 @@ assert {
   res.body.defaultWindow: eq 20
   res.body.maxWindow: eq 100
   res.body.maxMessageChars: eq 4000
+  res.body.defaultBudget: eq 400
+  res.body.summaryBatch: eq 4
+  res.body.strategies[0]: eq window
+  res.body.strategies[3]: eq springai
 }
 
 docs {

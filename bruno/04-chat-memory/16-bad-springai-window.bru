@@ -1,0 +1,24 @@
+meta {
+  name: springai with window 0: 400 (free)
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-2/messages
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"hi","strategy":"springai","window":0}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains at least 1
+}
+
+docs {
+  Free. Spring AI's MessageWindowChatMemory needs room for at least one message. The module's own window strategy accepts 0 (send no history).
+}
