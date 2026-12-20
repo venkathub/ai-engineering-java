@@ -20,5 +20,5 @@ assert {
 }
 
 docs {
-  Free. Names are letters, digits, dot, underscore and hyphen only.
+  Free. Names are letters, digits, underscore and hyphen only. No dot: the shared access filter would treat a path like /index/notes.js as a static file and not ask for the key.
 }

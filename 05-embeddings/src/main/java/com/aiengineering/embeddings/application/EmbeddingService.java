@@ -17,7 +17,6 @@ import com.aiengineering.embeddings.domain.model.Ranked;
 import com.aiengineering.embeddings.domain.model.Ranking;
 import com.aiengineering.embeddings.domain.model.Settings;
 import com.aiengineering.embeddings.domain.model.VectorView;
-import com.aiengineering.embeddings.domain.port.Embedder;
 import com.aiengineering.embeddings.domain.rule.Groups;
 import com.aiengineering.embeddings.domain.rule.Inputs;
 import com.aiengineering.embeddings.domain.rule.KeywordOverlap;
@@ -43,17 +42,15 @@ import java.util.Set;
 public class EmbeddingService {
     /** How many numbers of a vector are shown. Nobody reads 1536 of them. */
     static final int PREVIEW = 8;
-    /** Batching is shown on a small list: each text is embedded twice, and the one-by-one half makes one request per text. */
+    /** The two endpoints that call the model several times per request take a short list: /batch (one call per text) and /dimensions (one per size). */
     static final int BATCH_MAX = 20;
     static final int SIZES_MAX = 4;
 
     private final CachedEmbedder cached;
-    private final Embedder embedder;
     private final EmbeddingDefaults defaults;
 
-    public EmbeddingService(CachedEmbedder cached, Embedder embedder, EmbeddingDefaults defaults) {
+    public EmbeddingService(CachedEmbedder cached, EmbeddingDefaults defaults) {
         this.cached = cached;
-        this.embedder = embedder;
         this.defaults = defaults;
     }
 
@@ -99,14 +96,14 @@ public class EmbeddingService {
         EmbedOptions options = defaults.options(model, null);
 
         long t0 = System.nanoTime();
-        Embedded together = embedder.embed(clean, options);
+        Embedded together = cached.embed(clean, options, false);
         long batchedMs = (System.nanoTime() - t0) / 1_000_000;
 
         long t1 = System.nanoTime();
         List<float[]> single = new ArrayList<>();
         int tokens = 0, calls = 0;
         for (String text : clean) {
-            Embedded one = embedder.embed(List.of(text), options);
+            Embedded one = cached.embed(List.of(text), options, false);
             single.add(one.vectors().get(0));
             tokens += one.inputTokens();
             calls += one.providerCalls();
@@ -125,7 +122,7 @@ public class EmbeddingService {
      */
     public DimensionReport dimensions(String query, List<String> texts, List<Integer> sizes, String model) {
         String q = Inputs.text(query, "Query");
-        List<String> clean = Inputs.texts(texts, 2, Inputs.TEXTS_MAX);
+        List<String> clean = Inputs.texts(texts, 2, BATCH_MAX);
         EmbedOptions full = defaults.options(model, null);
         int fullSize = defaults.fullDimensions(full.model());
         if (sizes == null || sizes.isEmpty() || sizes.size() > SIZES_MAX) throw new IllegalArgumentException("Sizes must be a list of 1 to " + SIZES_MAX + " vector sizes.");

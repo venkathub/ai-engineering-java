@@ -109,16 +109,31 @@ class PageWiringTest {
     @Test
     void theRequestBodiesCarryTheFieldsTheApiReads() {
         String js = script();
-        assertThat(js).contains("{text: $('#vtext').value, model: model(), dimensions: num('#vdim'), cache: $('#vcache').checked}");
-        assertThat(js).contains("{a: $('#ca').value, b: $('#cb').value, model: model()}");
-        assertThat(js).contains("{query: question(), texts: lines(), measure: $('#measure').value, model: model()}");
-        assertThat(js).contains("{texts: lines(), threshold: num('#thr'), model: model()}");
-        assertThat(js).contains("{query: question(), texts: lines(), sizes: numbers('#sizes'), model: model()}");
-        assertThat(js).contains("{texts: lines(), model: model(), dimensions: num('#idim')}");
-        assertThat(js).contains("{query: question(), topK: num('#topk'), minScore: num('#mins')}");
-        assertThat(js).contains("{a: numbers('#ha'), b: numbers('#hb')}");
+        assertThat(js).contains("{out: '#vout', body: {text: $('#vtext').value, model: model(), dimensions: num('#vdim'), cache: $('#vcache').checked}");
+        assertThat(js).contains("{out: '#cout', body: {a: $('#ca').value, b: $('#cb').value, model: model()}");
+        assertThat(js).contains("{out: '#rout', body: {query: question(), texts: lines(), measure: $('#measure').value, model: model()}");
+        assertThat(js).contains("{out: '#gout', body: {texts: lines(), threshold: num('#thr'), model: model()}");
+        assertThat(js).contains("{out: '#dout', body: {query: question(), texts: lines(), sizes: numbers('#sizes'), model: model()}");
+        assertThat(js).contains("{out: '#iout', body: {texts: lines(), model: model(), dimensions: num('#idim')}");
+        assertThat(js).contains("{out: '#iout', body: {query: question(), topK: num('#topk'), minScore: num('#mins')}");
+        assertThat(js).contains("{out: '#mout', body: {a: numbers('#ha'), b: numbers('#hb')}");
         for (String measure : List.of("cosine", "dot", "euclidean")) assertThat(HTML).contains("<option value=\"" + measure + "\"");
         assertThat(js).contains("'X-Lab-Key'").contains("method: 'DELETE'");
+    }
+
+    @Test
+    void aFailedOrEmptyAnswerNeverLeavesAnOlderResultOnScreen() {
+        String js = script();
+        assertThat(js).as("the output box is emptied when a call starts").contains("if (o.out) fill(o.out);");
+        Matcher calls = Pattern.compile("await api\\(([^\\n]*)").matcher(js);
+        int n = 0;
+        while (calls.find()) {
+            n++;
+            assertThat(calls.group(1)).as("every button names the box it fills").contains("out: '#");
+        }
+        assertThat(n).isGreaterThanOrEqualTo(14);
+        assertThat(js).as("an OK answer without JSON is an error, not silence").contains("if (r.json == null)");
+        assertThat(js).as("a missing trace is not reported as a free call").contains("if (!t) ins.empty('The trace of this call could not be loaded.");
     }
 
     @Test

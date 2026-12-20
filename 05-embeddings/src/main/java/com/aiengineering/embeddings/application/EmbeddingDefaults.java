@@ -29,11 +29,21 @@ public final class EmbeddingDefaults {
         Map<String, Integer> parsed = new LinkedHashMap<>();
         for (String entry : models.split(",")) {
             String[] parts = entry.strip().split(":");
-            if (parts.length != 2) throw new IllegalStateException("app.embeddings.models must look like name:dimensions,name:dimensions but was: " + models);
-            parsed.put(parts[0].strip(), Integer.parseInt(parts[1].strip()));
+            String shape = "app.embeddings.models must look like name:dimensions,name:dimensions but was: " + models;
+            if (parts.length != 2 || parts[0].isBlank()) throw new IllegalStateException(shape);
+            int size;
+            try {
+                size = Integer.parseInt(parts[1].strip());
+            } catch (NumberFormatException notANumber) {
+                throw new IllegalStateException(shape, notANumber);
+            }
+            if (size < Inputs.DIMENSIONS_MIN) throw new IllegalStateException("app.embeddings.models: " + parts[0].strip() + " needs at least " + Inputs.DIMENSIONS_MIN + " dimensions, not " + size + ".");
+            if (parsed.put(parts[0].strip(), size) != null) throw new IllegalStateException("app.embeddings.models lists " + parts[0].strip() + " twice.");
         }
         if (!parsed.containsKey(model)) throw new IllegalStateException("app.embeddings.model (" + model + ") is not listed in app.embeddings.models.");
-        if (cacheMaxEntries < 0 || maxIndexes < 1 || maxItemsPerIndex < 1) throw new IllegalStateException("app.embeddings limits must be positive.");
+        if (cacheMaxEntries < 0) throw new IllegalStateException("app.embeddings.cache-max-entries must be 0 (cache off) or more, not " + cacheMaxEntries + ".");
+        if (maxIndexes < 1) throw new IllegalStateException("app.embeddings.max-indexes must be at least 1, not " + maxIndexes + ".");
+        if (maxItemsPerIndex < 1) throw new IllegalStateException("app.embeddings.max-items-per-index must be at least 1, not " + maxItemsPerIndex + ".");
         this.model = model;
         this.models = Collections.unmodifiableMap(parsed);
         this.cacheMaxEntries = cacheMaxEntries;
@@ -50,6 +60,11 @@ public final class EmbeddingDefaults {
         Integer max = models.get(m);
         if (max == null) throw new IllegalArgumentException("Model must be one of " + models.keySet() + ".");
         return new EmbedOptions(m, Inputs.dimensions(requestedDimensions, max));
+    }
+
+    /** The number of numbers a vector made with these options must have. */
+    public int size(EmbedOptions options) {
+        return options.dimensions() == null ? fullDimensions(options.model()) : options.dimensions();
     }
 
     /** The model's own vector size. */

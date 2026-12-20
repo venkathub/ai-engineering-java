@@ -159,4 +159,21 @@ class ApiContractTest {
         mvc.perform(json("/index/faq/items", "{\"texts\":[\"refund\"]}")).andExpect(status().isBadGateway());
         mvc.perform(get("/index")).andExpect(jsonPath("$", hasSize(0)));
     }
+
+    @Test
+    void anIndexNameThatLooksLikeAStaticFileIsABadRequest() throws Exception {
+        // The shared access filter does not ask for the key on paths ending in .js, .html, .css or .ico, so such names must not exist.
+        mvc.perform(json("/index/notes.js/items", "{\"texts\":[\"refund\"]}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error", containsString("Index name")));
+        mvc.perform(get("/index/notes.js")).andExpect(status().isBadRequest());
+        mvc.perform(delete("/index/notes.js")).andExpect(status().isBadRequest());
+        mvc.perform(get("/index/page.html")).andExpect(status().isBadRequest());
+        assertThat(model.calls).isEmpty();
+    }
+
+    @Test
+    void switchingAnIndexToTheSmallerModelExplainsTheRealReason() throws Exception {
+        mvc.perform(json("/index/big/items", "{\"texts\":[\"refund\"],\"model\":\"fake-large\"}")).andExpect(status().isOk());
+        mvc.perform(json("/index/big/items", "{\"texts\":[\"password\"],\"model\":\"fake-small\"}")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("cannot be compared"))).andExpect(jsonPath("$.error", not(containsString("Dimensions must be"))));
+    }
 }

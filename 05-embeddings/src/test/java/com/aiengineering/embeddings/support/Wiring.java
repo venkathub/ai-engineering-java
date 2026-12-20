@@ -22,7 +22,7 @@ public final class Wiring {
     public Wiring(Embedder embedder, int cacheMaxEntries) {
         defaults = new EmbeddingDefaults("fake-small", "fake-small:16, fake-large:32", cacheMaxEntries, 3, 10);
         cached = new CachedEmbedder(embedder, defaults);
-        embeddings = new EmbeddingService(cached, embedder, defaults);
+        embeddings = new EmbeddingService(cached, defaults);
         indexes = new IndexService(store, cached, defaults);
     }
 }

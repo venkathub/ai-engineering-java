@@ -162,4 +162,35 @@ class IndexServiceTest {
         assertThatThrownBy(() -> index.add("faq", List.of(REFUND), null, null)).hasMessage("rate limited");
         assertThat(index.list()).isEmpty();
     }
+
+    @Test
+    void namingASmallerModelForAnIndexOfTheLargerOneGetsTheSameExplanation() {
+        index.add("big", List.of(REFUND), "fake-large", null);
+        // The index's size (32) is not even valid for fake-small (16): the answer must still be about the model, not about a size nobody sent.
+        assertThatThrownBy(() -> index.add("big", List.of(PASSWORD), "fake-small", null)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cannot be compared").hasMessageContaining("fake-large");
+        assertThat(index.content("big").texts()).containsExactly(REFUND);
+        assertThat(model.calls).hasSize(1);
+    }
+
+    @Test
+    void aRefusedAddLeavesNoEmptyIndexBehind() {
+        assertThatThrownBy(() -> w.store.add("ghost", "fake-small", 16, List.of("a", "b"), List.of(new float[16], new float[4])))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("4 dimensions");
+        assertThat(w.store.list()).as("not created, and the first, valid vector was not stored either").isEmpty();
+        w.store.add("faq", "fake-small", 16, List.of("a"), List.of(new float[16]));
+        assertThatThrownBy(() -> w.store.add("faq", "fake-large", 32, List.of("b"), List.of(new float[32]))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cannot be compared");
+        assertThat(w.store.entries("faq")).hasSize(1);
+    }
+
+    @Test
+    void indexNamesWithADotAreRefused() {
+        for (String name : List.of("notes.js", "page.html", "v1.2")) {
+            assertThatThrownBy(() -> index.add(name, List.of(REFUND), null, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Index name");
+            assertThatThrownBy(() -> index.content(name)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> index.delete(name)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(model.calls).isEmpty();
+    }
 }

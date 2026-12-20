@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The cache: what counts as the same vector, what is sent, and what is forgotten. */
 class CachedEmbedderTest {
@@ -98,5 +99,35 @@ class CachedEmbedderTest {
         assertThat(cache.clear()).isEqualTo(2);
         assertThat(cache.stats().entries()).isZero();
         assertThat(cache.stats().hits()).isZero();
+    }
+
+    @Test
+    void aVectorOfTheWrongSizeIsRefusedAndNeverCached() {
+        // A provider that ignores the requested size: it always answers with the full 16 numbers.
+        var ignoresSize = new FakeEmbedder() {
+            @Override
+            public com.aiengineering.embeddings.domain.model.Embedded embed(List<String> texts, EmbedOptions o) {
+                return super.embed(texts, new EmbedOptions(o.model(), null));
+            }
+        };
+        var cache = new Wiring(ignoresSize).cached;
+        var shortSize = new EmbedOptions("fake-small", 8);
+        assertThatThrownBy(() -> cache.embed(List.of("refund"), shortSize, true)).isInstanceOf(IllegalStateException.class).hasMessageContaining("16 numbers where 8 were expected");
+        assertThatThrownBy(() -> cache.embed(List.of("refund"), shortSize, false)).as("checked with the cache off too").isInstanceOf(IllegalStateException.class);
+        assertThat(cache.stats().entries()).as("nothing of the wrong size was kept").isZero();
+        assertThat(cache.stats().misses()).as("a failed call is not counted").isZero();
+    }
+
+    @Test
+    void aFailedProviderCallLeavesTheFiguresAsTheyWereAndARepeatedTextIsOneMiss() {
+        var model = new FakeEmbedder();
+        var cache = new Wiring(model).cached;
+        cache.embed(List.of("refund", "refund"), SMALL, true);
+        assertThat(cache.stats().misses()).as("sent once, counted once").isEqualTo(1);
+        model.failure = new IllegalStateException("rate limited");
+        assertThatThrownBy(() -> cache.embed(List.of("refund", "password"), SMALL, true)).hasMessage("rate limited");
+        assertThat(cache.stats().misses()).isEqualTo(1);
+        assertThat(cache.stats().hits()).isZero();
+        assertThat(cache.stats().entries()).isEqualTo(1);
     }
 }

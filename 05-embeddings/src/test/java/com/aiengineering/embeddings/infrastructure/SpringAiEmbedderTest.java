@@ -24,13 +24,19 @@ class SpringAiEmbedderTest {
         final List<EmbeddingRequest> requests = new ArrayList<>();
         boolean dropOne;
         boolean noUsage;
+        boolean sameIndexTwice;
+        boolean noIndexes;
 
         @Override
         public EmbeddingResponse call(EmbeddingRequest request) {
             requests.add(request);
             List<Embedding> results = new ArrayList<>();
             List<String> texts = request.getInstructions();
-            for (int i = texts.size() - 1; i >= (dropOne ? 1 : 0); i--) results.add(new Embedding(new float[]{texts.get(i).length()}, i));
+            if (noIndexes) {
+                for (String text : texts) results.add(new Embedding(new float[]{text.length()}, null));
+            } else {
+                for (int i = texts.size() - 1; i >= (dropOne ? 1 : 0); i--) results.add(new Embedding(new float[]{texts.get(i).length()}, sameIndexTwice ? 0 : i));
+            }
             return new EmbeddingResponse(results, noUsage ? new EmbeddingResponseMetadata() : new EmbeddingResponseMetadata("stub", new DefaultUsage(11, 0)));
         }
 
@@ -81,5 +87,22 @@ class SpringAiEmbedderTest {
         broken.dropOne = true;
         assertThatThrownBy(() -> new SpringAiEmbedder(broken).embed(List.of("a", "bb"), new EmbedOptions("m", null)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("1 vectors for 2 texts");
+    }
+
+    @Test
+    void anAnswerThatDoesNotHoldOneVectorPerTextIsRefused() {
+        var twice = new StubModel();
+        twice.sameIndexTwice = true;
+        assertThatThrownBy(() -> new SpringAiEmbedder(twice).embed(List.of("a", "bb"), new EmbedOptions("m", null)))
+                .as("two vectors both claiming to belong to the first text").isInstanceOf(IllegalStateException.class).hasMessageContaining("one vector per text");
+    }
+
+    @Test
+    void withoutIndexesTheProvidersOrderIsUsed() {
+        var plain = new StubModel();
+        plain.noIndexes = true;
+        var e = new SpringAiEmbedder(plain).embed(List.of("a", "bb", "ccc"), new EmbedOptions("m", null));
+        assertThat(e.vectors().get(0)).containsExactly(1f);
+        assertThat(e.vectors().get(2)).containsExactly(3f);
     }
 }

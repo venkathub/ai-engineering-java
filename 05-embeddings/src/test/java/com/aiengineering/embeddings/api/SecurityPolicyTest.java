@@ -49,6 +49,19 @@ class SecurityPolicyTest {
         assertEquals(401, status(f, "POST", "/math"));
     }
 
+    /**
+     * The shared filter treats any path ending in .html, .js, .css or .ico as a static file and asks for no key. That is why index names
+     * may not contain a dot ({@code Inputs.name}): with one, {@code /index/notes.js} would be readable and deletable without the key.
+     * This test pins the filter's behaviour that the name rule exists for; {@code ApiContractTest} proves such a name is a 400.
+     */
+    @Test
+    void pathsThatLookLikeStaticFilesAreNotGuardedWhichIsWhyIndexNamesHaveNoDot() throws Exception {
+        var f = filterWithKey();
+        assertEquals(200, status(f, "GET", "/index/notes.js"), "the filter lets it through; the name rule refuses it");
+        assertEquals(200, status(f, "DELETE", "/index/notes.js"));
+        assertEquals(401, status(f, "GET", "/index/notes"));
+    }
+
     @Test
     void theSettingsReadThePageAndTheToolingStayOpen() throws Exception {
         var f = filterWithKey();

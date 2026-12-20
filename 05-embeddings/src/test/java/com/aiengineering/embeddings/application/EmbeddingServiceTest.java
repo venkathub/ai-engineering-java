@@ -190,6 +190,8 @@ class EmbeddingServiceTest {
         assertThatThrownBy(() -> service.dimensions("q", CORPUS, List.of(), null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.dimensions("q", CORPUS, List.of(8, 9, 10, 11, 12), null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.dimensions("q", CORPUS, List.of(99), null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.dimensions("q", java.util.Collections.nCopies(21, "x"), List.of(8), null)).as("one model call per size, so a short list")
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("2 to 20");
         assertThatThrownBy(() -> service.dimensions("q", CORPUS, java.util.Arrays.asList(8, null), null)).isInstanceOf(IllegalArgumentException.class);
         assertThat(model.calls).isEmpty();
     }

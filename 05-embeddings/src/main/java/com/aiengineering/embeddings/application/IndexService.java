@@ -48,16 +48,15 @@ public class IndexService {
         String index = Inputs.name(name);
         List<String> clean = List.copyOf(new LinkedHashSet<>(Inputs.texts(texts, 1, Inputs.TEXTS_MAX)));
         Optional<IndexInfo> existing = store.info(index);
+        // Asked for another model than the index was built with: say so before anything else, whatever size was or was not named.
+        if (existing.isPresent() && !blank(model) && !existing.get().model().equals(model.strip())) throw otherSpace(existing.get());
         // Naming no model or size means "the index's own" once it exists, and the configured default before that.
-        String wantedModel = existing.isPresent() && blank(model) ? existing.get().model() : model;
+        String wantedModel = existing.isPresent() ? existing.get().model() : model;
         Integer wantedSize = dimensions;
         if (existing.isPresent() && dimensions == null) wantedSize = existing.get().dimensions();
         EmbedOptions options = defaults.options(wantedModel, wantedSize);
-        int size = options.dimensions() == null ? defaults.fullDimensions(options.model()) : options.dimensions();
-        if (existing.isPresent() && (!existing.get().model().equals(options.model()) || existing.get().dimensions() != size)) {
-            throw new IllegalArgumentException("Index '" + index + "' holds vectors of " + existing.get().model() + " with " + existing.get().dimensions()
-                    + " dimensions. Vectors of another model or size cannot be compared with them: delete the index and add everything again.");
-        }
+        int size = defaults.size(options);
+        if (existing.isPresent() && existing.get().dimensions() != size) throw otherSpace(existing.get());
         if (existing.isEmpty() && store.list().size() >= defaults.maxIndexes()) {
             throw new IllegalArgumentException("At most " + defaults.maxIndexes() + " indexes can exist. Delete one first.");
         }
@@ -111,6 +110,11 @@ public class IndexService {
 
     private EmbedOptions optionsOf(IndexInfo info) {
         return new EmbedOptions(info.model(), info.dimensions() == defaults.fullDimensions(info.model()) ? null : info.dimensions());
+    }
+
+    private static IllegalArgumentException otherSpace(IndexInfo held) {
+        return new IllegalArgumentException("Index '" + held.name() + "' holds vectors of " + held.model() + " with " + held.dimensions()
+                + " dimensions. Vectors of another model or size cannot be compared with them: delete the index and add everything again.");
     }
 
     private static boolean blank(String s) {

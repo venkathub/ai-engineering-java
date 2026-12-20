@@ -125,18 +125,27 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('button')
   document.querySelectorAll('section[data-p]').forEach(s => { s.hidden = s.dataset.p !== b.dataset.t; }); });
 
 const fail = (status, m) => showErr(status === 401 ? m + " In the browser console run: localStorage.labKey = 'your key'" : m);
+// One request. opts.out names the box this call fills: it is emptied first, so a failed call never leaves an older result on screen.
 async function api(url, opts, buttons) {
   const o = opts || {};
-  showErr(''); (buttons || []).forEach(b => b.disabled = true); ins.busy();
+  showErr(''); (buttons || []).forEach(b => b.disabled = true); ins.busy(); if (o.out) fill(o.out);
+  let r;
   try {
     const headers = {...keyHdr()}; const init = {method: o.method || (o.body === undefined ? 'GET' : 'POST'), headers};
     if (o.body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(o.body); }
-    const r = await Lab.call(url, init);
-    if (!r.ok) { fail(r.status, (r.json && r.json.error) || ('HTTP ' + r.status)); ins.empty(); return null; }
-    const t = await Lab.loadTrace(r.traceId); if (t && t.spans && t.spans.length) ins.show(t); else ins.empty('No model call was made: this was a free button, or every vector came from the cache.');
-    return r.json;
+    r = await Lab.call(url, init);
   } catch (e) { showErr('Request failed: ' + e.message); ins.empty(); return null; }
   finally { (buttons || []).forEach(b => b.disabled = false); refreshCache(); }
+  if (!r.ok) { fail(r.status, (r.json && r.json.error) || ('HTTP ' + r.status)); ins.empty(); return null; }
+  if (r.json == null) { showErr('The server answered HTTP ' + r.status + ' without JSON, so there is nothing to show.'); ins.empty(); return null; }
+  // The trace is extra: a problem loading or drawing it must not hide an answer that arrived.
+  try {
+    const t = await Lab.loadTrace(r.traceId);
+    if (!t) ins.empty('The trace of this call could not be loaded. The answer shown is still the real one.');
+    else if (t.spans && t.spans.length) ins.show(t);
+    else ins.empty('No model call was made: this was a free button, or every vector came from the cache.');
+  } catch (e) { ins.empty('The trace of this call could not be shown. The answer shown is still the real one.'); }
+  return r.json;
 }
 const num = id => { const v = $(id).value.trim(); return v === '' ? undefined : Number(v); };
 const model = () => $('#model').value || undefined;
@@ -146,8 +155,9 @@ const numbers = id => $(id).value.split(',').map(s => s.trim()).filter(Boolean).
 const f4 = x => Number(x).toFixed(4);
 const cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 const paid = r => r.inputTokens + ' input tokens sent to the model' + (r.cacheHits ? ', ' + r.cacheHits + ' text(s) answered from the cache' : '') + '.';
-// The index routes all start with /index/{name}; the name is checked by the server (letters, digits, dot, underscore, hyphen).
+// The index routes all start with /index/{name}; the name is checked by the server (letters, digits, underscore, hyphen).
 const idx = suffix => '/index/' + encodeURIComponent($('#iname').value.trim()) + suffix;
+const named = () => { if ($('#iname').value.trim()) return true; showErr('Enter an index name first.'); return false; };
 // Fills a box with fresh content: everything is added as text nodes, so nothing a model or a user typed can become markup.
 const fill = (id, ...nodes) => { const box = $(id); box.replaceChildren(...nodes); return box; };
 async function refreshCache() {
@@ -172,7 +182,7 @@ $('#ca').value = PAIRS[0][1]; $('#cb').value = PAIRS[0][2];
 
 // ---- 1 a vector
 $('#vecb').addEventListener('click', async () => {
-  const r = await api('/vector', {body: {text: $('#vtext').value, model: model(), dimensions: num('#vdim'), cache: $('#vcache').checked}}, [$('#vecb')]); if (!r) return;
+  const r = await api('/vector', {out: '#vout', body: {text: $('#vtext').value, model: model(), dimensions: num('#vdim'), cache: $('#vcache').checked}}, [$('#vecb')]); if (!r) return;
   fill('#vout', el('div', 'pre', 'model        ' + r.model + '\ndimensions   ' + r.dimensions + '\nlength       ' + f4(r.norm) + '   (about 1: the model normalises its vectors)\nstorage      ' + r.bytes + ' bytes  (4 bytes per number)\nfirst ' + r.first.length + '      ' + r.first.map(x => x.toFixed(4)).join('  ') + '  ...'),
     el('div', 'kv', r.cached ? 'From the cache: no model call, no tokens.' : r.inputTokens + ' input tokens. There are no output tokens: the answer is numbers.'));
 });
@@ -180,20 +190,20 @@ $('#vecb').addEventListener('click', async () => {
 // ---- 2 compare two
 const measuresText = r => 'cosine      ' + f4(r.cosine) + '   direction only; higher is closer\ndot         ' + f4(r.dot) + '   direction and length; higher is closer\neuclidean   ' + f4(r.euclidean) + '   a distance; LOWER is closer';
 $('#cmpb').addEventListener('click', async () => {
-  const r = await api('/compare', {body: {a: $('#ca').value, b: $('#cb').value, model: model()}}, [$('#cmpb')]); if (!r) return;
+  const r = await api('/compare', {out: '#cout', body: {a: $('#ca').value, b: $('#cb').value, model: model()}}, [$('#cmpb')]); if (!r) return;
   fill('#cout', el('div', 'pre', measuresText(r) + '\nkeywords    ' + f4(r.keywordOverlap) + '   shared words / all words'),
     el('div', 'kv', r.model + ', ' + r.dimensions + ' dimensions. ' + paid(r)),
     el('div', r.keywordOverlap === 0 ? 'good' : 'kv', r.keywordOverlap === 0 ? 'No word in common, yet the vectors are compared all the same: meaning does not need shared words.' : 'The texts share words, so a keyword search would also have connected them.'));
 });
 $('#mathb').addEventListener('click', async () => {
-  const r = await api('/math', {body: {a: numbers('#ha'), b: numbers('#hb')}}, [$('#mathb')]); if (!r) return;
+  const r = await api('/math', {out: '#mout', body: {a: numbers('#ha'), b: numbers('#hb')}}, [$('#mathb')]); if (!r) return;
   fill('#mout', el('div', 'pre', 'length a    ' + f4(r.normA) + '\nlength b    ' + f4(r.normB) + '\n' + measuresText(r)),
     el('div', 'kv', 'Try 3, 4 against 6, 8: the same direction and twice the length. Cosine stays 1, dot and distance do not.'));
 });
 
 // ---- 3 rank
 $('#rankb').addEventListener('click', async () => {
-  const r = await api('/rank', {body: {query: question(), texts: lines(), measure: $('#measure').value, model: model()}}, [$('#rankb')]); if (!r) return;
+  const r = await api('/rank', {out: '#rout', body: {query: question(), texts: lines(), measure: $('#measure').value, model: model()}}, [$('#rankb')]); if (!r) return;
   const head = '#   cosine   dot      euclid   words    by words   text\n';
   const rows = r.results.map(x => String(x.rank).padEnd(4) + f4(x.cosine).padEnd(9) + f4(x.dot).padEnd(9) + f4(x.euclidean).padEnd(9) + f4(x.keywordOverlap).padEnd(9) + ('#' + x.keywordRank).padEnd(11) + cut(x.text, 70)).join('\n');
   const best = r.results[0];
@@ -204,7 +214,7 @@ $('#rankb').addEventListener('click', async () => {
 
 // ---- 4 grid + groups
 $('#gridb').addEventListener('click', async () => {
-  const r = await api('/groups', {body: {texts: lines(), threshold: num('#thr'), model: model()}}, [$('#gridb')]); if (!r) return;
+  const r = await api('/groups', {out: '#gout', body: {texts: lines(), threshold: num('#thr'), model: model()}}, [$('#gridb')]); if (!r) return;
   const table = el('table', 'grid'); const head = el('tr'); head.append(el('th', '', ''));
   r.texts.forEach((t, i) => head.append(el('th', '', 'T' + (i + 1)))); table.append(head);
   r.matrix.forEach((row, i) => { const tr = el('tr'); tr.append(el('th', '', 'T' + (i + 1)));
@@ -219,18 +229,18 @@ $('#gridb').addEventListener('click', async () => {
 
 // ---- 5 batch + cache
 $('#batchb').addEventListener('click', async () => {
-  const r = await api('/batch', {body: {texts: lines().slice(0, 20), model: model()}}, [$('#batchb')]); if (!r) return;
+  const r = await api('/batch', {out: '#bout', body: {texts: lines().slice(0, 20), model: model()}}, [$('#batchb')]); if (!r) return;
   const line = (name, c) => name.padEnd(22) + String(c.providerCalls).padEnd(10) + (c.millis + ' ms').padEnd(12) + c.inputTokens;
   fill('#bout', el('div', 'pre', ''.padEnd(22) + 'requests'.padEnd(10) + 'time'.padEnd(12) + 'input tokens\n' + line('one request for all', r.batched) + '\n' + line('one request per text', r.oneByOne)),
     el('div', r.sameVectors ? 'good' : 'vio', r.texts + ' texts. ' + (r.sameVectors ? 'Both ways gave the same vectors. The difference is the number of round trips, and with it the time.' : 'The vectors differed between the two ways, which is not expected.')));
 });
 const drawCache = c => fill('#cacheout', el('div', 'pre', 'vectors kept   ' + c.entries + ' of at most ' + c.maxEntries + '\nhits           ' + c.hits + '   texts answered without a model call\nmisses         ' + c.misses + '   texts that had to be embedded'));
-$('#cstat').addEventListener('click', async () => { const r = await api('/cache', {}, [$('#cstat')]); if (r) drawCache(r); });
-$('#cclear').addEventListener('click', async () => { const r = await api('/cache', {method: 'DELETE'}, [$('#cclear')]); if (r) drawCache(r); });
+$('#cstat').addEventListener('click', async () => { const r = await api('/cache', {out: '#cacheout'}, [$('#cstat')]); if (r) drawCache(r); });
+$('#cclear').addEventListener('click', async () => { const r = await api('/cache', {out: '#cacheout', method: 'DELETE'}, [$('#cclear')]); if (r) drawCache(r); });
 
 // ---- 6 shorter vectors
 $('#dimb').addEventListener('click', async () => {
-  const r = await api('/dimensions', {body: {query: question(), texts: lines(), sizes: numbers('#sizes'), model: model()}}, [$('#dimb')]); if (!r) return;
+  const r = await api('/dimensions', {out: '#dout', body: {query: question(), texts: lines(), sizes: numbers('#sizes'), model: model()}}, [$('#dimb')]); if (!r) return;
   const head = 'size    bytes   top score   same first   same order   first text\n';
   const rows = r.rows.map(x => String(x.dimensions).padEnd(8) + String(x.bytesPerVector).padEnd(8) + f4(x.topScore).padEnd(12) + (x.sameTopAsFull ? 'yes' : 'NO').padEnd(13) + (x.sameOrderAsFull ? 'yes' : 'NO').padEnd(13) + cut(x.order[0], 50)).join('\n');
   const worst = r.rows.find(x => !x.sameTopAsFull);
@@ -240,26 +250,30 @@ $('#dimb').addEventListener('click', async () => {
 
 // ---- 7 index + search
 $('#addb').addEventListener('click', async () => {
-  const r = await api(idx('/items'), {body: {texts: lines(), model: model(), dimensions: num('#idim')}}, [$('#addb')]); if (!r) return;
+  if (!named()) return;
+  const r = await api(idx('/items'), {out: '#iout', body: {texts: lines(), model: model(), dimensions: num('#idim')}}, [$('#addb')]); if (!r) return;
   fill('#iout', el('div', 'good', r.added + ' text(s) added to "' + r.index + '", ' + r.skippedDuplicates + ' already there. It now holds ' + r.items + ' vectors of ' + r.model + ' with ' + r.dimensions + ' dimensions.'), el('div', 'kv', paid(r)));
 });
 $('#searchb').addEventListener('click', async () => {
-  const r = await api(idx('/search'), {body: {query: question(), topK: num('#topk'), minScore: num('#mins')}}, [$('#searchb')]); if (!r) return;
+  if (!named()) return;
+  const r = await api(idx('/search'), {out: '#iout', body: {query: question(), topK: num('#topk'), minScore: num('#mins')}}, [$('#searchb')]); if (!r) return;
   fill('#iout', el('div', 'pre', r.hits.length ? 'score    text\n' + r.hits.map(h => f4(h.score).padEnd(9) + cut(h.text, 80)).join('\n') : '(no hits)'),
     el('div', 'kv', 'Compared the question with all ' + r.scanned + ' stored vector(s); kept at most ' + r.topK + (r.minScore > -1 ? ' with a score of at least ' + r.minScore : '') + '. ' + paid(r)),
     el('div', 'kv', r.scanned === 0 ? 'The index is empty or does not exist, so nothing was embedded. Add the texts first.' : r.hits.length === 0 ? 'Nothing reached the minimum score. That is the useful answer when nothing relevant is stored.' : 'Without a minimum score a search always returns K texts, even when none is relevant.'));
 });
 $('#showb').addEventListener('click', async () => {
-  const r = await api(idx(''), {}, [$('#showb')]); if (!r) return;
+  if (!named()) return;
+  const r = await api(idx(''), {out: '#iout'}, [$('#showb')]); if (!r) return;
   fill('#iout', el('div', 'kv', r.info.items ? '"' + r.info.name + '": ' + r.info.items + ' vectors of ' + r.info.model + ', ' + r.info.dimensions + ' dimensions, ' + r.info.bytes + ' bytes of numbers.' : '"' + r.info.name + '" is empty or does not exist. That is not an error.'),
     el('div', 'pre', r.texts.length ? r.texts.map((t, i) => String(i + 1).padEnd(4) + t).join('\n') : '(none)'));
 });
 $('#listb').addEventListener('click', async () => {
-  const r = await api('/index', {}, [$('#listb')]); if (!r) return;
+  const r = await api('/index', {out: '#iout'}, [$('#listb')]); if (!r) return;
   fill('#iout', el('div', 'pre', r.length ? 'name'.padEnd(24) + 'model'.padEnd(26) + 'size'.padEnd(8) + 'items\n' + r.map(i => cut(i.name, 22).padEnd(24) + i.model.padEnd(26) + String(i.dimensions).padEnd(8) + i.items).join('\n') : '(no indexes)'));
 });
 $('#delb').addEventListener('click', async () => {
-  const r = await api(idx(''), {method: 'DELETE'}, [$('#delb')]); if (!r) return;
+  if (!named()) return;
+  const r = await api(idx(''), {out: '#iout', method: 'DELETE'}, [$('#delb')]); if (!r) return;
   fill('#iout', el('div', 'good', r.removedItems + ' vector(s) removed with index "' + r.index + '". Deleting again is not an error.'));
 });
 

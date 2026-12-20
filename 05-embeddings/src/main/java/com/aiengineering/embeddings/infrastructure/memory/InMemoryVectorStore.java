@@ -28,18 +28,26 @@ public class InMemoryVectorStore implements VectorStore {
         return i == null ? Optional.empty() : Optional.of(info(name, i));
     }
 
+    /** Checks everything first and changes the store only when all of it is acceptable: a refused add leaves no empty index behind. */
     @Override
     public synchronized int add(String name, String model, int dimensions, List<String> texts, List<float[]> vectors) {
         if (texts.size() != vectors.size()) throw new IllegalStateException("Each text needs exactly one vector.");
-        Index index = indexes.computeIfAbsent(name, n -> new Index(model, dimensions, new ArrayList<>()));
-        if (!index.model().equals(model) || index.dimensions() != dimensions) {
-            throw new IllegalStateException("Index " + name + " holds " + index.model() + "/" + index.dimensions() + " vectors, not " + model + "/" + dimensions + ".");
+        for (float[] vector : vectors) {
+            if (vector == null || vector.length != dimensions) {
+                throw new IllegalStateException("A vector has " + (vector == null ? 0 : vector.length) + " dimensions, the index needs " + dimensions + ".");
+            }
         }
+        Index held = indexes.get(name);
+        if (held != null && (!held.model().equals(model) || held.dimensions() != dimensions)) {
+            // Reached only when another request created this index a moment ago with other settings: the caller's request lost that race.
+            throw new IllegalArgumentException("Index '" + name + "' holds vectors of " + held.model() + " with " + held.dimensions()
+                    + " dimensions. Vectors of another model or size cannot be compared with them.");
+        }
+        Index index = held != null ? held : new Index(model, dimensions, new ArrayList<>());
+        indexes.putIfAbsent(name, index);
         for (int i = 0; i < texts.size(); i++) {
             String text = texts.get(i);
-            float[] vector = vectors.get(i);
-            if (vector.length != dimensions) throw new IllegalStateException("A vector has " + vector.length + " dimensions, the index needs " + dimensions + ".");
-            if (index.entries().stream().noneMatch(e -> e.text().equals(text))) index.entries().add(new Entry(index.entries().size() + 1, text, vector.clone()));
+            if (index.entries().stream().noneMatch(e -> e.text().equals(text))) index.entries().add(new Entry(index.entries().size() + 1, text, vectors.get(i).clone()));
         }
         return index.entries().size();
     }

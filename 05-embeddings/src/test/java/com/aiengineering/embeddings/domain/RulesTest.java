@@ -159,8 +159,9 @@ class RulesTest {
 
     @Test
     void namesTopKScoresAndHandVectorsAreChecked() {
-        assertThat(Inputs.name("faq-1.v2_x")).isEqualTo("faq-1.v2_x");
-        for (String bad : new String[]{"", "a b", "a/b", "../x", "x".repeat(65)}) assertThatThrownBy(() -> Inputs.name(bad)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(Inputs.name("faq-1_v2")).isEqualTo("faq-1_v2");
+        // No dots: the shared access filter lets paths ending in .js, .html, .css or .ico through without the key.
+        for (String bad : new String[]{"", "a b", "a/b", "../x", ".", "notes.js", "page.html", "v1.2", "x".repeat(65)}) assertThatThrownBy(() -> Inputs.name(bad)).isInstanceOf(IllegalArgumentException.class);
         assertThat(Inputs.topK(null)).isEqualTo(3);
         assertThatThrownBy(() -> Inputs.topK(0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> Inputs.topK(51)).isInstanceOf(IllegalArgumentException.class);
@@ -172,5 +173,15 @@ class RulesTest {
         assertThatThrownBy(() -> Inputs.handVector(Arrays.asList(1.0, null), "Vector a")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> Inputs.handVector(List.of(Double.POSITIVE_INFINITY), "Vector a")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> Inputs.handVector(java.util.Collections.nCopies(65, 1.0), "Vector a")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void whatTheModelReturnsMustBeOneVectorPerTextOfTheExpectedSize() {
+        Inputs.returned(Arrays.asList(v(1, 2), v(3, 4)), 2, 2, "m");
+        assertThatThrownBy(() -> Inputs.returned(Arrays.asList(v(1, 2)), 2, 2, "m")).isInstanceOf(IllegalStateException.class).hasMessageContaining("1 vectors for 2 texts");
+        assertThatThrownBy(() -> Inputs.returned(Arrays.asList(v(1, 2), v(1, 2, 3)), 2, 2, "m")).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("3 numbers where 2 were expected");
+        assertThatThrownBy(() -> Inputs.returned(Arrays.asList(v(1, 2), null), 2, 2, "m")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> Inputs.returned(null, 1, 2, "m")).isInstanceOf(IllegalStateException.class);
     }
 }
