@@ -162,7 +162,7 @@ class ApiContractTest {
 
     @Test
     void anIndexNameThatLooksLikeAStaticFileIsABadRequest() throws Exception {
-        // The shared access filter does not ask for the key on paths ending in .js, .html, .css or .ico, so such names must not exist.
+        // A name must never look like a static file: the access filter treats .js, .html, .css and .ico paths differently, so such names do not exist.
         mvc.perform(json("/index/notes.js/items", "{\"texts\":[\"refund\"]}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error", containsString("Index name")));
         mvc.perform(get("/index/notes.js")).andExpect(status().isBadRequest());
         mvc.perform(delete("/index/notes.js")).andExpect(status().isBadRequest());

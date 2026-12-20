@@ -11,8 +11,9 @@ public final class Inputs {
     public static final int DIMENSIONS_MIN = 8;
     public static final int HAND_VECTOR_MAX = 64;
     /**
-     * No dot on purpose. The shared access filter lets paths ending in .html, .js, .css or .ico through as static files, so an index
-     * called {@code notes.js} would be readable and deletable at {@code /index/notes.js} without the access key.
+     * No dot on purpose: a name must never look like a file. The shared access filter once let every path ending in .html, .js, .css or
+     * .ico through as a static file, so an index called {@code notes.js} was readable and deletable at {@code /index/notes.js} without the
+     * access key. The filter no longer does that for API paths; this rule stays as a second lock on the same door.
      */
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 

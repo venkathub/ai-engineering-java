@@ -50,16 +50,21 @@ class SecurityPolicyTest {
     }
 
     /**
-     * The shared filter treats any path ending in .html, .js, .css or .ico as a static file and asks for no key. That is why index names
-     * may not contain a dot ({@code Inputs.name}): with one, {@code /index/notes.js} would be readable and deletable without the key.
-     * This test pins the filter's behaviour that the name rule exists for; {@code ApiContractTest} proves such a name is a 400.
+     * A file suffix or a {@code ;} path parameter must not open an API path. The shared filter once let any path ending in .html, .js, .css
+     * or .ico through, so an index named {@code notes.js} was readable and deletable without the key. The filter now opens such a suffix
+     * only for a GET or HEAD directly under the root or a kit folder, and never for a URL with {@code ;} in it. Index names also have no dot
+     * ({@code Inputs.name}, proven as a 400 in {@code ApiContractTest}): a second lock on the same door.
      */
     @Test
-    void pathsThatLookLikeStaticFilesAreNotGuardedWhichIsWhyIndexNamesHaveNoDot() throws Exception {
+    void aFileSuffixOrAPathParameterDoesNotOpenAnApiPath() throws Exception {
         var f = filterWithKey();
-        assertEquals(200, status(f, "GET", "/index/notes.js"), "the filter lets it through; the name rule refuses it");
-        assertEquals(200, status(f, "DELETE", "/index/notes.js"));
-        assertEquals(401, status(f, "GET", "/index/notes"));
+        assertEquals(401, status(f, "GET", "/index/notes.js"));
+        assertEquals(401, status(f, "DELETE", "/index/notes.js"));
+        assertEquals(401, status(f, "POST", "/vector.html"), "a static suffix opens reading a file, never a POST");
+        assertEquals(401, status(f, "GET", "/cache;.js"), "Spring would route this to /cache");
+        assertEquals(401, status(f, "DELETE", "/cache;x=.css"));
+        assertEquals(401, status(f, "GET", "/index;.html"));
+        assertEquals(401, status(f, "GET", "/settings;.js"), "only the plain /settings is open");
     }
 
     @Test

@@ -160,7 +160,7 @@ class RulesTest {
     @Test
     void namesTopKScoresAndHandVectorsAreChecked() {
         assertThat(Inputs.name("faq-1_v2")).isEqualTo("faq-1_v2");
-        // No dots: the shared access filter lets paths ending in .js, .html, .css or .ico through without the key.
+        // No dots: a name must never look like a static file (.js, .html, .css, .ico), which the access filter treats differently.
         for (String bad : new String[]{"", "a b", "a/b", "../x", ".", "notes.js", "page.html", "v1.2", "x".repeat(65)}) assertThatThrownBy(() -> Inputs.name(bad)).isInstanceOf(IllegalArgumentException.class);
         assertThat(Inputs.topK(null)).isEqualTo(3);
         assertThatThrownBy(() -> Inputs.topK(0)).isInstanceOf(IllegalArgumentException.class);
