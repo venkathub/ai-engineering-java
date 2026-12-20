@@ -1,0 +1,21 @@
+meta {
+  name: Start clean: forget demo-1 (free)
+  type: http
+  seq: 1
+}
+
+delete {
+  url: {{host}}:8084/conversations/demo-1
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.conversationId: eq demo-1
+  res.body.deletedMessages: isNumber
+}
+
+docs {
+  Free. Deletes the stored history so this folder gives the same result on every run. Safe to repeat.
+}

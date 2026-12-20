@@ -1,0 +1,27 @@
+meta {
+  name: Turn 2: it remembers, because turn 1 was sent again
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-1/messages
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"What is my name? Answer with just the name."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: contains Asha
+  res.body.historySent: eq 2
+  res.body.storedMessages: eq 4
+  res.body.usage.inputTokens: gt 0
+}
+
+docs {
+  1 model call. Compare usage.inputTokens with turn 1: it is higher, because the first turn travelled again.
+}

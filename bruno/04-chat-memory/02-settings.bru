@@ -1,0 +1,23 @@
+meta {
+  name: Memory settings (free)
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{host}}:8084/memory
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.store: isString
+  res.body.defaultWindow: eq 20
+  res.body.maxWindow: eq 100
+  res.body.maxMessageChars: eq 4000
+}
+
+docs {
+  Free. Where history is kept (jdbc or memory), the default window and the limits.
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Preview on an empty conversation (free)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{host}}:8084/conversations/demo-1/preview
+  body: json
+  auth: none
+}
+
+body:json {
+  {"message":"My name is Asha and I love Java."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.storedMessages: eq 0
+  res.body.historySent: eq 0
+  res.body.messages[0].role: eq USER
+  res.body.system: isString
+  res.body.estimatedTokens: gt 0
+}
+
+docs {
+  Free. No model call. With nothing stored, the request would carry only the system prompt and your message.
+}
