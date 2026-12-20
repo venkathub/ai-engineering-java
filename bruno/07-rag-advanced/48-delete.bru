@@ -1,0 +1,20 @@
+meta {
+  name: Delete acme/tent-guide (free)
+  type: http
+  seq: 48
+}
+
+delete {
+  url: {{host}}:8087/documents/tent-guide?tenant=acme
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.removedChunks: gt 2
+}
+
+docs {
+  Free. Removes the document this folder added.
+}

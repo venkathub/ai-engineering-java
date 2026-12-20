@@ -190,7 +190,7 @@ render();
 
 
 # Pages redesigned by hand on top of the shared lab kit (00-trace-logging/.../labkit). The generator must not overwrite them.
-HANDWRITTEN = {"01", "02", "03", "04", "05", "06", "18"}
+HANDWRITTEN = {"01", "02", "03", "04", "05", "06", "07", "18"}
 
 
 def write_pages():

@@ -1,0 +1,27 @@
+meta {
+  name: The rewrite step on its own
+  type: http
+  seq: 26
+}
+
+post {
+  url: {{host}}:8087/rewrite
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": "How long is its warranty?", "history": ["Tell me about the Trailhead 2 tent.", "It is a two-person, three-season tent that weighs 1.9 kg."]}
+}
+
+assert {
+  res.status: eq 200
+  res.body.modelCalled: eq true
+  res.body.changed: eq true
+  res.body.standalone: contains Trailhead
+  res.body.inputTokens: gt 100
+}
+
+docs {
+  One chat call. Only the first line of the reply is used; an empty or very long one keeps the question as typed.
+}

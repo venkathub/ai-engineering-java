@@ -1,0 +1,24 @@
+meta {
+  name: Preview: unknown strategy (free, 400)
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{host}}:8087/chunks/preview
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "x", "strategy": "semantic"}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains parent-child
+}
+
+docs {
+  Free. The error names the strategies that exist.
+}

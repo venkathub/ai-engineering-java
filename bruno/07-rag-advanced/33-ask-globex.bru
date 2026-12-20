@@ -1,0 +1,27 @@
+meta {
+  name: Ask the same as globex
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{host}}:8087/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "globex", "question": "How long do I have to return an item?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: contains 14
+  res.body.citations[0].source: eq returns-and-shipping
+  res.body.prompt.user: contains 14 days
+  res.body.retrieval.candidates[2]: isUndefined
+}
+
+docs {
+  One embedding call and one chat call. The same question and the same document name, another owner: 14 days. The 45 days of northwind were never candidates.
+}

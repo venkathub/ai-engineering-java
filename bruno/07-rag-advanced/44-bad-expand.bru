@@ -1,0 +1,24 @@
+meta {
+  name: Too many wordings (free, 400)
+  type: http
+  seq: 44
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How long do I have to return an item?", "expand": 9}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains 0 to 3
+}
+
+docs {
+  Free. Each wording is one more search.
+}

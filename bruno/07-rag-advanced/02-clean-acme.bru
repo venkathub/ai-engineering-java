@@ -1,0 +1,21 @@
+meta {
+  name: Start clean: delete acme/tent-guide (free)
+  type: http
+  seq: 2
+}
+
+delete {
+  url: {{host}}:8087/documents/tent-guide?tenant=acme
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.tenant: eq acme
+  res.body.removedChunks: isNumber
+}
+
+docs {
+  Free. Removes what this folder adds for the tenant acme, so every run starts from the same state. Deleting a source that is not there is not an error.
+}

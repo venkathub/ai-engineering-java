@@ -1,0 +1,25 @@
+meta {
+  name: Preview: fixed size (free)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{host}}:8087/chunks/preview
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "## Ridgeline 3 tent\nA three-person, four-season tent that weighs 3.4 kg. It has two doors and two porches. The warranty is 4 years and covers poles, seams and zips. Damage by fire is not covered.\n\n## Ridgeline footprint\nA groundsheet cut to the shape of the Ridgeline 3 tent. It weighs 310 g and has no warranty.", "strategy": "fixed", "chunkSize": 200, "overlap": 0}
+}
+
+assert {
+  res.status: eq 200
+  res.body.strategy: eq fixed
+  res.body.pieces[1]: isDefined
+}
+
+docs {
+  Free. Module 06's splitter: it ignores headings, so a piece can start in the middle of a section and does not say which product it is about.
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Expand: search other wordings too
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "Can I get my money back if I do not like it?", "mode": "keyword", "expand": 2}
+}
+
+assert {
+  res.status: eq 200
+  res.body.steps[0].name: eq expand
+  res.body.helperCalls: eq 1
+  res.body.queries[0]: eq Can I get my money back if I do not like it?
+  res.body.queries[1]: isDefined
+  res.body.embeddingCalls: eq 0
+}
+
+docs {
+  One chat call (measured 117 input tokens). The model writes other wordings; one of them usually says "refund" or "return", and then keyword search finds the policy.
+}

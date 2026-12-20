@@ -1,0 +1,23 @@
+meta {
+  name: Show one document (free)
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{host}}:8087/documents/spare-parts?tenant=northwind
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.chunks[5]: isDefined
+  res.body.chunks[6]: isUndefined
+  res.body.chunks[0].section: eq Spare part NW-7731
+  res.body.chunks[5].text: contains NW-3717
+}
+
+docs {
+  Free. One chunk per part: six codes that look alike.
+}

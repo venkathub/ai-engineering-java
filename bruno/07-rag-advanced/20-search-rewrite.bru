@@ -1,0 +1,29 @@
+meta {
+  name: Search a follow-up with rewrite
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{host}}:8087/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How long is its warranty?", "history": ["Tell me about the Trailhead 2 tent.", "It is a two-person, three-season tent that weighs 1.9 kg."], "rewrite": true}
+}
+
+assert {
+  res.status: eq 200
+  res.body.steps[0].name: eq rewrite
+  res.body.helperCalls: eq 1
+  res.body.question: eq How long is its warranty?
+  res.body.searched: contains Trailhead
+  res.body.candidates[0].section: eq Trailhead 2 tent
+  res.body.candidates[0].vectorScore: gt 0.6
+}
+
+docs {
+  One chat call (measured 229 input tokens) and one embedding call. The question becomes "How long is the warranty for the Trailhead 2 tent?" and the tent is first, with 0.78 instead of 0.38.
+}

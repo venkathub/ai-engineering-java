@@ -1,0 +1,28 @@
+meta {
+  name: Spring AI advisor, tenant filter only
+  type: http
+  seq: 37
+}
+
+post {
+  url: {{host}}:8087/ask/springai
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "globex", "question": "How long does delivery take?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.modelCalled: eq true
+  res.body.answer: contains 10
+  res.body.retrieved[0].chunk.tenant: eq globex
+  res.body.retrieved[0].chunk.section: eq Shipping
+  res.body.prompt.user: contains Context information is below
+}
+
+docs {
+  One embedding call and one chat call. RetrievalAugmentationAdvisor searches with the tenant as a filter expression and builds its own prompt: one user message, no system text, no citation rule.
+}

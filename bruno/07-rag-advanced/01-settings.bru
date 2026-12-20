@@ -1,0 +1,28 @@
+meta {
+  name: Settings (free)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{host}}:8087/settings
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.store: eq pgvector
+  res.body.strategies[2]: eq parent-child
+  res.body.modes[2]: eq hybrid
+  res.body.topK: eq 3
+  res.body.candidates: eq 8
+  res.body.threshold: eq 0.22
+  res.body.rerankMin: eq 3
+  res.body.tenants[0]: eq northwind
+  res.body.tenants[1]: eq globex
+}
+
+docs {
+  Free. The defaults and limits from application.yml and the two sample tenants. The page reads this before its first call.
+}

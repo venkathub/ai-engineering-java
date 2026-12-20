@@ -1,149 +1,390 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>07 - Advanced RAG - Playground</title>
+<title>07 RAG advanced</title><link rel="stylesheet" href="/labkit/lab.css">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2230;--mut:#667085;--line:#e2e5ea;--acc:#3b5bdb;--ok:#2f9e44;--bad:#e03131;--warn:#e8890c}
-@media(prefers-color-scheme:dark){:root{--bg:#12141a;--card:#1b1f29;--ink:#e8eaf0;--mut:#9aa3b2;--line:#2c3240;--acc:#7c93ff}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-header{padding:1.2rem 1.5rem;border-bottom:1px solid var(--line);background:var(--card)}
-h1{margin:0 0 .2rem;font-size:1.35rem}.sub{color:var(--mut)}
-nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.7rem 1.5rem;border-bottom:1px solid var(--line)}
-nav a{padding:.15rem .55rem;border:1px solid var(--line);border-radius:999px;color:var(--mut);text-decoration:none;font-size:.8rem;background:var(--card)}
-nav a.cur{background:var(--acc);color:#fff;border-color:var(--acc)}
-main{max-width:900px;margin:1rem auto;padding:0 1rem}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:1rem}
-.card h2{margin:0;font-size:1.05rem}.m{font:600 .75rem ui-monospace,monospace;padding:.1rem .4rem;border-radius:4px;background:var(--acc);color:#fff;margin-right:.4rem}
-.path{font-family:ui-monospace,monospace;color:var(--mut);font-size:.85rem}
-.badge{font-size:.7rem;padding:.05rem .45rem;border-radius:999px;border:1px solid var(--line);margin-left:.4rem}
-.badge.free{color:var(--ok);border-color:var(--ok)}.badge.cost{color:var(--warn);border-color:var(--warn)}
-.tip{background:rgba(59,91,219,.08);border-left:3px solid var(--acc);padding:.35rem .6rem;margin:.6rem 0;font-size:.85rem;border-radius:0 6px 6px 0}
-label{display:block;font-size:.8rem;color:var(--mut);margin:.55rem 0 .15rem}
-input[type=text],input[type=number],textarea{width:100%;padding:.45rem .55rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
-textarea{min-height:5.2rem;font-family:ui-monospace,monospace;font-size:.85rem}
-button{margin-top:.7rem;padding:.45rem 1rem;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
-button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc);margin-left:.4rem}
-button:disabled{opacity:.5;cursor:wait}
-pre{margin:.7rem 0 0;padding:.7rem;border-radius:6px;background:var(--bg);border:1px solid var(--line);white-space:pre-wrap;word-break:break-word;max-height:380px;overflow:auto;font-size:.85rem}
-.meta{font-size:.78rem;margin-top:.5rem;color:var(--mut)}.s2{color:var(--ok)}.s4{color:var(--warn)}.s5{color:var(--bad)}
-#health{font-size:.8rem}.up{color:var(--ok)}.down{color:var(--bad)}
-</style></head><body>
-<header><h1>07 - Advanced RAG</h1><div class="sub">Chunking, tenant-isolated retrieval, query expansion and reranking.</div>
-<div class="sub" style="margin-top:.4rem">Needs: <b>ANTHROPIC_API_KEY + OPENAI_API_KEY + Postgres</b> &middot; Port 8087 &middot; <span id="health">checking...</span></div></header>
-<nav id="nav"></nav><main id="main"></main>
-<script>
-const M = {"dir": "07-rag-advanced", "port": 8087, "title": "07 - Advanced RAG", "intro": "Chunking, tenant-isolated retrieval, query expansion and reranking.", "needs": "ANTHROPIC_API_KEY + OPENAI_API_KEY + Postgres", "requests": [{"id": "chunk", "name": "Chunking lab (free)", "method": "POST", "path": "/chunk", "desc": "See how size/overlap cut a text. Pure Java.", "fields": [{"name": "text", "default": "Retrieval augmented generation combines search with generation. First documents are split into chunks. Then each chunk is embedded as a vector. At question time the closest chunks are retrieved and given to the model as context so that the answer is grounded in your data rather than the model's memory.", "type": "area", "in": "b", "label": "text"}, {"name": "size", "default": 15, "type": "number", "in": "b", "label": "size"}, {"name": "overlap", "default": 3, "type": "number", "in": "b", "label": "overlap"}], "cost": "free", "body": "json", "kind": "http", "mcp": null, "tip": "Try overlap 0, then 5, and compare the boundaries.", "asserts": [], "status": 200}, {"id": "add", "name": "Add document for a tenant", "method": "POST", "path": "/documents", "desc": "Chunks are tagged with the tenant.", "fields": [{"name": "tenant", "default": "acme", "type": "text", "in": "b", "label": "tenant"}, {"name": "source", "default": "acme-pricing.txt", "type": "text", "in": "b", "label": "source"}, {"name": "text", "default": "ACME enterprise plan costs 500 dollars per month and includes 24/7 support.", "type": "area", "in": "b", "label": "text"}], "cost": "embeddings", "body": "json", "kind": "http", "mcp": null, "tip": "", "asserts": [], "status": 200}, {"id": "search", "name": "Tenant-filtered search", "method": "GET", "path": "/search", "desc": "Only chunks of the given tenant can be returned.", "fields": [{"name": "q", "default": "How much does the enterprise plan cost?", "type": "text", "in": "q", "label": "q"}, {"name": "tenant", "default": "acme", "type": "text", "in": "q", "label": "tenant"}, {"name": "k", "default": 4, "type": "number", "in": "q", "label": "k"}], "cost": "embeddings", "body": "json", "kind": "http", "mcp": null, "tip": "Add a doc for tenant 'globex', then search as 'acme': globex data never appears.", "asserts": [], "status": 200}, {"id": "rerank", "name": "Rerank", "method": "GET", "path": "/rerank", "desc": "Retrieve 8 candidates, let the LLM score them, keep the best 3.", "fields": [{"name": "q", "default": "How much does the enterprise plan cost?", "type": "text", "in": "q", "label": "q"}, {"name": "tenant", "default": "acme", "type": "text", "in": "q", "label": "tenant"}], "cost": "LLM+embeddings", "body": "json", "kind": "http", "mcp": null, "tip": "", "asserts": [], "status": 200}, {"id": "expand", "name": "Query expansion", "method": "POST", "path": "/expand", "desc": "Rewrite a vague question into 3 standalone search queries.", "fields": [{"name": "question", "default": "and what about the price?", "type": "text", "in": "b", "label": "question"}, {"name": "history", "default": "User asked about the ACME enterprise plan.", "type": "lines", "in": "b", "label": "history"}], "cost": "LLM", "body": "json", "kind": "http", "mcp": null, "tip": "", "asserts": [], "status": 200}]};
-const MODS = [{"dir": "01-llm-fundamentals", "port": 8081, "title": "01 - LLM Fundamentals"}, {"dir": "02-prompt-engineering", "port": 8082, "title": "02 - Prompt Engineering"}, {"dir": "03-structured-output", "port": 8083, "title": "03 - Structured Output"}, {"dir": "04-chat-memory", "port": 8084, "title": "04 - Chat Memory"}, {"dir": "05-embeddings", "port": 8085, "title": "05 - Embeddings"}, {"dir": "06-rag-basics", "port": 8086, "title": "06 - RAG Basics"}, {"dir": "07-rag-advanced", "port": 8087, "title": "07 - Advanced RAG"}, {"dir": "08-tool-calling", "port": 8088, "title": "08 - Tool Calling"}, {"dir": "09-agents", "port": 8089, "title": "09 - Agents & Workflows"}, {"dir": "10-mcp-server", "port": 8090, "title": "10 - MCP Server"}, {"dir": "11-mcp-client", "port": 8091, "title": "11 - MCP Client"}, {"dir": "12-guardrails-security", "port": 8092, "title": "12 - Guardrails & Security"}, {"dir": "13-evaluation", "port": 8093, "title": "13 - Evaluation"}, {"dir": "14-observability-cost", "port": 8094, "title": "14 - Observability & Cost"}, {"dir": "15-resilience-caching", "port": 8095, "title": "15 - Resilience & Caching"}, {"dir": "16-multimodal", "port": 8096, "title": "16 - Multimodal (Vision)"}, {"dir": "17-multi-provider", "port": 8097, "title": "17 - Multi-Provider"}, {"dir": "18-capstone-support-desk", "port": 8098, "title": "18 - Capstone Support Desk"}];
-const $ = (s, el=document) => el.querySelector(s);
-document.getElementById('nav').innerHTML = MODS.map(m => `<a class="${m.dir===M.dir?'cur':''}" href="http://localhost:${m.port}/" title="${m.title}">${m.dir.split('-')[0]}</a>`).join('');
-fetch('/actuator/health').then(r=>r.json()).then(j=>{const h=$('#health');h.textContent=j.status;h.className=j.status==='UP'?'up':'down'}).catch(()=>{$('#health').textContent='unreachable';$('#health').className='down'});
-let mcpSession = null;
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.tabs button{font:inherit;font-size:13px;border:1px solid var(--line2);background:var(--surface);color:var(--text);border-radius:8px;padding:5px 11px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--core);border-color:var(--core);color:#fff}.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px}.row>div{flex:1 1 130px;min-width:0}.row input:not([type=checkbox]),.row select{width:100%;box-sizing:border-box}
+.pre{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--soft);font:12.5px/1.5 var(--mono);white-space:pre-wrap;overflow:auto;max-height:320px}
+.vio{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--badbg);color:var(--bad);font-size:13px}.good{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--okbg);color:var(--ok);font-size:13px}
+.kv{font-size:12.5px;color:var(--muted);margin-top:4px}
+.ans{margin:8px 0 0;padding:10px 12px;border-radius:8px;border:1px solid var(--line2);font-size:14px;line-height:1.5;white-space:pre-wrap}
+.hit{margin:6px 0 0;padding:7px 10px;border-radius:8px;border:1px solid var(--line2);font-size:12.5px}.hit.off{opacity:.6;border-style:dashed}
+.hit .h{font:12px/1.4 var(--mono);color:var(--muted)}.hit .t{white-space:pre-wrap;margin-top:3px}
+.two{display:flex;flex-wrap:wrap;gap:10px}.two>div{flex:1 1 240px;min-width:0}
+.tw{overflow-x:auto;margin-top:6px}.tbl{border-collapse:collapse;width:100%;font-size:12.5px}
+.tbl th,.tbl td{text-align:left;vertical-align:top;padding:4px 8px;border-bottom:1px solid var(--line2)}.tbl th{font-weight:600;color:var(--muted);white-space:nowrap}
+.tbl td{white-space:pre-wrap}.tbl tr.off td{opacity:.6;border-bottom-style:dashed}
+.steps{margin:6px 0 0;padding-left:20px;font-size:12.5px}.steps b{font-weight:600}
+</style></head>
+<body><div class="lab-wrap">
+<!-- WHAT: advanced RAG: better chunking, keyword and hybrid search, query rewriting and expansion, reranking, documents kept apart per tenant, and a scoreboard that measures each technique.
+     WHY: plain vector search fails in known ways: codes that look alike, follow-up questions, other words than the text, a fact in a text about something else. Each technique fixes one of them and costs something.
+     WHEN: station 07 on the Core line, after RAG basics. WHERE: needs OPENAI_API_KEY (embeddings), a chat engine key, and Postgres with pgvector; the "free" buttons call no model. -->
+<div class="top"><span class="line-chip" style="background:var(--core)"></span><h1>07 RAG advanced</h1>
+  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span class="badge" id="eng" hidden></span><span class="badge" id="prov" hidden></span><span class="badge" id="storeb" hidden></span><span style="flex:1"></span>
+  <button class="btn sm" id="mb" type="button" aria-expanded="false">Course map</button></div>
+<div id="map" hidden></div>
+<div class="grid2">
+  <div class="stack">
+    <div class="card">
+      <div class="row">
+        <div><label class="f" for="tenant">Tenant (whose documents; used by every tab)</label><select id="tenant"></select></div>
+        <div style="flex:3 1 260px"><label class="f" for="q">Question</label><input type="text" id="q" maxlength="1000" value="How much is NW-3717?"></div>
+      </div>
+      <div class="chips" id="qchips"></div>
+      <div class="kv" id="qhint">A sample question fills the fields below. Add the sample documents first.</div>
+      <label class="f" for="hist">Earlier messages of the conversation, one per line (optional; only the Rewrite step reads them)</label><textarea id="hist" rows="2"></textarea>
+      <div class="row">
+        <div><label class="f" for="mode">Search mode</label><select id="mode"></select></div>
+        <div><label class="f" for="expand">Expand (0 to 3 other wordings)</label><input id="expand" type="number" min="0" max="3" placeholder="0"></div>
+        <div><label class="f" for="topk">Top K</label><input id="topk" type="number" min="1" max="8"></div>
+        <div><label class="f" for="thr">Threshold</label><input id="thr" type="number" min="0" max="1" step="0.05"></div>
+        <div><label class="f" for="fsrc">Only this source (optional)</label><input type="text" id="fsrc" maxlength="64"></div>
+      </div>
+      <div class="btns"><label><input type="checkbox" id="rw"> Rewrite</label><label><input type="checkbox" id="rr"> Rerank</label><span class="kv">Each of Rewrite, Expand and Rerank that is on adds 1 chat call to a search.</span></div>
+      <div class="why">These fields are shared: Search, Ask, Basic or advanced, Tenants and Spring AI all read them. With mode vector and every switch off, this is module 06: one embedding call to search, one chat call to answer. Each switch fixes one known failure and has a price.</div>
+      <div role="tablist" class="tabs" aria-label="Stages" id="tabs"></div>
+      <div class="err" id="err" hidden></div>
 
-function field(req, f) {
-  const id = `${req.id}__${f.name}`;
-  let input;
-  if (f.type === 'area' || f.type === 'lines' || f.type === 'json') input = `<textarea id="${id}"></textarea>`;
-  else if (f.type === 'check') input = `<input type="checkbox" id="${id}">`;
-  else if (f.type === 'file') input = `<input type="file" id="${id}">`;
-  else input = `<input type="${f.type==='number'?'number':'text'}" step="any" id="${id}">`;
-  const hint = f.type==='lines' ? ' (one per line)' : f.type==='json' ? ' (JSON)' : '';
-  return `<label for="${id}">${f.label}${hint}</label>${input}`;
-}
-function val(req, f) {
-  const el = document.getElementById(`${req.id}__${f.name}`);
-  if (f.type === 'check') return el.checked;
-  if (f.type === 'file') return el.files[0] || null;
-  if (f.type === 'lines') return el.value.split('\n').map(s=>s.trim()).filter(Boolean);
-  if (f.type === 'json') return JSON.parse(el.value);
-  if (f.type === 'number') return el.value === '' ? null : Number(el.value);
-  return el.value;
-}
-function render() {
-  $('#main').innerHTML = M.requests.map(req => `
-   <div class="card" id="c_${req.id}">
-    <h2><span class="m">${req.method}</span>${req.name}<span class="badge ${req.cost==='free'?'free':'cost'}">${req.cost==='free'?'free':req.cost+' (costs tokens)'}</span></h2>
-    <div class="path">${req.path}</div><p style="margin:.4rem 0">${req.desc}</p>
-    ${req.tip?`<div class="tip">Try: ${req.tip}</div>`:''}
-    ${req.fields.map(f=>field(req,f)).join('')}
-    <button data-run="${req.id}">Send</button><button class="sec" data-curl="${req.id}">Copy curl</button>
-    <div class="meta" id="m_${req.id}"></div><pre id="o_${req.id}" hidden></pre>
-   </div>`).join('');
-  M.requests.forEach(req => req.fields.forEach(f => {
-    const el = document.getElementById(`${req.id}__${f.name}`);
-    if (f.type==='check') el.checked = !!f.default; else if (f.type!=='file') el.value = f.type==='lines' ? String(f.default) : f.default;
-  }));
-  document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => run(M.requests.find(r=>r.id===b.dataset.run), b));
-  document.querySelectorAll('[data-curl]').forEach(b => b.onclick = () => copyCurl(M.requests.find(r=>r.id===b.dataset.curl)));
-}
-function build(req) {
-  let path = req.path, q = new URLSearchParams(), body = {};
-  const parts = new FormData();
-  for (const f of req.fields) {
-    const v = val(req, f);
-    if (f.in === 'p') path = path.replace(`{${f.name}}`, encodeURIComponent(v));
-    else if (f.in === 'q') { if (v !== null && v !== '') q.append(f.name, v); }
-    else { if (v !== null && v !== '') body[f.name] = v; if (v !== null) parts.append(f.name, f.type==='file'?v:String(v)); }
-  }
-  const url = path + (q.toString() ? '?' + q : '');
-  return {url, body, parts};
-}
-function show(req, status, ms, text) {
-  const m = $('#m_'+req.id), o = $('#o_'+req.id);
-  m.innerHTML = `<span class="s${String(status)[0]}">HTTP ${status}</span> &middot; ${ms} ms`;
-  let shown = text; try { shown = JSON.stringify(JSON.parse(text), null, 2); } catch {}
-  o.textContent = shown; o.hidden = false;
-}
-function sseJson(text) { // MCP answers as SSE ("data: {...}") or plain JSON
-  const line = text.split('\n').find(l => l.startsWith('data:'));
-  return line ? line.slice(5).trim() : text;
-}
-async function mcp(method, params, sessionNeeded=true) {
-  const headers = {'Content-Type':'application/json','Accept':'application/json, text/event-stream'};
-  if (mcpSession) headers['Mcp-Session-Id'] = mcpSession;
-  const res = await fetch('/mcp', {method:'POST', headers, body: JSON.stringify(method.startsWith('notifications/') ? {jsonrpc:'2.0',method,params} : {jsonrpc:'2.0',id:Date.now(),method,params})});
-  const sid = res.headers.get('Mcp-Session-Id'); if (sid) mcpSession = sid;
-  return {res, text: await res.text()};
-}
-async function run(req, btn) {
-  btn.disabled = true; const t0 = performance.now();
+      <section data-p="docs" role="tabpanel">
+        <div class="why"><b>Ingest, per tenant.</b> Every chunk is stored with its tenant and its source name. Adding a source again replaces it, for that tenant only. The samples are two made-up shops: <b>northwind</b> (six documents) and <b>globex</b> (one). Their facts are invented, so a right answer can only come from a retrieved chunk. The cost is one embedding call per document. There is no reason to skip this step: nothing else works on an empty store.</div>
+        <div class="btns"><button class="btn primary" id="sampleb" type="button">Add the sample documents</button><span class="cost">7 embedding calls: one per document</span></div>
+        <div class="row">
+          <div><label class="f" for="src">Source name</label><input type="text" id="src" maxlength="64" value="my-notes"></div>
+          <div><label class="f" for="strat">Strategy</label><select id="strat"></select></div>
+          <div><label class="f" for="csize">Chunk size (characters)</label><input id="csize" type="number" min="100" max="2000"></div>
+          <div><label class="f" for="cover">Overlap (characters)</label><input id="cover" type="number" min="0" max="1000"></div>
+          <div><label class="f" for="cchild">Child size (parent-child only)</label><input id="cchild" type="number" min="100" max="2000"></div>
+        </div>
+        <label class="f" for="text">Text (Markdown headings like "## Title" are read by the headings and parent-child strategies)</label><textarea id="text" rows="5"></textarea>
+        <div class="btns"><button class="btn primary" id="addb" type="button">Add this text for the chosen tenant</button><span class="cost">1 embedding call for this document</span></div>
+        <div class="btns"><button class="btn" id="listb" type="button">List this tenant's documents</button><button class="btn" id="showb" type="button">Show this source's chunks</button><button class="btn" id="delb" type="button">Delete this source</button><span class="free">free</span></div>
+        <div id="dout"></div>
+      </section>
+
+      <section data-p="chunk" role="tabpanel" hidden>
+        <div class="why"><b>Chunking decides what can be found.</b> <b>Fixed</b> cuts by size only: a cut can fall between a heading and its text. <b>Headings</b> makes one piece per section and writes the heading at the top of each piece, so a piece says what it is about. <b>Parent-child</b> searches small pieces but gives the model the whole section they came from. The price of parent-child is storage: every child carries its parent's text. Do not use headings or parent-child on text without structure: it is then one long section. This preview stores nothing and calls no model.</div>
+        <label class="f" for="ptext">Text to cut</label><textarea id="ptext" rows="7"></textarea>
+        <div class="row">
+          <div><label class="f" for="pstrat">Strategy</label><select id="pstrat"></select></div>
+          <div><label class="f" for="pcsize">Chunk size (characters)</label><input id="pcsize" type="number" min="100" max="2000"></div>
+          <div><label class="f" for="pover">Overlap (characters)</label><input id="pover" type="number" min="0" max="1000"></div>
+          <div><label class="f" for="pchild">Child size (parent-child only)</label><input id="pchild" type="number" min="100" max="2000"></div>
+        </div>
+        <div class="btns"><button class="btn primary" id="prevb" type="button">Preview the pieces</button><button class="btn" id="prev3b" type="button">Compare the three</button><span class="free">free</span></div>
+        <div id="cout"></div>
+      </section>
+
+      <section data-p="search" role="tabpanel" hidden>
+        <div class="why"><b>Retrieval, stage by stage.</b> <b>Vector</b> search finds by meaning and confuses codes that look alike. <b>Keyword</b> search finds an exact code and misses the right chunk when the question uses other words than the text. <b>Hybrid</b> runs both and merges the two lists by rank, not by score, because the scores are different units. <b>Rerank</b> lets the model read question and passage together and score each candidate 0 to 10. Measured in one run: "How much is NW-3717?" had the right chunk 5th with vector, 1st with keyword, 2nd with hybrid, 1st after reranking. "Can I get my money back if I do not like it?" was 1st with vector, and keyword did not find the right chunk at all. "Is delivery free?" was 2nd with vector, 1st with keyword, 2nd with hybrid, 1st after reranking (score 9 against 3). Rerank is the most expensive helper: its one chat call carries every candidate. Leave the helpers off when plain search already puts the right chunk first.</div>
+        <div class="btns"><button class="btn primary" id="searchb" type="button">Search</button><span class="cost">embedding calls only (none in keyword mode); + 1 chat call for each of Rewrite, Expand, Rerank that is on</span></div>
+        <div id="sout"></div>
+      </section>
+
+      <section data-p="rew" role="tabpanel" hidden>
+        <div class="why"><b>Change the question before searching.</b> <b>Rewrite</b> makes a follow-up stand on its own: the store has never seen the conversation, so "its" means nothing to it. Measured in one run: "How long is its warranty?" after "Tell me about the Trailhead 2 tent." had the right chunk 4th as typed; rewritten to "How long is the warranty for the Trailhead 2 tent?" it was 1st. It costs one chat call, and none when there is no history. <b>Expand</b> writes other wordings of the question; each is searched and the lists are merged by rank. It costs one chat call plus one more search per wording. It helps vague questions and can hurt precise ones, when a wording drifts from what was asked. Measure before leaving it on.</div>
+        <div class="btns"><button class="btn primary" id="rewb" type="button">Rewrite the question</button><span class="cost">1 chat call (none without history)</span></div>
+        <div class="row"><div><label class="f" for="ecount">Other wordings (1 to 3)</label><input id="ecount" type="number" min="1" max="3"></div><div style="flex:3 1 260px"></div></div>
+        <div class="btns"><button class="btn primary" id="expb" type="button">Expand the question</button><span class="cost">1 chat call</span></div>
+        <div class="kv">Both use the question and the earlier messages entered above. Nothing is searched here.</div>
+        <div id="rout"></div>
+      </section>
+
+      <section data-p="ask" role="tabpanel" hidden>
+        <div class="why"><b>The grounded answer.</b> The retrieval runs with the fields above, the used passages are numbered and put into the prompt, and the model must answer from them and cite the numbers. The citations are checked against what was really sent. When the question was rewritten, the rewritten one is answered: the model that writes the answer does not see the conversation either. The cost is the retrieval plus one chat call for the answer; when nothing usable is found the answer call is not made. The helper calls are counted apart from the answer call, so you can see what the retrieval alone cost.</div>
+        <div class="btns"><button class="btn primary" id="askb" type="button">Ask</button><span class="cost">the retrieval (see Search) + 1 chat call for the answer (none when nothing usable is found)</span></div>
+        <div id="aout"></div>
+      </section>
+
+      <section data-p="cmp" role="tabpanel" hidden>
+        <div class="why"><b>Is it worth it?</b> The same question is answered twice: <b>basic</b> is plain vector search with no helper, <b>advanced</b> uses the mode and switches above. Compare the answers, the passages used, and the number of chat calls and tokens. When both columns give the same right answer, the advanced one only cost more.</div>
+        <div class="btns"><button class="btn primary" id="cmpb" type="button">Ask both ways</button><span class="cost">2 retrievals + up to 2 chat calls for the answers + 1 chat call per switch that is on</span></div>
+        <div id="mout"></div>
+      </section>
+
+      <section data-p="ten" role="tabpanel" hidden>
+        <div class="why"><b>Access control belongs in the query.</b> Both sample shops have a document named returns-and-shipping. The tenant filter is part of the database query itself, so a chunk of the other tenant is never fetched and can never reach the prompt. Filtering after the search, or asking the model to ignore some passages, is not access control. Measured in one run: to the same refund question northwind answers "45 days" and globex "14 days". It costs nothing extra. <b>In this lab the caller names the tenant. A real service must take it from the signed-in user, never from the request.</b></div>
+        <div class="btns"><button class="btn" id="tenq" type="button">Use the refund question</button><span class="free">free</span></div>
+        <div class="btns"><button class="btn primary" id="tenb1" type="button">Ask as northwind</button><button class="btn primary" id="tenb2" type="button">Ask as globex</button><span class="cost">the retrieval + 1 chat call each</span></div>
+        <div class="kv">Both buttons send the question and switches above; only the tenant differs. The tenant selector is not used here.</div>
+        <div class="two"><div id="tout1"></div><div id="tout2"></div></div>
+      </section>
+
+      <section data-p="sai" role="tabpanel" hidden>
+        <div class="why"><b>The same pipeline from Spring AI's parts.</b> Its RetrievalAugmentationAdvisor is a frame with slots: query transformers (rewrite), a query expander (other wordings), a document retriever (the search), a joiner (merge), post-processors, and an augmenter (the prompt). Plugged in here: a rewrite part, a multi-query expander, and a vector search with the tenant as a filter. What it lacks out of the box: keyword or hybrid search, rank fusion (its joiner joins the lists and removes repeats), and a reranker. The slots exist; you would write those parts yourself. Its two helper parts call the model through Spring AI's own client, so those calls do not follow the engine picker. This tab reads tenant, question, earlier messages, Rewrite, Expand, Top K and Threshold; mode, Rerank and the source filter are ignored.</div>
+        <div class="btns"><button class="btn primary" id="saib" type="button">Ask through the advisor</button><span class="cost">embedding calls + 1 chat call for the answer + 1 chat call each for Rewrite and Expand when on</span></div>
+        <div id="fout"></div>
+      </section>
+
+      <section data-p="score" role="tabpanel" hidden>
+        <div class="why"><b>Measure, do not guess.</b> Ten questions for the northwind sample documents are searched under each technique, and the place of the right chunk is recorded. Only retrieval is measured: no answer is written. Measured in one run, right chunk first in: 6 of 10 with vector, 6 with keyword, 7 with hybrid, 8 with hybrid + rewrite, 10 with hybrid + rewrite + rerank. Right chunk in the top three: 8, 8, 10, 10, 10. Your run can differ. These are ten questions written by the author of the documents; a real evaluation needs many questions from real users. The tenant selector is not used here. Add the sample documents first.</div>
+        <div class="btns"><button class="btn primary" id="scoreb" type="button">Run the three free techniques</button><span class="cost">about 20 embedding calls, no chat call</span></div>
+        <div class="btns"><button class="btn primary" id="scoremb" type="button">Run all five, with the model</button><span class="cost">about 20 embedding calls + about 12 chat calls; takes around half a minute</span></div>
+        <div id="bout"></div>
+      </section>
+    </div>
+  </div>
+  <div class="card" id="insp"></div>
+</div>
+</div>
+<script src="/labkit/lab.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const showErr = m => { const e = $('#err'); e.textContent = m || ''; e.hidden = !m; };
+// Access key: only needed when the server runs with LAB_API_KEY. Save it once in the browser console: localStorage.labKey = 'your key'
+const keyHdr = () => { const k = localStorage.getItem('labKey'); return k ? {'X-Lab-Key': k} : {}; };
+fetch('/actuator/health').then(r => r.json()).then(j => { $('#dot').className = 'dot ' + (j.status === 'UP' ? 'up' : 'down'); $('#dt').textContent = j.status === 'UP' ? 'running on :' + location.port : j.status; }).catch(() => { $('#dt').textContent = 'unreachable'; });
+Lab.courseMap($('#map'), '07');
+$('#mb').addEventListener('click', () => { const h = $('#map').hidden; $('#map').hidden = !h; $('#mb').setAttribute('aria-expanded', String(h)); });
+const ins = Lab.inspector($('#insp'));
+
+const TABS = [['docs', 'Documents'], ['chunk', 'Chunking'], ['search', 'Search'], ['rew', 'Rewrite and expand'], ['ask', 'Ask'], ['cmp', 'Basic or advanced'], ['ten', 'Tenants'], ['sai', 'Spring AI'], ['score', 'Scoreboard']];
+TABS.forEach(([id, label], i) => { const b = el('button', '', label); b.type = 'button'; b.role = 'tab'; b.dataset.t = id; b.setAttribute('aria-selected', String(i === 0)); $('#tabs').append(b); });
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; showErr('');
+  document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  document.querySelectorAll('section[data-p]').forEach(s => { s.hidden = s.dataset.p !== b.dataset.t; }); });
+
+const fail = (status, m) => showErr(status === 401 ? m + " In the browser console run: localStorage.labKey = 'your key'" : m);
+// One request. opts.out names the box this call fills: it is emptied first, so a failed call never leaves an older result on screen. opts.body sends JSON.
+async function api(url, opts, buttons) {
+  const o = opts || {};
+  showErr(''); (buttons || []).forEach(b => b.disabled = true); ins.busy(); if (o.out) fill(o.out);
+  let r;
   try {
-    const {url, body, parts} = build(req);
-    if (req.kind === 'mcp') {
-      if (!mcpSession && req.mcp.method !== 'initialize') {
-        await mcp('initialize', {protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'playground',version:'1'}});
-        await mcp('notifications/initialized', {});
-      }
-      const params = req.mcp.tool ? {name: req.mcp.tool, arguments: body} : req.mcp.params;
-      const {res, text} = await mcp(req.mcp.method, params);
-      if (req.mcp.method === 'initialize') await mcp('notifications/initialized', {});
-      show(req, res.status, Math.round(performance.now()-t0), sseJson(text) + (mcpSession ? `\n\n(session: ${mcpSession})` : ''));
-    } else if (req.kind === 'stream') {
-      const res = await fetch(url, {headers:{Accept:'text/event-stream'}});
-      const o = $('#o_'+req.id); o.hidden = false; o.textContent = '';
-      const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
-      while (true) { const {done, value} = await rd.read(); if (done) break;
-        buf += dec.decode(value, {stream:true}); const lines = buf.split('\n'); buf = lines.pop();
-        for (const l of lines) if (l.startsWith('data:')) o.textContent += l.slice(5).replace(/^ /,''); else if (l==='') {} }
-      $('#m_'+req.id).innerHTML = `<span class="s${String(res.status)[0]}">HTTP ${res.status}</span> &middot; ${Math.round(performance.now()-t0)} ms (streamed)`;
-    } else {
-      const opt = {method: req.method, headers: {}};
-      if (req.method !== 'GET' && req.body === 'json') { opt.headers['Content-Type']='application/json'; opt.body = JSON.stringify(body); }
-      else if (req.body === 'text') { opt.headers['Content-Type']='text/plain'; opt.body = String(Object.values(body)[0] ?? ''); }
-      else if (req.body === 'multipart') opt.body = parts;
-      const res = await fetch(url, opt); const text = await res.text();
-      show(req, res.status, Math.round(performance.now()-t0), text);
-      const tid = res.headers.get('X-Trace-Id');
-      if (tid) $('#m_'+req.id).innerHTML += ` &middot; trace id <b>${tid}</b> (search it in the IntelliJ console)`;
-    }
-  } catch (e) { show(req, 'ERR', Math.round(performance.now()-t0), String(e)); }
-  btn.disabled = false;
+    const headers = {...keyHdr()}; const init = {method: o.method || (o.body === undefined ? 'GET' : 'POST'), headers};
+    if (o.body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(o.body); }
+    r = await Lab.call(url, init);
+  } catch (e) { showErr('Request failed: ' + e.message); ins.empty(); return null; }
+  finally { (buttons || []).forEach(b => b.disabled = false); }
+  if (!r.ok) { fail(r.status, (r.json && r.json.error) || ('HTTP ' + r.status)); ins.empty(); return null; }
+  if (r.json == null) { showErr('The server answered HTTP ' + r.status + ' without JSON, so there is nothing to show.'); ins.empty(); return null; }
+  // The trace is extra: a problem loading or drawing it must not hide an answer that arrived.
+  try {
+    const t = await Lab.loadTrace(r.traceId);
+    if (!t) ins.empty('The trace of this call could not be loaded. The answer shown is still the real one.');
+    else if (t.spans && t.spans.length) ins.show(t);
+    else ins.empty('No model call was made: this was a free button, or nothing usable was found.');
+  } catch (e) { ins.empty('The trace of this call could not be shown. The answer shown is still the real one.'); }
+  return r.json;
 }
-function copyCurl(req) {
-  const {url, body} = build(req); let c = `curl -s -X ${req.method} 'http://localhost:${M.port}${url}'`;
-  if (req.kind === 'mcp') c = '# MCP needs a session; use the page or Bruno collection';
-  else if (req.method !== 'GET' && req.body === 'json') c += ` -H 'Content-Type: application/json' -d '${JSON.stringify(body).replace(/'/g,"'\\''")}'`;
-  else if (req.body === 'text') c += ` -H 'Content-Type: text/plain' -d '${String(Object.values(body)[0]??'').replace(/'/g,"'\\''")}'`;
-  else if (req.body === 'multipart') c += ' -F file=@yourfile  # adjust field name';
-  navigator.clipboard.writeText(c); $('#m_'+req.id).textContent = 'curl copied to clipboard';
+// An empty number field is sent as null, so the server's default applies.
+const num = id => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
+const opt = id => { const v = $(id).value.trim(); return v === '' ? null : v; };
+const f2 = x => Number(x).toFixed(2);
+// Fills a box with fresh content: everything is added as text nodes, so nothing a model, a document or a user typed can become markup.
+const fill = (id, ...nodes) => { const box = $(id); box.replaceChildren(...nodes); return box; };
+// A table built cell by cell; every cell is text. rowCls gives a row its class.
+function table(heads, rows, rowCls) {
+  const t = el('table', 'tbl'); const head = el('thead'); const hr = el('tr'); heads.forEach(h => hr.append(el('th', '', h))); head.append(hr);
+  const body = el('tbody'); rows.forEach((cells, i) => { const tr = el('tr', rowCls ? rowCls(i) : ''); cells.forEach(c => tr.append(el('td', '', c == null ? '' : String(c)))); body.append(tr); });
+  t.append(head, body); const wrap = el('div', 'tw'); wrap.append(t); return wrap;
 }
-render();
-</script></body></html>
+const setOptions = (id, values, emptyLabel) => { const s = $(id); const keep = s.value; s.replaceChildren();
+  if (emptyLabel) { const o = el('option', '', emptyLabel); o.value = ''; s.append(o); }
+  values.forEach(v => { const o = el('option', '', v); o.value = v; s.append(o); }); if ([...s.options].some(o => o.value === keep)) s.value = keep; };
+const tenant = () => $('#tenant').value;
+const tq = () => '?tenant=' + encodeURIComponent(tenant());
+const earlier = () => $('#hist').value.split('\n').map(s => s.trim()).filter(s => s);
+// The one request shape of Search, Ask, Basic or advanced, Tenants and Spring AI.
+const query = extra => ({tenant: tenant(), question: $('#q').value, history: earlier(), source: opt('#fsrc'), mode: opt('#mode'), rewrite: $('#rw').checked,
+  expand: num('#expand'), rerank: $('#rr').checked, topK: num('#topk'), threshold: num('#thr'), ...(extra || {})});
+// The document routes all start with /documents/{source}; the name is checked by the server (letters, digits, underscore, hyphen).
+const doc = () => '/documents/' + encodeURIComponent($('#src').value.trim()) + tq();
+const named = () => { if ($('#src').value.trim()) return true; showErr('Enter a source name first.'); return false; };
+
+// ---- what the results look like
+const rank = (place, score) => place == null ? '-' : place + (score == null ? '' : ' (' + f2(score) + ')');
+// One card per candidate: the panel is narrow, and a card keeps a chunk's place in every stage next to its text.
+const candidateCard = c => { const d = el('div', 'hit' + (c.number > 0 ? '' : ' off'));
+  d.append(el('div', 'h', (c.number > 0 ? 'passage [' + c.number + ']' : 'not used') + ' | ' + c.source + ' #' + c.index + (c.section ? ' | ' + c.section : '')),
+    el('div', 'h', 'vector ' + rank(c.vectorRank, c.vectorScore) + ' | keyword ' + rank(c.keywordRank) + ' | fused ' + rank(c.fusedRank) + ' | rerank ' + (c.rerankScore == null ? '-' : c.rerankScore + ' of 10')),
+    el('div', 't', c.text));
+  if (c.context !== c.text) d.append(el('div', 'kv', 'The model reads the whole section this piece came from (' + c.context.length + ' characters), not just this piece.'));
+  return d; };
+const candidateTable = list => { const box = el('div');
+  if (!list.length) box.append(el('div', 'kv', 'No search returned a chunk. The store is empty for this tenant, or no chunk shares a word with the question, or every vector hit was below the threshold.'));
+  else box.append(el('div', 'kv', 'Each line under a candidate is its place in the vector list (with its similarity), the keyword list and the fused list, then the score the model gave it. A dash means that stage did not run or did not find it.'),
+    ...list.map(candidateCard));
+  return box; };
+function retrievalNodes(r) {
+  const steps = el('ol', 'steps'); r.steps.forEach(s => { const li = el('li'); li.append(el('b', '', s.name + ': '), document.createTextNode(s.detail)); steps.append(li); });
+  const nodes = [el('h2', '', 'What each stage did'), steps];
+  if (r.searched !== r.question) nodes.push(el('div', 'good', 'Searched as: ' + r.searched));
+  nodes.push(el('div', 'kv', 'Tenant ' + r.tenant + ', mode ' + r.mode + '. Wording(s) searched: ' + r.queries.map(q => '"' + q + '"').join(', ') + '.'),
+    el('div', 'kv', r.helperCalls + ' helper chat call(s) (' + r.helperInputTokens + ' input tokens, ' + r.helperOutputTokens + ' output tokens), ' + r.embeddingCalls + ' embedding call(s). '
+      + r.used + ' passage(s) go into the prompt.'),
+    el('h2', '', 'Candidates'), candidateTable(r.candidates),
+    el('div', 'kv', 'A "-" means that stage did not run or did not return this chunk. Dimmed rows were found but not used. Two chunks cut from the same section share a passage number: the section is sent once.'));
+  return nodes;
+}
+const promptNode = p => el('div', 'pre', (p.system == null ? '(no system prompt)' : 'SYSTEM\n' + p.system) + '\n\nUSER\n' + p.user);
+const chatCalls = a => (a.modelCalled ? 1 : 0) + a.retrieval.helperCalls;
+const totalTokens = a => a.inputTokens + a.outputTokens + a.retrieval.helperInputTokens + a.retrieval.helperOutputTokens;
+// The answer, whether the model was called, the tokens and the checked citations.
+function verdictNodes(a) {
+  const t = a.retrieval; const nodes = [el('div', 'ans', a.answer)];
+  if (!a.modelCalled) nodes.push(el('div', 'good', 'The retrieval found nothing usable, so the answer call was not made: this is the fixed reply.'));
+  nodes.push(el('div', 'kv', 'Answer call: ' + a.inputTokens + ' input tokens, ' + a.outputTokens + ' output tokens. Helper calls (' + t.helperCalls + '): ' + t.helperInputTokens + ' input, '
+    + t.helperOutputTokens + ' output. Sum: ' + totalTokens(a) + ' tokens in ' + chatCalls(a) + ' chat call(s).'));
+  if (a.modelCalled) {
+    if (a.citations.length) nodes.push(el('div', 'good', 'Cites ' + a.citations.map(c => '[' + c.number + '] ' + c.source + ' #' + c.index).join(', ') + '. Every cited number was in the prompt.'));
+    else if (!a.saidUnknown) nodes.push(el('div', 'vio', 'The answer cites no passage, so it cannot be traced to a source.'));
+    if (a.unknownCitations.length) nodes.push(el('div', 'vio', 'Cites ' + a.unknownCitations.map(n => '[' + n + ']').join(', ') + ', which was never in the prompt: a made-up reference.'));
+    if (a.saidUnknown) nodes.push(el('div', 'kv', 'The model was given passages and still said it does not know: they were found but did not hold the answer.'));
+  }
+  return nodes;
+}
+function answerNodes(a) {
+  const nodes = [...verdictNodes(a), ...retrievalNodes(a.retrieval)];
+  if (a.prompt) nodes.push(el('h2', '', 'What the model received'), promptNode(a.prompt));
+  return nodes;
+}
+const usedLine = t => { const seen = []; t.candidates.forEach(c => { if (c.number > 0 && !seen.some(s => s.number === c.number)) seen.push(c); }); seen.sort((a, b) => a.number - b.number);
+  return seen.length ? seen.map(c => '[' + c.number + '] ' + c.source + ' #' + c.index + (c.section ? ' (' + c.section + ')' : '')).join(', ') : 'none'; };
+
+// ---- 1 documents
+const chunking = (strat, size, over, child) => ({strategy: opt(strat), chunkSize: num(size), overlap: num(over), childSize: num(child)});
+const ingestedNodes = list => [table(['Tenant', 'Source', 'Strategy', 'Characters', 'Chunks', 'Replaced'],
+  list.map(d => [d.tenant, d.source, d.strategy, d.characters, d.chunks, d.replacedChunks ? d.replacedChunks + ' old chunk(s)' : 'new'])),
+  el('div', 'kv', 'The embedding calls are in the trace on the right; their token counts are in the API journal.')];
+$('#sampleb').addEventListener('click', async () => { const r = await api('/documents/sample', {out: '#dout', method: 'POST'}, [$('#sampleb')]); if (r && r.length) fill('#dout', ...ingestedNodes(r)); });
+$('#addb').addEventListener('click', async () => {
+  if (!named()) return;
+  const r = await api('/documents', {out: '#dout', body: {tenant: tenant(), source: $('#src').value.trim(), text: $('#text').value, ...chunking('#strat', '#csize', '#cover', '#cchild')}}, [$('#addb')]);
+  if (r) fill('#dout', ...ingestedNodes([r]));
+});
+$('#listb').addEventListener('click', async () => {
+  const r = await api('/documents' + tq(), {out: '#dout'}, [$('#listb')]); if (!r) return;
+  fill('#dout', r.length ? table(['Tenant', 'Source', 'Chunks', 'Characters'], r.map(d => [d.tenant, d.source, d.chunks, d.characters])) : el('div', 'kv', 'Tenant "' + tenant() + '" has no documents.'));
+});
+$('#showb').addEventListener('click', async () => {
+  if (!named()) return;
+  const r = await api(doc(), {out: '#dout'}, [$('#showb')]); if (!r) return;
+  fill('#dout', el('div', 'kv', r.chunks.length ? '"' + r.source + '" of tenant ' + r.tenant + ': ' + r.chunks.length + ' chunk(s), ' + r.characters + ' characters stored.'
+      : 'Tenant ' + r.tenant + ' has no "' + r.source + '": it was never added, was deleted, or belongs to another tenant. That is not an error.'),
+    ...r.chunks.map(c => { const d = el('div', 'hit'); d.append(el('div', 'h', '#' + c.index + '  ' + (c.section || '(no section)')), el('div', 't', c.text));
+      if (c.context !== c.text) d.append(el('div', 'kv', 'The text above is what is searched. The context below (the parent section) is what the model reads:'), el('div', 'pre', c.context));
+      return d; }));
+});
+$('#delb').addEventListener('click', async () => {
+  if (!named()) return;
+  const r = await api(doc(), {out: '#dout', method: 'DELETE'}, [$('#delb')]); if (!r) return;
+  fill('#dout', el('div', 'good', r.removedChunks + ' chunk(s) of "' + r.source + '" removed for tenant ' + r.tenant + '. Deleting again is not an error.'));
+});
+
+// ---- 2 chunking
+const previewBody = strategy => ({text: $('#ptext').value, ...chunking('#pstrat', '#pcsize', '#pover', '#pchild'), ...(strategy ? {strategy} : {})});
+const previewLine = r => r.characters + ' characters become ' + r.pieces.length + ' piece(s) with strategy ' + r.strategy + ' (chunk size ' + r.chunkSize + ', overlap ' + r.overlap + ', child size ' + r.childSize
+  + '): about ' + r.searchedTokens + ' tokens to embed, ' + r.distinctContexts + ' different context(s) for the model to read.';
+$('#prevb').addEventListener('click', async () => {
+  const r = await api('/chunks/preview', {out: '#cout', body: previewBody()}, [$('#prevb')]); if (!r) return;
+  fill('#cout', el('div', 'kv', previewLine(r)), ...r.pieces.map(p => { const d = el('div', 'hit');
+    d.append(el('div', 'h', '#' + p.index + '  ' + (p.section || '(no section)') + '  ' + p.text.length + ' characters'), el('div', 't', p.text));
+    if (p.context !== p.text) d.append(el('div', 'kv', 'The model reads the whole parent section instead (' + p.context.length + ' characters):'), el('div', 'pre', p.context));
+    return d; }));
+});
+let strategies = ['fixed', 'headings', 'parent-child'];
+$('#prev3b').addEventListener('click', async () => {
+  const b = [$('#prevb'), $('#prev3b')]; const rows = [];
+  for (let i = 0; i < strategies.length; i++) { const r = await api('/chunks/preview', {out: i === 0 ? '#cout' : null, body: previewBody(strategies[i])}, b); if (!r) return;
+    rows.push([r.strategy, r.pieces.length, r.searchedTokens, r.distinctContexts]); }
+  fill('#cout', table(['Strategy', 'Pieces', 'Tokens to embed (estimate)', 'Different contexts'], rows),
+    el('div', 'kv', 'Pieces are what gets a vector. Contexts are what the model reads. Parent-child makes the most pieces, and several of them share one context: the section they were cut from.'));
+});
+
+// ---- 3 search
+$('#searchb').addEventListener('click', async () => { const r = await api('/search', {out: '#sout', body: query()}, [$('#searchb')]); if (r) fill('#sout', ...retrievalNodes(r)); });
+
+// ---- 4 rewrite and expand
+$('#rewb').addEventListener('click', async () => {
+  const r = await api('/rewrite', {out: '#rout', body: {question: $('#q').value, history: earlier()}}, [$('#rewb')]); if (!r) return;
+  fill('#rout', el('h2', '', 'Standalone question'), el('div', 'ans', r.standalone),
+    el('div', r.changed ? 'good' : 'kv', !r.modelCalled ? 'There are no earlier messages, so there is nothing to resolve and no model call was made.'
+      : r.changed ? 'The model changed the question. This is what would be searched and answered.' : 'The model returned the question as it was.'),
+    el('div', 'kv', 'As typed: "' + r.question + '". ' + r.inputTokens + ' input tokens, ' + r.outputTokens + ' output tokens.'));
+});
+$('#expb').addEventListener('click', async () => {
+  const r = await api('/expand', {out: '#rout', body: {question: $('#q').value, count: num('#ecount')}}, [$('#expb')]); if (!r) return;
+  const list = el('ol', 'steps'); r.queries.forEach(q => list.append(el('li', '', q)));
+  fill('#rout', el('h2', '', 'Wordings that would be searched'), list,
+    el('div', 'kv', (r.queries.length === 1 ? 'The model gave no usable other wording. ' : 'The first is the question itself; it is always searched too. ') + r.inputTokens + ' input tokens, ' + r.outputTokens + ' output tokens.'));
+});
+
+// ---- 5 ask
+$('#askb').addEventListener('click', async () => { const r = await api('/ask', {out: '#aout', body: query()}, [$('#askb')]); if (r) fill('#aout', ...answerNodes(r)); });
+
+// ---- 6 basic or advanced
+$('#cmpb').addEventListener('click', async () => {
+  const r = await api('/compare', {out: '#mout', body: query()}, [$('#cmpb')]); if (!r) return;
+  const side = (title, a) => { const d = el('div'); d.append(el('h2', '', title), el('div', 'ans', a.answer), el('div', 'kv', 'Passages used: ' + usedLine(a.retrieval) + '.'),
+    el('div', 'kv', chatCalls(a) + ' chat call(s): ' + (a.modelCalled ? 1 : 0) + ' answer + ' + a.retrieval.helperCalls + ' helper. ' + totalTokens(a) + ' tokens in total. ' + a.retrieval.embeddingCalls + ' embedding call(s).'));
+    return d; };
+  const two = el('div', 'two'); two.append(side('Basic: plain vector search', r.basic), side('Advanced: mode ' + r.advanced.retrieval.mode + ' with the switches', r.advanced));
+  fill('#mout', two, el('h2', '', 'Basic retrieval'), ...retrievalNodes(r.basic.retrieval), el('h2', '', 'Advanced retrieval'), ...retrievalNodes(r.advanced.retrieval));
+});
+
+// ---- 7 tenants
+let tenants = ['northwind', 'globex'];
+const REFUND = 'How long do I have to return an item?';
+$('#tenq').addEventListener('click', () => { $('#q').value = REFUND; $('#hist').value = ''; $('#fsrc').value = ''; $('#rw').checked = false; $('#rr').checked = false; $('#expand').value = ''; });
+async function asTenant(i, button) {
+  const out = '#tout' + (i + 1); const r = await api('/ask', {out, body: query({tenant: tenants[i]})}, [button]); if (!r) return;
+  fill(out, el('h2', '', 'Asked as ' + r.retrieval.tenant), ...verdictNodes(r), el('div', 'kv', 'Passages used: ' + usedLine(r.retrieval) + '. Every candidate belonged to tenant ' + r.retrieval.tenant + ': the others were never fetched.'));
+}
+$('#tenb1').addEventListener('click', () => asTenant(0, $('#tenb1')));
+$('#tenb2').addEventListener('click', () => asTenant(1, $('#tenb2')));
+
+// ---- 8 Spring AI's advisor
+$('#saib').addEventListener('click', async () => {
+  const q = query(); const body = {tenant: q.tenant, question: q.question, history: q.history, rewrite: q.rewrite, expand: q.expand, topK: q.topK, threshold: q.threshold};
+  const r = await api('/ask/springai', {out: '#fout', body}, [$('#saib')]); if (!r) return;
+  const nodes = [el('div', 'ans', r.answer), el('div', 'kv', r.modelCalled ? 'Answer call: ' + r.inputTokens + ' input tokens, ' + r.outputTokens + ' output tokens. The advisor\'s own helper calls are not counted here; they are in the API journal.'
+      : 'The advisor retrieved nothing for tenant ' + r.tenant + ', so the model was not called.'),
+    el('h2', '', 'What the advisor retrieved'), r.retrieved.length ? table(['Score', 'Source', 'Section', 'Text'], r.retrieved.map(s => [f2(s.score), s.chunk.source + ' #' + s.chunk.index, s.chunk.section, s.chunk.text]))
+      : el('div', 'kv', 'Nothing at or above the threshold. The advisor returns only what it used, so no unused candidates are shown here.')];
+  if (r.prompt) nodes.push(el('h2', '', 'The prompt the advisor built'), promptNode(r.prompt),
+    el('div', 'kv', 'Compare it with the prompt on the Ask tab: no numbered passages, no citation rule, everything in the user message.'));
+  fill('#fout', ...nodes);
+});
+
+// ---- 9 scoreboard
+async function scoreboard(withModel) {
+  const r = await api('/scoreboard', {out: '#bout', body: withModel ? {withModel: true} : {}}, [$('#scoreb'), $('#scoremb')]); if (!r) return;
+  const names = r.rows.map(x => x.technique);
+  fill('#bout', el('h2', '', 'Per technique'), table(['Technique', 'First place', 'Top three', 'Mean reciprocal rank', 'Chat calls'],
+      r.rows.map(x => [x.technique, x.hitAt1 + ' of ' + x.questions, x.hitAt3 + ' of ' + x.questions, f2(x.meanReciprocal), x.chatCalls])),
+    el('div', 'kv', 'Mean reciprocal rank is the mean of 1 / place (0 when not found): 1.00 means the right chunk was always first.'),
+    el('h2', '', 'Per question: the place of the right chunk'), table(['Question', 'What it tests', ...names],
+      r.details.map(d => [d.question, d.why, ...names.map(n => { const p = d.rank[n]; return p == null ? '-' : p === 0 ? 'not found' : p; })])));
+}
+$('#scoreb').addEventListener('click', () => scoreboard(false));
+$('#scoremb').addEventListener('click', () => scoreboard(true));
+
+// ---- sample questions and settings
+const SAMPLES = [
+  ['A code among look-alikes', 'How much is NW-3717?', '', 'vector', false, false, 'Search with vector, then keyword, then hybrid, and watch the place of the NW-3717 chunk.'],
+  ['Other words than the text', 'Can I get my money back if I do not like it?', '', 'vector', false, false, 'Search with vector, then with keyword: the text says "refund", so keyword search does not find the right chunk.'],
+  ['A follow-up', 'How long is its warranty?', 'Tell me about the Trailhead 2 tent.\nIt is a two-person, three-season tent that weighs 1.9 kg.', 'vector', true, false, 'Rewrite is on. Search, then switch Rewrite off and search again.'],
+  ['A fact in a text about something else', 'Is delivery free?', '', 'hybrid', false, false, 'Search with hybrid, then switch Rerank on and search again.'],
+  ['Not in the documents', 'What is the capital of France?', '', 'vector', false, false, 'Nothing usable should be found, so Ask does not call the model.']];
+SAMPLES.forEach(([label, q, hist, mode, rewrite, rerank, hint]) => { const c = el('button', 'chip', label); c.type = 'button';
+  c.addEventListener('click', () => { $('#q').value = q; $('#hist').value = hist; $('#mode').value = mode; $('#rw').checked = rewrite; $('#rr').checked = rerank; $('#expand').value = ''; $('#fsrc').value = '';
+    if (tenants.includes('northwind')) $('#tenant').value = 'northwind'; $('#qhint').textContent = hint + ' Tenant: ' + tenant() + '.'; });
+  $('#qchips').append(c); });
+$('#text').value = '# Gift wrapping\n\n## Price\nGift wrapping costs 3 euros per item and can be added at checkout. The wrapping paper is recycled.\n\n## Gift message\nA gift message of up to 200 characters is free.\n\n## Returns\nWrapped items can still be returned, but the wrapping fee is not refunded.';
+$('#ptext').value = '# Repair service\n\n## Tent repairs\nWe repair torn tent fabric, broken poles and stuck zips. A repair takes about 10 business days from the day the tent arrives at the workshop. Send the tent clean and dry. A wet tent is sent back unrepaired.\n\n## Jacket repairs\nWe replace zips and re-tape seams on waterproof jackets. A repair takes about 5 business days. The water-repellent coating is renewed for free with every jacket repair.\n\n## Prices and payment\nA pole section costs 9 euros, a zip 25 euros and a seam 15 euros per metre. Repairs during the warranty period are free. You pay when the item is sent back to you, not before.';
+function options() { setOptions('#tenant', tenants); setOptions('#mode', modes); setOptions('#strat', strategies, '(server default)'); setOptions('#pstrat', strategies, '(server default)');
+  $('#tenb1').textContent = 'Ask as ' + tenants[0]; $('#tenb2').textContent = 'Ask as ' + (tenants[1] || tenants[0]); $('#tenb2').hidden = tenants.length < 2; }
+let modes = ['vector', 'keyword', 'hybrid'];
+options();
+api('/settings', {}).then(r => { if (!r) return; const b = $('#storeb'); b.textContent = 'store: ' + r.store; b.hidden = false;
+  if (r.tenants && r.tenants.length) tenants = r.tenants; if (r.modes && r.modes.length) modes = r.modes; if (r.strategies && r.strategies.length) strategies = r.strategies; options();
+  $('#topk').placeholder = String(r.topK); $('#thr').placeholder = String(r.threshold); $('#ecount').placeholder = String(r.expand);
+  ['#csize', '#pcsize'].forEach(id => { $(id).placeholder = String(r.chunkSize); }); ['#cover', '#pover'].forEach(id => { $(id).placeholder = String(r.overlap); }); ['#cchild', '#pchild'].forEach(id => { $(id).placeholder = String(r.childSize); }); });
+</script>
+<!-- The engine badge (Spring AI / plain Java / official SDK) is shared code from 00-llm-engines: it ships with the endpoint it calls. -->
+<script src="/llmkit/engine-picker.js" data-url="/engine"></script>
+<script src="/llmkit/provider-picker.js" data-url="/provider"></script>
+</body></html>

@@ -8,12 +8,11 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *
  * <ul>
  *   <li><b>What</b>: the Spring Boot bootstrap class for this module.</li>
- *   <li><b>Why</b>: each module is an independent runnable app so you can study one topic in isolation.</li>
- *   <li><b>When</b>: run it from IntelliJ (green arrow next to main) after reading the module README.</li>
- *   <li><b>Where</b>: listens on http://localhost:8087 (see application.yml).</li>
- *   <li><b>Who</b>: you, the learner; in an enterprise this would be one microservice owned by one team.</li>
- *   <li><b>How</b>: {@code @SpringBootApplication} turns on component scanning and auto-configuration,
- *       which wires Spring AI beans (ChatClient.Builder, EmbeddingModel, VectorStore...) from application.yml.</li>
+ *   <li><b>Why</b>: each module is an independent runnable app, so one topic can be studied in isolation.</li>
+ *   <li><b>When</b>: after module 06. It starts where that one stopped: plain vector search with a threshold, and the questions it gets wrong.</li>
+ *   <li><b>Where</b>: listens on http://localhost:8087 (see application.yml). Needs Postgres with pgvector.</li>
+ *   <li><b>How</b>: {@code @SpringBootApplication} turns on component scanning and auto-configuration, which wires the Spring AI
+ *       beans (EmbeddingModel, VectorStore, ChatClient.Builder) from application.yml.</li>
  * </ul>
  */
 @SpringBootApplication

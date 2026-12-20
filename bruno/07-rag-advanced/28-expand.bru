@@ -1,0 +1,27 @@
+meta {
+  name: The expand step on its own
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{host}}:8087/expand
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": "Is delivery free?", "count": 3}
+}
+
+assert {
+  res.status: eq 200
+  res.body.queries[0]: eq Is delivery free?
+  res.body.queries[1]: isDefined
+  res.body.queries[4]: isUndefined
+  res.body.inputTokens: gt 50
+}
+
+docs {
+  One chat call. The question itself is always first; at most three other wordings follow.
+}

@@ -1,0 +1,26 @@
+meta {
+  name: Ask as northwind
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{host}}:8087/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"tenant": "northwind", "question": "How long do I have to return an item?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: contains 45
+  res.body.citations[0].source: eq returns-and-shipping
+  res.body.prompt.user: contains 45 days
+}
+
+docs {
+  One embedding call and one chat call. This tenant refunds within 45 days.
+}

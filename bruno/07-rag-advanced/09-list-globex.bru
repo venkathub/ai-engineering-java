@@ -1,0 +1,22 @@
+meta {
+  name: List globex (free)
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{host}}:8087/documents?tenant=globex
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[0]: isDefined
+  res.body[1]: isUndefined
+  res.body[0].source: eq returns-and-shipping
+}
+
+docs {
+  Free. The other tenant has one document, with the same name as one of northwind's.
+}

@@ -1,0 +1,29 @@
+meta {
+  name: Preview: cut at headings (free)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{host}}:8087/chunks/preview
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "## Ridgeline 3 tent\nA three-person, four-season tent that weighs 3.4 kg. It has two doors and two porches. The warranty is 4 years and covers poles, seams and zips. Damage by fire is not covered.\n\n## Ridgeline footprint\nA groundsheet cut to the shape of the Ridgeline 3 tent. It weighs 310 g and has no warranty."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.strategy: eq headings
+  res.body.pieces[1]: isDefined
+  res.body.pieces[2]: isUndefined
+  res.body.distinctContexts: eq 2
+  res.body.pieces[0].section: eq Ridgeline 3 tent
+  res.body.pieces[0].text: contains 4 years
+}
+
+docs {
+  Free. No model call and nothing stored. One piece per section, with the heading on top: the piece says what it is about.
+}

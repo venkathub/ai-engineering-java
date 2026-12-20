@@ -1,0 +1,28 @@
+meta {
+  name: Preview: parent-child (free)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{host}}:8087/chunks/preview
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "## Ridgeline 3 tent\nA three-person, four-season tent that weighs 3.4 kg. It has two doors and two porches. The warranty is 4 years and covers poles, seams and zips. Damage by fire is not covered.\n\n## Ridgeline footprint\nA groundsheet cut to the shape of the Ridgeline 3 tent. It weighs 310 g and has no warranty.", "strategy": "parent-child", "childSize": 100}
+}
+
+assert {
+  res.status: eq 200
+  res.body.strategy: eq parent-child
+  res.body.childSize: eq 100
+  res.body.pieces[2]: isDefined
+  res.body.distinctContexts: eq 2
+  res.body.pieces[0].context: contains fire is not covered
+}
+
+docs {
+  Free. Small pieces are searched; the context of each is its whole section, and that is what the model reads. More pieces, the same two contexts.
+}

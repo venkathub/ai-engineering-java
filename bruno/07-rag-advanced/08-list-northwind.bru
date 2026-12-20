@@ -1,0 +1,23 @@
+meta {
+  name: List northwind (free)
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{host}}:8087/documents?tenant=northwind
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[5]: isDefined
+  res.body[6]: isUndefined
+  res.body[0].tenant: eq northwind
+  res.body[0].source: eq care-guide
+}
+
+docs {
+  Free. Only this tenant's documents.
+}
