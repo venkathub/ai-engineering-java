@@ -44,10 +44,23 @@ class SecurityPolicyTest {
     }
 
     @Test
+    void aConversationIdThatLooksLikeAStaticFileIsStillGuarded() throws Exception {
+        var f = filterWithKey();
+        // A conversation id may contain a dot (ConversationKey allows letters, digits and . _ -), so "x.js" is a valid id, not a file.
+        assertEquals(401, status(f, "DELETE", "/conversations/x.js"));
+        assertEquals(401, status(f, "GET", "/conversations/x.js/messages"));
+        assertEquals(401, status(f, "POST", "/conversations/x.html/messages"));
+        assertEquals(401, status(f, "DELETE", "/conversations/notes.css"));
+        // Spring MVC drops ";path-parameters" before it picks a controller, so these reach GET /memory and GET /conversations.
+        assertEquals(401, status(f, "GET", "/memory;.js"));
+        assertEquals(401, status(f, "GET", "/conversations;x=.js"));
+    }
+
+    @Test
     void theEngineReadThePageAndTheToolingStayOpen() throws Exception {
         var f = filterWithKey();
         assertEquals(200, status(f, "GET", "/engine"));
         assertEquals(401, status(f, "POST", "/engine"), "switching the engine is guarded");
-        for (String p : new String[]{"/", "/index.html", "/labkit/lab.js", "/trace/abc", "/actuator/health"}) assertEquals(200, status(f, "GET", p), p);
+        for (String p : new String[]{"/", "/index.html", "/labkit/lab.js", "/labkit/lab.css", "/llmkit/engine-picker.js", "/llmkit/provider-picker.js", "/trace/abc", "/actuator/health"}) assertEquals(200, status(f, "GET", p), p);
     }
 }

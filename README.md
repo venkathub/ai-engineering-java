@@ -192,7 +192,7 @@ This is a **learning project**. It is safe to run on your own machine; it is not
 - **API keys** live only in `.env` (git-ignored) or your IDE run configuration. `.env.example` has placeholders. Never commit a real key; in production use a secret manager.
 - **Learning-mode logging** prints full prompts and answers at DEBUG, so personal data can end up in logs. Set `com.aiengineering` and `org.springframework.ai` to INFO for anything real. Never turn on HTTP wire logging of a provider client: it prints the API key.
 - **`/trace/{id}`** returns recent prompts and answers. Turn it off with `lab.trace.enabled=false` when the app is reachable by anyone else.
-- **Endpoints spend money.** Only module 01 has a rate limit (`lab.security.rate-limit-per-minute`) and an optional access key (`LAB_API_KEY`, header `X-Lab-Key`). The other modules have neither: put real authentication and quotas (Spring Security or an API gateway) in front before sharing them.
+- **Endpoints spend money.** The modules built on the shared library `00-lab-guards` (01 to 04 so far) have a rate limit (`lab.security.rate-limit-per-minute`) and an optional access key (`LAB_API_KEY`, header `X-Lab-Key`). The key is off by default, and both are a safety net, not an identity system. The other modules have neither. For any of them, put real authentication and quotas (Spring Security or an API gateway) in front before sharing them.
 - **Database**: `infra/docker-compose.yml` starts Postgres on `127.0.0.1` with the local-development login `ai` / `ai`. Change it, and do not publish the port, on any shared machine.
 - **Found a vulnerability?** Please open a private security advisory on the repository instead of a public issue.
 

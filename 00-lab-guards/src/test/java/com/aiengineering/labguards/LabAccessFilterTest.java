@@ -43,6 +43,39 @@ class LabAccessFilterTest {
     }
 
     @Test
+    void aStaticFileSuffixDoesNotOpenAnApiPath() throws Exception {
+        var f = new LabAccessFilter("secret-key", 0);
+        String[][] guarded = {{"DELETE", "/conversations/x.js"}, {"GET", "/conversations/x.js"}, {"GET", "/index/notes.js"}, {"GET", "/index/notes.css"},
+                {"GET", "/a/b/c.ico"}, {"POST", "/anything.html"}, {"POST", "/index.html"}, {"DELETE", "/labkit/lab.js"}, {"PUT", "/llmkit/engine-picker.js"},
+                {"GET", "/labkit/anything"}, {"GET", "/labkit/deeper/lab.js"}, {"GET", "/actuators"}};
+        for (String[] g : guarded) {
+            var r = call(f, g[0], g[1], null, "1.1.1.1");
+            assertEquals(401, r.status(), g[0] + " " + g[1] + " must need the key");
+            assertFalse(r.reachedController(), g[0] + " " + g[1] + " must not reach the controller");
+        }
+        String[][] open = {{"GET", "/"}, {"GET", "/index.html"}, {"HEAD", "/index.html"}, {"GET", "/labkit/lab.js"}, {"GET", "/labkit/lab.css"},
+                {"GET", "/llmkit/engine-picker.js"}, {"GET", "/llmkit/provider-picker.js"}, {"GET", "/favicon.ico"}, {"GET", "/actuator/health"},
+                {"GET", "/actuator"}, {"GET", "/trace/abc"}};
+        for (String[] o : open) assertEquals(200, call(f, o[0], o[1], null, "1.1.1.1").status(), o[0] + " " + o[1] + " must stay open");
+        assertEquals(200, call(f, "DELETE", "/conversations/x.js", "secret-key", "1.1.1.1").status(), "the key still opens the API path");
+    }
+
+    @Test
+    void aPathThatIsNotPlainIsNeverTreatedAsOpen() throws Exception {
+        var everything = new LabAccessFilter("secret-key", 0, List.of(), List.of("/engine"));
+        for (String p : new String[]{"/memory;.js", "/conversations;x=.js", "/engine;x", "/labkit/../conversations", "/labkit/%2e%2e/memory.js",
+                "/trace/../memory", "/actuator/../memory", "/actuator/..;/memory", "//memory.js", "/./memory.js", "/%6Demory.js", "/memory.js%3F"}) {
+            assertEquals(401, call(everything, p, null, "1.1.1.1").status(), p + " must need the key");
+        }
+        var listed = new LabAccessFilter("secret-key", 0, List.of("/chat", "/lab/"), List.of());
+        for (String p : new String[]{"/chat;x", "/x/../chat", "/%63hat", "//chat", "/lab;x/model", "/./lab/model"}) {
+            assertEquals(401, call(listed, p, null, "1.1.1.1").status(), p + " must need the key");
+        }
+        String veryLong = "/a".repeat(50_000) + ";.js";
+        assertEquals(401, call(everything, veryLong, null, "1.1.1.1").status(), "a very long path is judged without failing");
+    }
+
+    @Test
     void anOpenGetPathIsOpenOnlyForGet() throws Exception {
         var f = new LabAccessFilter("secret-key", 0, List.of(), List.of("/engine"));
         assertEquals(200, call(f, "GET", "/engine", null, "1.1.1.1").status());
