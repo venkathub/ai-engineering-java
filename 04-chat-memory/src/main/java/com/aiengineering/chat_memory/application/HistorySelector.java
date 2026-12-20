@@ -2,6 +2,7 @@ package com.aiengineering.chat_memory.application;
 
 import com.aiengineering.chat_memory.domain.model.ConversationKey;
 import com.aiengineering.chat_memory.domain.model.Recall;
+import com.aiengineering.chat_memory.domain.model.Selection;
 import com.aiengineering.chat_memory.domain.model.Reply;
 import com.aiengineering.chat_memory.domain.model.Summary;
 import com.aiengineering.chat_memory.domain.model.Turn;
@@ -52,7 +53,7 @@ public class HistorySelector {
             case WINDOW -> { List<Turn> h = store.history(key); yield Recall.of(window.select(h, options.window()), h.size()); }
             case TOKENS -> { List<Turn> h = store.history(key); yield Recall.of(tokens.select(h, options.budget()), h.size()); }
             case SUMMARY -> summarised(key, store.history(key), options.window(), mayCallModel);
-            case SPRING_AI -> { List<Turn> kept = springAi.recall(key, options.window()); yield new Recall(kept, kept.size(), 0, null, 0, Usage.NONE, false); }
+            case SPRING_AI -> { Selection s = springAi.recall(key, options.window()); yield Recall.of(s, s.kept().size() + s.dropped()); }
         };
     }
 

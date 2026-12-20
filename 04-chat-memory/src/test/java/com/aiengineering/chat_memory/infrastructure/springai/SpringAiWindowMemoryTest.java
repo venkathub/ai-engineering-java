@@ -31,10 +31,10 @@ class SpringAiWindowMemoryTest {
 
     @Test
     void rememberWritesThroughToTheStoreAndRecallReadsItBack() {
-        assertThat(memory.recall(KEY, 4)).isEmpty();
+        assertThat(memory.recall(KEY, 4).kept()).isEmpty();
         assertThat(memory.remember(KEY, 4, pair(1))).isEqualTo(2);
         assertThat(store.history(KEY)).containsExactly(Turn.user("q1"), Turn.assistant("a1"));
-        assertThat(memory.recall(KEY, 4)).containsExactly(Turn.user("q1"), Turn.assistant("a1"));
+        assertThat(memory.recall(KEY, 4).kept()).containsExactly(Turn.user("q1"), Turn.assistant("a1"));
     }
 
     @Test
@@ -50,23 +50,31 @@ class SpringAiWindowMemoryTest {
         memory.remember(KEY, 3, pair(1));
         memory.remember(KEY, 3, pair(2));
         assertThat(store.history(KEY)).extracting(Turn::text).as("3 of 4 would start with a1; Spring AI drops it too").containsExactly("q2", "a2");
-        assertThat(memory.recall(KEY, 3).get(0).role()).isEqualTo(Role.USER);
+        assertThat(memory.recall(KEY, 3).kept().get(0).role()).isEqualTo(Role.USER);
+    }
+
+    @Test
+    void aWindowOfOneKeepsNothingAtAllWhichIsWhyTheServiceRefusesIt() {
+        for (int i = 1; i <= 3; i++) store.append(KEY, pair(i));
+        assertThat(memory.remember(KEY, 1, pair(4))).as("the cut moves past the new answer to the next question, and there is none").isZero();
+        assertThat(store.history(KEY)).as("Spring AI 2.1.1: the whole conversation is gone, the new turn included").isEmpty();
     }
 
     @Test
     void recallNeverReturnsMoreThanTheWindowEvenForAHistoryWrittenByAnotherStrategy() {
         for (int i = 1; i <= 5; i++) store.append(KEY, pair(i));
-        assertThat(memory.recall(KEY, 4)).extracting(Turn::text).containsExactly("q4", "a4", "q5", "a5");
+        assertThat(memory.recall(KEY, 4).kept()).extracting(Turn::text).containsExactly("q4", "a4", "q5", "a5");
+        assertThat(memory.recall(KEY, 4).dropped()).as("it says how many stored messages it leaves out").isEqualTo(6);
         assertThat(store.history(KEY)).as("reading evicts nothing").hasSize(10);
     }
 
     @Test
     void conversationsOfTwoUsersStaySeparateThroughSpringAisSingleStringId() {
         memory.remember(KEY, 4, pair(1));
-        assertThat(memory.recall(new ConversationKey("ravi", "c1"), 4)).isEmpty();
+        assertThat(memory.recall(new ConversationKey("ravi", "c1"), 4).kept()).isEmpty();
         assertThat(StoreBackedChatMemoryRepository.id(KEY)).isEqualTo("asha/c1");
         assertThat(StoreBackedChatMemoryRepository.key("asha/c1")).isEqualTo(KEY);
-        assertThatThrownBy(() -> StoreBackedChatMemoryRepository.key("no-slash")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> StoreBackedChatMemoryRepository.key("no-slash")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

@@ -20,14 +20,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class StrategiesTest {
     static final ConversationKey KEY = new ConversationKey("asha", "c1");
 
-    InMemoryConversationStore store;
+    FailingStore store;
     InMemorySummaryStore summaries;
     ScriptedAssistant model;
     ChatService chat;
 
     @BeforeEach
     void setUp() {
-        store = new InMemoryConversationStore();
+        store = new FailingStore();
         summaries = new InMemorySummaryStore();
         model = new ScriptedAssistant();
         chat = Wiring.chat(store, summaries, model, 4);   // default window 4, budget 400, summary batch 4
@@ -207,12 +207,49 @@ class StrategiesTest {
     }
 
     @Test
-    void springAiNeedsAWindowOfAtLeastOneAndPreviewDoesNotEvict() {
-        assertThatThrownBy(() -> chat.send("asha", "c1", "q", true, "springai", 0, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("at least 1");
+    void springAiNeedsAWindowOfAtLeastTwoBecauseOneWouldEraseTheConversation() {
+        turns(1, 3, "window");
+        for (int tooSmall : new int[] {0, 1}) {
+            assertThatThrownBy(() -> chat.send("asha", "c1", "q", true, "springai", tooSmall, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("at least 2");
+            assertThatThrownBy(() -> chat.preview("asha", "c1", "q", true, "springai", tooSmall, null)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(store.history(KEY)).as("refused before anything was sent or deleted").hasSize(6);
+        assertThat(model.received).hasSize(3);
+    }
+
+    @Test
+    void aSpringAiPreviewReportsTheTrueStoredAndDroppedCountsAndDoesNotEvict() {
         turns(1, 5, "window");
         var p = chat.preview("asha", "c1", "q6", true, "springai", 2, null);
         assertThat(p.messages()).extracting(Turn::text).containsExactly("q5", "answer 5", "q6");
+        assertThat(p.storedMessages()).as("what the store holds, not what is sent").isEqualTo(10);
+        assertThat(p.historySent()).isEqualTo(2);
+        assertThat(p.historyDropped()).isEqualTo(8);
         assertThat(store.history(KEY)).as("a preview changes nothing").hasSize(10);
+
+        var r = chat.send("asha", "c1", "q6", true, "springai", 2, null);
+        assertThat(r.historyDropped()).as("the turn says what it left out, before evicting it").isEqualTo(8);
+        assertThat(r.storedMessages()).as("after the save only the window is left").isEqualTo(2);
+    }
+
+    @Test
+    void whenSpringAiCannotSaveTheSummaryIsAlreadyGoneSoNoSummaryOfDeletedMessagesStaysBehind() {
+        turns(1, 6, "summary");
+        assertThat(summaries.find(KEY).present()).isTrue();
+        store.failWrites = new IllegalStateException("ERROR: relation \"chat_memory_turn\" does not exist");
+        assertThatThrownBy(() -> chat.send("asha", "c1", "q7", true, "springai", 4, null))
+                .isInstanceOf(TurnNotSavedException.class).hasMessage(TurnNotSavedException.MESSAGE);
+        assertThat(summaries.find(KEY)).isEqualTo(Summary.NONE);
+        assertThat(store.history(KEY)).as("the history itself is untouched").hasSize(12);
+    }
+
+    @Test
+    void aSaveThatFailsAfterTheModelAnsweredIsReportedAsThatAndHidesTheDatabaseError() {
+        store.failWrites = new IllegalStateException("ERROR: relation \"chat_memory_turn\" does not exist");
+        assertThatThrownBy(() -> chat.send("asha", "c1", "q1", true, "window", null, null))
+                .isInstanceOf(TurnNotSavedException.class).hasMessage(TurnNotSavedException.MESSAGE)
+                .hasMessageNotContaining("chat_memory_turn");
+        assertThat(model.received).as("the model was called and paid for").hasSize(1);
     }
 
     @Test
@@ -257,5 +294,20 @@ class StrategiesTest {
         assertThat(summary.note()).contains("6 old messages");
         assertThat(summary.estimatedTokens()).isLessThan(all.estimatedTokens());
         assertThatThrownBy(() -> chat.compare("asha", "c1", " ", null, null)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** The in-memory store, with a switch that makes every write fail the way a database would. */
+    static class FailingStore extends InMemoryConversationStore {
+        RuntimeException failWrites;
+
+        @Override public void append(ConversationKey key, java.util.List<Turn> turns) {
+            if (failWrites != null) throw failWrites;
+            super.append(key, turns);
+        }
+
+        @Override public void replace(ConversationKey key, java.util.List<Turn> turns) {
+            if (failWrites != null) throw failWrites;
+            super.replace(key, turns);
+        }
     }
 }

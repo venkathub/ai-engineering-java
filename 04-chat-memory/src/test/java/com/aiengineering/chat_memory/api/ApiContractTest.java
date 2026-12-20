@@ -264,7 +264,7 @@ class ApiContractTest {
     void aBrokenStreamEndsWithAMaskedProblemAndStoresNothing() throws Exception {
         model.streamFailureAfterPieces = new IllegalStateException(LEAKY);
         String body = sse("/conversations/demo-1/messages/stream", "{\"message\":\"hi\"}");
-        assertThat(body).contains("event:delta").contains("event:problem").contains("Nothing was saved").doesNotContain("sk-abcdef123456").doesNotContain("event:result");
+        assertThat(body).contains("event:delta").contains("event:problem").contains("The turn was not saved").doesNotContain("sk-abcdef123456").doesNotContain("event:result");
         mvc.perform(get("/conversations/demo-1/messages")).andExpect(jsonPath("$.count").value(0));
     }
 
@@ -286,7 +286,7 @@ class ApiContractTest {
         mvc.perform(json("/conversations/demo-1/messages", "{\"message\":\"hi\"}").header("X-User-Id", "a b")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("User id")));
         mvc.perform(json("/conversations/demo-1/messages", "{\"message\":\"hi\",\"strategy\":\"magic\"}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("Strategy must be one of")));
         mvc.perform(json("/conversations/demo-1/messages", "{\"message\":\"hi\",\"budget\":100001}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("Budget")));
-        mvc.perform(json("/conversations/demo-1/messages", "{\"message\":\"hi\",\"strategy\":\"springai\",\"window\":0}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("at least 1")));
+        mvc.perform(json("/conversations/demo-1/messages", "{\"message\":\"hi\",\"strategy\":\"springai\",\"window\":1}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("at least 2")));
         mvc.perform(json("/conversations/demo-1/compare", "{\"message\":\"\"}")).andExpect(status().isBadRequest());
         mvc.perform(json("/conversations/demo-1/messages", "not json")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("not valid JSON")));
         mvc.perform(json("/conversations/demo-1/preview", "{\"message\":\" \"}")).andExpect(status().isBadRequest());

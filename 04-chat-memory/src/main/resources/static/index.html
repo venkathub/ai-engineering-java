@@ -128,7 +128,7 @@ function drawTurn(box, r) {
   box.append(el('div', r.memory ? 'good' : 'vio', r.memory
     ? 'Memory on (' + r.strategy + '): ' + r.historySent + ' stored message(s) were sent again' + (r.historyDropped ? ', ' + r.historyDropped + ' were not' : '') + '. The store now holds ' + r.storedMessages + '.'
     : 'Memory off: only your message was sent, and nothing was saved. The model cannot know anything said before.'));
-  box.append(el('div', 'kv', 'This call: ' + tokens(r.usage) + ' (the estimate before the call was ' + r.estimatedTokens + ' input tokens). Stop reason: ' + r.finishReason + '. Store: ' + r.store + '.'));
+  box.append(el('div', 'kv', 'This call: ' + tokens(r.usage) + ' (the estimate before the call was ' + r.estimatedTokens + ' input tokens).' + (r.finishReason ? ' Stop reason: ' + r.finishReason + '.' : '') + ' Store: ' + r.store + '.'));
   if (r.summary) box.append(el('h2', '', 'Summary standing in for ' + r.summarisedMessages + ' old messages (sent in the system prompt)'), el('div', 'pre', r.summary),
     el('div', 'kv', r.summaryUsage.inputTokens ? 'Written in THIS turn by a second model call: ' + tokens(r.summaryUsage) + '.' : 'Reused from an earlier turn: no extra call this time.'));
   if (r.strategy === 'springai' && r.memory) box.append(el('div', 'kv', 'Spring AI evicts on save: whatever fell out of its window of ' + r.window + ' has been deleted from the store. Check the "Stored + forget" tab.'));
@@ -138,11 +138,12 @@ function drawTurn(box, r) {
 async function streamTurn(body, buttons, out) {
   showErr(''); buttons.forEach(b => b.disabled = true); ins.busy(); out.replaceChildren();
   const status = el('div', 'kv', 'Streaming: the text below is the model writing. Nothing is saved until it has finished.'); const live = el('div', 'pre', ''); out.append(status, live);
-  const t0 = performance.now(); let first = null, pieces = 0, tid = null;
+  const t0 = performance.now(); let first = null, pieces = 0, tid = null, ended = false;   // ended: a result or a problem arrived
   const handle = block => {
     let ev = 'message'; const data = [];
     block.split(/\r?\n/).forEach(l => { if (l.startsWith('event:')) ev = l.slice(6).trim(); else if (l.startsWith('data:')) data.push(l.slice(5).replace(/^ /, '')); });
     if (!data.length) return; const d = JSON.parse(data.join('\n'));
+    if (ev === 'result' || ev === 'problem') ended = true;
     if (ev === 'delta') { pieces++; if (first === null) first = performance.now() - t0; live.textContent += d.text; }
     else if (ev === 'result') { status.textContent = 'Stream finished: first piece after ' + Math.round(first) + ' ms, last after ' + Math.round(performance.now() - t0) + ' ms, ' + pieces + ' pieces. The turn is now saved.'; live.remove(); drawTurn(out, d); }
     else if (ev === 'problem') { status.textContent = 'Stream ended without a complete answer.'; out.append(el('div', 'vio', d.message)); }
@@ -155,6 +156,7 @@ async function streamTurn(body, buttons, out) {
     for (;;) { const {done, value} = await rd.read(); if (done) break; buf += dec.decode(value, {stream: true});
       let i; while ((i = buf.search(/\r?\n\r?\n/)) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i).replace(/^\r?\n\r?\n/, ''); } }
     if (buf.trim()) handle(buf);
+    if (!ended) { status.textContent = 'The stream stopped without a result.'; showErr('The stream ended without a result or a problem event, so it is unknown whether the turn was saved. Check the "Stored + forget" tab.'); }
     const t = tid ? await Lab.loadTrace(tid) : null; if (t && t.spans && t.spans.length) ins.show(t); else ins.empty();
   } catch (e) { showErr('Stream failed: ' + e.message); ins.empty(); }
   finally { buttons.forEach(b => b.disabled = false); }

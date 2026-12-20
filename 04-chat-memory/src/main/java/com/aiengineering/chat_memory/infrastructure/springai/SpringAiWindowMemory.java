@@ -2,6 +2,7 @@ package com.aiengineering.chat_memory.infrastructure.springai;
 
 import com.aiengineering.chat_memory.domain.model.ConversationKey;
 import com.aiengineering.chat_memory.domain.model.Role;
+import com.aiengineering.chat_memory.domain.model.Selection;
 import com.aiengineering.chat_memory.domain.model.Turn;
 import com.aiengineering.chat_memory.domain.port.ConversationStore;
 import com.aiengineering.chat_memory.domain.port.ManagedMemory;
@@ -41,11 +42,11 @@ public class SpringAiWindowMemory implements ManagedMemory {
     }
 
     @Override
-    public List<Turn> recall(ConversationKey key, int window) {
+    public Selection recall(ConversationKey key, int window) {
         List<Turn> turns = StoreBackedChatMemoryRepository.toTurns(memory(window).get(StoreBackedChatMemoryRepository.id(key)));
         int from = Math.max(0, turns.size() - window);   // a history written by another strategy can be longer than this window
         while (from < turns.size() && turns.get(from).role() == Role.ASSISTANT) from++;
-        return turns.subList(from, turns.size());
+        return new Selection(turns.subList(from, turns.size()), from);
     }
 
     @Override

@@ -18,6 +18,7 @@ assert {
   res.status: eq 200
   res.body.strategy: eq springai
   res.body.historySent: eq 2
+  res.body.historyDropped: eq 6
   res.body.storedMessages: eq 2
 }
 

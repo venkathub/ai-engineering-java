@@ -51,7 +51,7 @@ public class LlmChatAssistant implements Assistant {
             Flux<ReplyChunk> pieces = llm.stream(request(system, messages)).concatMap(chunk -> switch (chunk) {
                 case StreamChunk.Text t -> { text.append(t.text()); yield Flux.<ReplyChunk>just(new ReplyChunk.Text(t.text())); }
                 case StreamChunk.Usage u -> { usage.set(new Usage(u.in(), u.out())); yield Flux.<ReplyChunk>empty(); }
-                case StreamChunk.Stop s -> { stop.set(s.reason() == null ? null : s.reason().toLowerCase(java.util.Locale.ROOT)); yield Flux.<ReplyChunk>empty(); }
+                case StreamChunk.Stop s -> { stop.set(s.reason()); yield Flux.<ReplyChunk>empty(); }
             });
             return pieces.concatWith(Flux.defer(() -> Flux.just(new ReplyChunk.Done(new Reply(text.toString(), usage.get(), stop.get())))));
         });

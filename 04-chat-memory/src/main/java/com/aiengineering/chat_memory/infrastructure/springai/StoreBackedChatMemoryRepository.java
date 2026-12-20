@@ -37,7 +37,7 @@ final class StoreBackedChatMemoryRepository implements ChatMemoryRepository {
 
     static ConversationKey key(String conversationId) {
         int slash = conversationId.indexOf('/');
-        if (slash < 0) throw new IllegalArgumentException("Not a conversation id of this module: " + conversationId);
+        if (slash < 0) throw new IllegalStateException("Not a conversation id of this module: " + conversationId);   // a fault here, not bad input from the caller
         return new ConversationKey(conversationId.substring(0, slash), conversationId.substring(slash + 1));
     }
 

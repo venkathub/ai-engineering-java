@@ -1,6 +1,7 @@
 package com.aiengineering.chat_memory.domain.port;
 
 import com.aiengineering.chat_memory.domain.model.ConversationKey;
+import com.aiengineering.chat_memory.domain.model.Selection;
 import com.aiengineering.chat_memory.domain.model.Turn;
 
 import java.util.List;
@@ -11,8 +12,8 @@ import java.util.List;
  * storing and trimming are two separate decisions made by this module.
  */
 public interface ManagedMemory {
-    /** What the memory holds for this conversation, ready to send. */
-    List<Turn> recall(ConversationKey key, int window);
+    /** What the memory would send for this conversation, and how many of its stored messages that leaves out. */
+    Selection recall(ConversationKey key, int window);
 
     /** Adds the turns; the memory may evict older ones. Returns how many messages it holds afterwards. */
     int remember(ConversationKey key, int window, List<Turn> turns);

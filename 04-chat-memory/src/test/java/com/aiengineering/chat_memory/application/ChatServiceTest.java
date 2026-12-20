@@ -169,7 +169,7 @@ class ChatServiceTest {
     @Test
     void anEmptyAnswerIsNotSavedBecauseItWouldBreakEveryLaterCall() {
         model.fixedAnswer = "  ";
-        assertThatThrownBy(() -> chat.send("asha", "c1", "q1", true, null, null, null)).isInstanceOf(IllegalStateException.class).hasMessageContaining("Nothing was saved");
+        assertThatThrownBy(() -> chat.send("asha", "c1", "q1", true, null, null, null)).isInstanceOf(EmptyAnswerException.class).hasMessageContaining("returned no text").hasMessageContaining("not saved");
         assertThat(chat.history("asha", "c1").count()).isZero();
     }
 

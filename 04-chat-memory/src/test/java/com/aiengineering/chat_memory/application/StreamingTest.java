@@ -62,8 +62,19 @@ class StreamingTest {
         assertThat(events).hasSize(2);
         assertThat(events.get(0)).isInstanceOf(TurnEvent.Delta.class);
         var problem = (TurnEvent.Problem) events.get(1);
-        assertThat(problem.message()).contains("Nothing was saved").doesNotContain("sk-abcdef123456");
+        assertThat(problem.message()).contains("The model call failed").contains("not saved").doesNotContain("sk-abcdef123456");
         assertThat(store.history(KEY)).as("half an answer is not an answer").isEmpty();
+    }
+
+    @Test
+    void aSaveThatFailsAfterACompleteStreamIsNotBlamedOnTheModel() {
+        var failing = new InMemoryConversationStore() {
+            @Override public void append(ConversationKey key, java.util.List<Turn> turns) { throw new IllegalStateException("ERROR: relation \"chat_memory_turn\" does not exist"); }
+        };
+        var events = Wiring.chat(failing, new InMemorySummaryStore(), model, 20).stream("asha", "c1", "hello", true, null, null, null).collectList().block();
+        assertThat(events).as("the whole answer arrived first").hasSize(3);
+        var problem = (TurnEvent.Problem) events.get(2);
+        assertThat(problem.message()).isEqualTo(TurnNotSavedException.MESSAGE).doesNotContain("chat_memory_turn").doesNotContain("model call failed");
     }
 
     @Test

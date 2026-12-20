@@ -24,6 +24,7 @@ import com.aiengineering.chat_memory.domain.port.SummaryStore;
 import com.aiengineering.chat_memory.domain.rule.Inputs;
 import com.aiengineering.chat_memory.domain.rule.SummaryPrompt;
 import com.aiengineering.chat_memory.domain.rule.TokenEstimate;
+import com.aiengineering.labguards.Redact;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -103,10 +104,10 @@ public class ChatService {
                     case ReplyChunk.Done d -> new TurnEvent.Result(finish(key, clean, options, recall, out, d.reply()));
                 })
                 .onErrorResume(e -> {
-                    log.warn("streamed turn failed, nothing saved: {}", e.toString());   // the caller gets a masked message, never the upstream text
-                    String why = e instanceof IllegalStateException && e.getMessage() != null && e.getMessage().startsWith("The model returned no text")
-                            ? e.getMessage() : "The model call failed before the answer finished. Nothing was saved.";
-                    return Flux.just(new TurnEvent.Problem(why));
+                    // Three different endings, told apart by type. Only text written in this module reaches the caller, never the upstream text.
+                    if (e instanceof EmptyAnswerException || e instanceof TurnNotSavedException) return Flux.just(new TurnEvent.Problem(e.getMessage()));
+                    log.warn("streamed turn failed, turn not saved: {}: {}", e.getClass().getName(), Redact.message(e));   // a provider can echo a key
+                    return Flux.just(new TurnEvent.Problem("The model call failed before the answer finished. The turn was not saved."));
                 });
     }
 
@@ -114,17 +115,24 @@ public class ChatService {
     private SendResult finish(ConversationKey key, String message, TurnOptions options, Recall recall, Outgoing out, Reply reply) {
         if (reply.text() == null || reply.text().isBlank()) {
             // An empty assistant message would be rejected by the provider on every later call of this conversation.
-            throw new IllegalStateException("The model returned no text (stop reason: " + reply.finishReason() + "). Nothing was saved.");
+            throw new EmptyAnswerException("The model returned no text. The turn was not saved.");
         }
         int stored = recall.stored();
         if (options.memory()) {
             List<Turn> turn = List.of(Turn.user(message), Turn.assistant(reply.text()));
-            if (options.strategy() == Strategy.SPRING_AI) {
-                stored = springAi.remember(key, options.window(), turn);
-                summaries.delete(key);   // Spring AI may just have evicted the messages a summary stood for
-            } else {
-                store.append(key, turn);
-                stored += 2;
+            try {
+                if (options.strategy() == Strategy.SPRING_AI) {
+                    // Summary first: Spring AI is about to evict the messages it stood for. If the delete came second and failed, a summary of
+                    // deleted messages would stay behind. This order only ever costs a summary that can be written again.
+                    summaries.delete(key);
+                    stored = springAi.remember(key, options.window(), turn);
+                } else {
+                    store.append(key, turn);
+                    stored += 2;
+                }
+            } catch (RuntimeException e) {
+                log.warn("the model answered but the turn could not be saved (conversation {} of user {})", key.id(), key.user(), e);
+                throw new TurnNotSavedException(e);
             }
         }
         return new SendResult(key.id(), key.user(), reply.text(), options.memory(), options.strategy().wire(), out.historySent(), out.historyDropped(),
@@ -180,7 +188,8 @@ public class ChatService {
     private TurnOptions options(Boolean memory, String strategy, Integer window, Integer budget) {
         Strategy s = Strategy.parse(strategy);
         int w = Inputs.window(window, defaults.window());
-        if (s == Strategy.SPRING_AI && w == 0) throw new IllegalArgumentException("Window must be at least 1 for the springai strategy: Spring AI's memory cannot hold zero messages.");
+        // Spring AI cuts at a user message, so a window of 1 would keep nothing at all: every turn would erase the whole conversation.
+        if (s == Strategy.SPRING_AI && w < 2) throw new IllegalArgumentException("Window must be at least 2 for the springai strategy: Spring AI keeps whole question-and-answer pairs, so a smaller window would erase the conversation on every turn.");
         return new TurnOptions(!Boolean.FALSE.equals(memory), s, w, Inputs.budget(budget, defaults.budget()));
     }
 

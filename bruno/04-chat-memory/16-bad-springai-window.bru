@@ -1,5 +1,5 @@
 meta {
-  name: springai with window 0: 400 (free)
+  name: springai with window 1: 400 (free)
   type: http
   seq: 16
 }
@@ -11,14 +11,14 @@ post {
 }
 
 body:json {
-  {"message":"hi","strategy":"springai","window":0}
+  {"message":"hi","strategy":"springai","window":1}
 }
 
 assert {
   res.status: eq 400
-  res.body.error: contains at least 1
+  res.body.error: contains at least 2
 }
 
 docs {
-  Free. Spring AI's MessageWindowChatMemory needs room for at least one message. The module's own window strategy accepts 0 (send no history).
+  Free. Spring AI's MessageWindowChatMemory keeps whole question-and-answer pairs: with a window of 1 it would keep nothing and erase the conversation on every turn, so the module refuses it. The module's own window strategy accepts 0 (send no history, delete nothing).
 }

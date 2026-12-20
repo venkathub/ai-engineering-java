@@ -38,6 +38,15 @@ public class JdbcConversationStore implements ConversationStore {
             )""";
     static final String CREATE_INDEX = "create index if not exists chat_memory_turn_conversation on chat_memory_turn (user_id, conversation_id, id)";
 
+    /** A role this code never wrote is damaged data: a server fault (502), not the caller's bad input (400). */
+    private static Role role(String stored) {
+        try {
+            return Role.valueOf(stored);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Unexpected role in chat_memory_turn: " + stored);
+        }
+    }
+
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
 
@@ -51,7 +60,7 @@ public class JdbcConversationStore implements ConversationStore {
     @Override
     public List<Turn> history(ConversationKey key) {
         return jdbc.query("select role, content from chat_memory_turn where user_id = ? and conversation_id = ? order by id",
-                (rs, i) -> new Turn(Role.valueOf(rs.getString("role")), rs.getString("content")), key.user(), key.id());
+                (rs, i) -> new Turn(role(rs.getString("role")), rs.getString("content")), key.user(), key.id());
     }
 
     @Override
