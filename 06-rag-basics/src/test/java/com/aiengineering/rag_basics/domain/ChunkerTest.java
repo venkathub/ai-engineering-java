@@ -87,4 +87,15 @@ class ChunkerTest {
         for (int i = 1; i < chunks.size(); i++) assertThat(chunks.get(i).start()).isGreaterThan(chunks.get(i - 1).start());
         assertThat(Chunker.split("   \n\n   ", new ChunkOptions(100, 0))).as("blank text gives no chunk").isEmpty();
     }
+
+    @Test
+    void aCharacterMadeOfTwoCharsIsNeverCutInHalf() {
+        String emoji = "\uD83D\uDE00";
+        List<Chunk> chunks = Chunker.split("a" + emoji.repeat(200), new ChunkOptions(100, 25));   // no space anywhere: every cut is at the size limit
+        assertThat(chunks.size()).isGreaterThan(3);
+        for (Chunk c : chunks) {
+            assertThat(Character.isLowSurrogate(c.text().charAt(0))).as("chunk %d starts with a whole character", c.index()).isFalse();
+            assertThat(Character.isHighSurrogate(c.text().charAt(c.text().length() - 1))).as("chunk %d ends with a whole character", c.index()).isFalse();
+        }
+    }
 }

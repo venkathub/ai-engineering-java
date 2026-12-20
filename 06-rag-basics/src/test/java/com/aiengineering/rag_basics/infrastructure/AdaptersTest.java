@@ -69,6 +69,48 @@ class AdaptersTest {
         assertThat(text).contains("Returns within 45 days.").contains("Shipping in 3 days.");
     }
 
+    private static byte[] file(String name) throws java.io.IOException {
+        try (var in = AdaptersTest.class.getResourceAsStream("/files/" + name)) {
+            return in.readAllBytes();
+        }
+    }
+
+    @Test
+    void aRealWordFileAndARealPdfAreParsed() throws Exception {
+        var reader = new TikaTextExtractor();
+        assertThat(reader.extract(file("warranty.docx"), "Warranty Terms.docx")).containsIgnoringCase("warranty");
+        assertThat(reader.extract(file("repairs.pdf"), "repairs.pdf")).containsIgnoringCase("repair");
+    }
+
+    @Test
+    void theBytesMustBeWhatTheNameSaysOrNothingIsParsed() throws Exception {
+        var reader = new TikaTextExtractor();
+        var zipped = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(zipped)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("inside.txt"));
+            zip.write("text hidden in an archive".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        byte[] archive = zipped.toByteArray();
+        assertThatThrownBy(() -> reader.extract(archive, "notes.docx")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not a .docx document");
+        assertThatThrownBy(() -> reader.extract(archive, "notes.pdf")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not a .pdf document");
+        assertThatThrownBy(() -> reader.extract(archive, "notes.txt")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("UTF-8");
+        assertThatThrownBy(() -> reader.extract(file("warranty.docx"), "warranty.pdf")).hasMessageContaining("not a .pdf document");
+        assertThatThrownBy(() -> reader.extract(archive, "tool.exe")).hasMessageContaining("File type must be one of");
+        assertThat(reader.extract("\uFEFF# Title\n<b>kept as text</b>".getBytes(StandardCharsets.UTF_8), "page.md")).isEqualTo("# Title\n<b>kept as text</b>");
+    }
+
+    @Test
+    void aDatabaseFailureBecomesOneFixedSentenceWithoutTheDriversDetails() {
+        var jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class, invocation -> {
+            throw new org.springframework.dao.DataAccessResourceFailureException("Connection to localhost:5432 refused; SELECT ... FROM rag_basics_chunks");
+        });
+        var store = new com.aiengineering.rag_basics.infrastructure.vectorstore.PgVectorChunkStore(null, jdbc, "rag_basics_chunks");
+        assertThatThrownBy(store::documents).isInstanceOf(IllegalStateException.class).hasMessageContaining("vector database")
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("5432").doesNotContain("SELECT").doesNotContain("rag_basics_chunks"));
+        assertThatThrownBy(() -> store.chunks("refunds")).hasMessageContaining("vector database");
+    }
+
     @Test
     void aFileWithoutTextOrThatIsNotWhatItsNameSaysIsABadRequestWithoutParserDetails() {
         var reader = new TikaTextExtractor();

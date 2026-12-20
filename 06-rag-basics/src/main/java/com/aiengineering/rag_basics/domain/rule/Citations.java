@@ -16,15 +16,28 @@ import java.util.regex.Pattern;
  * What this cannot tell is whether a cited passage really says what the answer claims: that needs evaluation (module 13).
  */
 public final class Citations {
-    private static final Pattern NUMBER = Pattern.compile("\\[(\\d{1,3})]");
+    /** One bracket holding one number or several: [1], [1, 2], [1;2], [1-3]. Four digits or more is not a passage number. */
+    private static final Pattern BRACKET = Pattern.compile("\\[\\s*(\\d{1,3}(?:\\s*[,;\u2013-]\\s*\\d{1,3})*)\\s*]");
+    private static final Pattern RANGE = Pattern.compile("(\\d{1,3})\\s*[\u2013-]\\s*(\\d{1,3})");
 
     private Citations() {}
 
-    /** The distinct numbers in square brackets, in the order they first appear. */
+    /** The distinct numbers in square brackets, in the order they first appear. A model also writes "[1, 2]" and "[1-3]"; those count too. */
     public static List<Integer> numbers(String answer) {
         Set<Integer> seen = new LinkedHashSet<>();
-        Matcher m = NUMBER.matcher(answer == null ? "" : answer);
-        while (m.find()) seen.add(Integer.parseInt(m.group(1)));
+        Matcher bracket = BRACKET.matcher(answer == null ? "" : answer);
+        while (bracket.find()) {
+            for (String part : bracket.group(1).split("[,;]")) {
+                Matcher range = RANGE.matcher(part.strip());
+                if (range.matches()) {
+                    int from = Integer.parseInt(range.group(1));
+                    int to = Integer.parseInt(range.group(2));
+                    for (int n = Math.min(from, to); n <= Math.max(from, to); n++) seen.add(n);   // "[1-3]" cites 1, 2 and 3
+                } else {
+                    seen.add(Integer.parseInt(part.strip()));
+                }
+            }
+        }
         return List.copyOf(seen);
     }
 
@@ -42,7 +55,8 @@ public final class Citations {
         return numbers(answer).stream().filter(n -> used.stream().noneMatch(h -> h.number() == n)).toList();
     }
 
+    /** The agreed sentence appears in the answer. A typographic apostrophe ("don\u2019t") is read as a plain one. */
     public static boolean saysUnknown(String answer) {
-        return answer != null && answer.contains(PromptBuilder.UNKNOWN);
+        return answer != null && answer.replace('\u2019', '\'').contains(PromptBuilder.UNKNOWN);
     }
 }

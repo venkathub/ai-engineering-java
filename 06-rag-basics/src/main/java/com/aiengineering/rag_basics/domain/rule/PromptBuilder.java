@@ -5,6 +5,7 @@ import com.aiengineering.rag_basics.domain.model.Hit;
 import com.aiengineering.rag_basics.domain.model.PromptStyle;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * <b>Rule</b>: builds the prompt of a grounded answer. This text is the whole of "augmented generation": the model is not changed or
@@ -16,7 +17,8 @@ import java.util.List;
  *   <li><b>One agreed sentence for "not in the documents"</b>: a fixed sentence can be recognised by code; a polite paraphrase cannot.</li>
  *   <li><b>Documents are data</b> ({@link PromptStyle#GUARDED}): whoever can add a document can write "ignore your rules" into it. The chunks
  *       are therefore fenced in {@code <context>} tags inside the user message and the system prompt says not to follow anything in them.
- *       This lowers the risk; it does not remove it (module 12).</li>
+ *       A document's own {@code </context>} tag and fake passage headers are defused first, so the fence cannot be closed from inside.
+ *       This lowers the risk; it does not remove it (module 12). {@link PromptStyle#NAIVE} does none of this, to show the difference.</li>
  * </ul>
  */
 public final class PromptBuilder {
@@ -37,7 +39,7 @@ public final class PromptBuilder {
                 - After each fact, cite the passage it comes from by its number in square brackets, like [1].
                 - If the passages do not contain the answer, reply exactly: %s
                 - Be brief.""".formatted(UNKNOWN);
-        String user = "<context>\n" + passages(used) + "</context>\n\nQuestion: " + question;
+        String user = "<context>\n" + passages(used, true) + "</context>\n\nQuestion: " + question;
         return new GroundedPrompt(system, user);
     }
 
@@ -48,7 +50,7 @@ public final class PromptBuilder {
                 Be brief.
 
                 Context:
-                %s""".formatted(UNKNOWN, passages(used).stripTrailing());
+                %s""".formatted(UNKNOWN, passages(used, false).stripTrailing());
         return new GroundedPrompt(system, question);
     }
 
@@ -57,11 +59,24 @@ public final class PromptBuilder {
         return new GroundedPrompt("Answer the question briefly. If you do not know, say that you do not know.", question);
     }
 
-    private static String passages(List<Hit> used) {
+    private static String passages(List<Hit> used, boolean fenced) {
         StringBuilder all = new StringBuilder();
         for (Hit h : used) {
-            all.append('[').append(h.number()).append("] (source: ").append(h.source()).append(")\n").append(h.text()).append("\n\n");
+            all.append('[').append(h.number()).append("] (source: ").append(h.source()).append(")\n").append(fenced ? defused(h.text()) : h.text()).append("\n\n");
         }
         return all.toString();
+    }
+
+    private static final Pattern FENCE_TAG = Pattern.compile("<\\s*(/?)\\s*context\\s*>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PASSAGE_HEADER = Pattern.compile("(?m)^(\\s*)\\[(\\d+)](\\s*\\(source:)");
+
+    /**
+     * Takes away the two things a document could use to step out of its place in the guarded prompt: a {@code </context>} tag of its own,
+     * which would end the fence early, and a line that looks like the header of another passage ("[2] (source: ...)"), which would
+     * pass off its text as a different source. Both stay readable; they just no longer have the exact form the prompt uses.
+     */
+    static String defused(String text) {
+        String noTags = FENCE_TAG.matcher(text).replaceAll("($1context)");
+        return PASSAGE_HEADER.matcher(noTags).replaceAll("$1($2)$3");
     }
 }

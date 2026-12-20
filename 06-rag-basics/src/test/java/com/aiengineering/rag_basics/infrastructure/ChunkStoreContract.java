@@ -85,4 +85,24 @@ abstract class ChunkStoreContract {
         assertThat(s.documents()).isEmpty();
         assertThat(s.chunks("refunds")).isEmpty();
     }
+
+    @Test
+    void whenEmbeddingFailsInTheMiddleOfADocumentNoneOfItsChunksStay() {
+        ChunkStore s = store();
+        embeddings.failOnText = 2;   // the first chunk is embedded, the second fails
+        assertThatThrownBy(() -> s.add(List.of(REFUND, LABEL, SHIPPING))).hasMessageContaining("rate limited");
+        embeddings.failOnText = 0;
+        assertThat(s.documents()).isEmpty();
+        assertThat(s.chunks("refunds")).isEmpty();
+        assertThat(s.nearest("return an item for a refund", 5)).as("no half-stored chunk can be retrieved").isEmpty();
+    }
+
+    @Test
+    void aChunkThatSharesNothingWithTheQuestionIsNotReturnedAtAll() {
+        ChunkStore s = store();
+        embeddings.sharedPart = false;   // now "no common word" means a score of exactly 0
+        s.add(List.of(REFUND, SHIPPING));
+        assertThat(s.nearest("bitcoin exchange rate", 5)).as("a score of 0 is no match: both stores leave it out").isEmpty();
+        assertThat(s.nearest("tracking code", 5)).extracting(Scored::chunk).containsExactly(SHIPPING);
+    }
 }

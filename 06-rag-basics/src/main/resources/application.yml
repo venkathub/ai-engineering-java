@@ -32,6 +32,7 @@ spring:
     openai:
       api-key: ${OPENAI_API_KEY:missing}
       embedding:
+        metadata-mode: none               # embed the chunk text only. Spring AI's default (embed) puts "source: ..." and "index: ..." in front of it first
         options:
           model: text-embedding-3-small   # 1536 numbers per vector: must match 'dimensions' below, and must not change while chunks are stored
     vectorstore:
@@ -48,7 +49,7 @@ app:
     chunk-size: 500                      # characters per chunk (100 to 2000); a request can override it
     overlap: 50                          # characters repeated from the previous chunk (0 to half the chunk size)
     top-k: 4                             # how many of the closest chunks are fetched (1 to 10)
-    threshold: 0.25                      # minimum cosine similarity for a chunk to go into the prompt (0 to 1)
+    threshold: 0.22                      # minimum cosine similarity for a chunk to go into the prompt (0 to 1)
     max-documents: 50
     max-chunks-per-document: 100         # every chunk is one embedding to pay for
     max-answer-tokens: 500               # cap on the length, and so the cost, of one answer

@@ -32,12 +32,12 @@ public final class Chunker {
         int length = text.length();
         while (pos < length) {
             int end = Math.min(pos + size, length);
-            if (end < length) end = cut(text, pos, end);
+            if (end < length) end = betweenCharacters(text, cut(text, pos, end), false);
             String piece = text.substring(pos, end).strip();
             if (!piece.isEmpty()) chunks.add(new Chunk(chunks.size() + 1, piece, pos, end));
             if (end >= length) break;
             int next = wordStart(text, Math.max(end - overlap, pos + 1), end);
-            pos = Math.max(next, pos + 1);   // always moves forward, whatever the text looks like
+            pos = betweenCharacters(text, Math.max(next, pos + 1), true);   // always moves forward, whatever the text looks like
         }
         return chunks;
     }
@@ -65,5 +65,15 @@ public final class Chunker {
         while (i < limit && !Character.isWhitespace(text.charAt(i))) i++;
         while (i < limit && Character.isWhitespace(text.charAt(i))) i++;
         return i < limit ? i : from;   // one long word: start inside it after all
+    }
+
+    /**
+     * An emoji and some other characters take two Java {@code char}s. A cut between the two would leave half a character on each side,
+     * so such a position is moved by one: forward for a start, back for an end.
+     */
+    private static int betweenCharacters(String text, int at, boolean forward) {
+        boolean insidePair = at > 0 && at < text.length() && Character.isHighSurrogate(text.charAt(at - 1)) && Character.isLowSurrogate(text.charAt(at));
+        if (!insidePair) return at;
+        return forward ? at + 1 : at - 1;
     }
 }

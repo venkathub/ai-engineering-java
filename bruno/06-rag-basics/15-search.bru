@@ -17,7 +17,7 @@ body:json {
 assert {
   res.status: eq 200
   res.body.topK: eq 4
-  res.body.threshold: eq 0.25
+  res.body.threshold: eq 0.22
   res.body.used: gte 2
   res.body.hits[0].number: eq 1
   res.body.hits[0].source: eq refund-policy
@@ -27,5 +27,5 @@ assert {
 }
 
 docs {
-  One embedding call for the question (10 input tokens), no chat model. Measured top scores 0.47 and 0.46, both from refund-policy. Debug here first when an answer is wrong.
+  One embedding call for the question (10 input tokens), no chat model. Measured top scores 0.50 and 0.47, both from refund-policy. Debug here first when an answer is wrong.
 }

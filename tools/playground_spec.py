@@ -158,7 +158,7 @@ MODULES = [
    R("show", "Show a document (free)", "GET", "/documents/{source}", "The stored chunks of one source, in order.", [F("source", "refund-policy", "text", "p")], cost="free"),
    R("delete", "Delete a document (free)", "DELETE", "/documents/{source}", "Removes every chunk of a source. Safe to repeat.", [F("source", "gift-wrapping", "text", "p")], cost="free"),
    R("search", "Retrieval only", "POST", "/search", "The closest chunks with scores, used or near miss. No chat model. Debug here first.",
-     [F("question", "How long do I have to return an item?", "text", "b"), F("topK", 4, "number", "b"), F("threshold", 0.25, "number", "b")], cost="embeddings"),
+     [F("question", "How long do I have to return an item?", "text", "b"), F("topK", 4, "number", "b"), F("threshold", 0.22, "number", "b")], cost="embeddings"),
    R("ask", "Ask (grounded, with citations)", "POST", "/ask", "Retrieve, build the prompt, answer only from the chunks, check the citations.",
      [F("question", "How long do I have to return an item?", "text", "b"), F("style", "guarded", "text", "b", "style (guarded or naive)")], cost="LLM+embeddings",
      tip="Ask something NOT in the documents: the fixed \"I don't know\" reply comes back without a model call."),

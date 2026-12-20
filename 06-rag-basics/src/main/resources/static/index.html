@@ -43,9 +43,9 @@
           <div><label class="f" for="cover">Overlap (characters)</label><input id="cover" type="number" min="0" max="1000"></div>
         </div>
         <label class="f" for="text">Text</label><textarea id="text" rows="5"></textarea>
-        <div class="btns"><button class="btn primary" id="addb" type="button">Add this text</button><span class="cost">1 embedding call for all its chunks</span></div>
+        <div class="btns"><button class="btn primary" id="addb" type="button">Add this text</button><span class="cost">1 embedding call for all its chunks (one per chunk with the in-memory store)</span></div>
         <label class="f" for="file">Or a file (pdf, docx, txt, md; at most 5 MB). The source name is made from the file name.</label><input type="file" id="file" accept=".pdf,.docx,.txt,.md">
-        <div class="btns"><button class="btn primary" id="fileb" type="button">Add this file</button><span class="cost">1 embedding call for all its chunks</span></div>
+        <div class="btns"><button class="btn primary" id="fileb" type="button">Add this file</button><span class="cost">1 embedding call for all its chunks (one per chunk with the in-memory store)</span></div>
         <div class="btns"><button class="btn" id="listb" type="button">List documents</button><button class="btn" id="showb" type="button">Show this source's chunks</button><button class="btn" id="delb" type="button">Delete this source</button><span class="free">free</span></div>
         <div id="dout"></div>
       </section>
@@ -168,7 +168,7 @@ function answerNodes(r) {
 // ---- 1 documents
 const ingestedLine = d => d.source.padEnd(22) + String(d.chunks).padEnd(8) + String(d.characters).padEnd(12) + (d.replacedChunks ? 'replaced ' + d.replacedChunks + ' old chunk(s)' : 'new');
 const ingestedNodes = list => [el('div', 'pre', 'source'.padEnd(22) + 'chunks'.padEnd(8) + 'characters'.padEnd(12) + '\n' + list.map(ingestedLine).join('\n')),
-  el('div', 'kv', 'Chunk size ' + list[0].chunkSize + ', overlap ' + list[0].overlap + '. The embedding tokens are in the trace on the right.')];
+  el('div', 'kv', 'Chunk size ' + list[0].chunkSize + ', overlap ' + list[0].overlap + '. The embedding calls are in the trace on the right; their token counts are in the API journal.')];
 $('#sampleb').addEventListener('click', async () => { const r = await api('/documents/sample', {out: '#dout', method: 'POST'}, [$('#sampleb')]); if (r) fill('#dout', ...ingestedNodes(r)); });
 $('#addb').addEventListener('click', async () => {
   if (!named()) return;

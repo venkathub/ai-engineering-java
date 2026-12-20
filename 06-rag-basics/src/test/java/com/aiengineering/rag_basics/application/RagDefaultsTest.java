@@ -1,6 +1,11 @@
 package com.aiengineering.rag_basics.application;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.ClassPathResource;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,10 +13,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** A wrong setting stops the app at start-up with a message that names the property. */
 class RagDefaultsTest {
     @Test
-    void theShippedValuesAreAccepted() {
-        var d = new RagDefaults(500, 50, 4, 0.25, 50, 100, 500);
-        assertThat(d.chunkSize()).isEqualTo(500);
-        assertThat(d.maxChunksPerDocument()).isEqualTo(100);
+    void theValuesShippedInApplicationYmlAreAcceptedAndAreTheOnesTheReadmeQuotes() throws Exception {
+        var env = new StandardEnvironment();
+        for (var ps : new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yml"))) env.getPropertySources().addLast(ps);
+        var d = new RagDefaults(env.getRequiredProperty("app.rag.chunk-size", Integer.class), env.getRequiredProperty("app.rag.overlap", Integer.class),
+                env.getRequiredProperty("app.rag.top-k", Integer.class), env.getRequiredProperty("app.rag.threshold", Double.class),
+                env.getRequiredProperty("app.rag.max-documents", Integer.class), env.getRequiredProperty("app.rag.max-chunks-per-document", Integer.class),
+                env.getRequiredProperty("app.rag.max-answer-tokens", Integer.class));
+        assertThat(List.of(d.chunkSize(), d.overlap(), d.topK(), d.maxDocuments(), d.maxChunksPerDocument(), d.maxAnswerTokens())).containsExactly(500, 50, 4, 50, 100, 500);
+        assertThat(d.threshold()).isEqualTo(0.22);
+        assertThat(env.getProperty("spring.ai.openai.embedding.metadata-mode")).as("only the chunk text is embedded, not its metadata").isEqualTo("none");
     }
 
     @Test

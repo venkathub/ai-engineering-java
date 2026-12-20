@@ -12,6 +12,8 @@ import java.util.Map;
 /**
  * The translation between this module's {@link StoredChunk} and Spring AI's {@link Document}, shared by both store adapters.
  * A {@code Document} is text plus a metadata map; {@code source} and {@code index} travel in that map and are stored next to the vector.
+ * They are not part of the vector: {@code spring.ai.openai.embedding.metadata-mode} is {@code none} in this module, so only the chunk text
+ * is embedded (Spring AI's default would put "source: ..." and "index: ..." in front of the text before embedding it).
  */
 public final class ChunkDocuments {
     public static final String SOURCE = "source";
@@ -34,7 +36,7 @@ public final class ChunkDocuments {
 
     /**
      * The {@code k} nearest documents with a score above 0: the threshold is this module's own rule, applied afterwards.
-     * A score of 0 or less means the vectors share no direction at all. pgvector leaves such rows out even when asked for "all" (its
+     * A score of 0 means the vectors share no direction at all. pgvector leaves such rows out even when asked for "all" (its
      * condition is distance below 1), the in-memory store returns them; filtering here makes both stores answer alike.
      */
     public static List<Scored> nearest(VectorStore store, String question, int k) {

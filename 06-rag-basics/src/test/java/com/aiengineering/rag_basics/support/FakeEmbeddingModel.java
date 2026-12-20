@@ -14,7 +14,8 @@ import java.util.Set;
 /**
  * A deterministic stand-in for the embedding model: no key, no network. Every word (small words dropped, endings cut) is counted on its
  * own axis, so two texts are close exactly when they share words. That is cruder than a real model, which also knows that "money back"
- * means "refund", but it is enough to test everything around the model.
+ * means "refund", but it is enough to test everything around the model. Like the real model as this module configures it
+ * ({@code metadata-mode: none}), it embeds the text of a document only, not its metadata.
  */
 public class FakeEmbeddingModel implements EmbeddingModel {
     public static final int DIMENSIONS = 1024;
@@ -25,6 +26,11 @@ public class FakeEmbeddingModel implements EmbeddingModel {
     public final List<List<String>> calls = new ArrayList<>();
     /** Set to make the next calls fail like a provider error. */
     public RuntimeException failure;
+    /** When above 0: the text with this running number (1 = the first text ever embedded) fails, so a batch can break in the middle. */
+    public int failOnText;
+    /** False takes away the part every vector shares, so two texts without a common word score exactly 0. */
+    public boolean sharedPart = true;
+    private int textsSeen;
 
     @Override
     public EmbeddingResponse call(EmbeddingRequest request) {
@@ -32,7 +38,10 @@ public class FakeEmbeddingModel implements EmbeddingModel {
         calls.add(List.copyOf(request.getInstructions()));
         List<Embedding> out = new ArrayList<>();
         int i = 0;
-        for (String text : request.getInstructions()) out.add(new Embedding(vector(text), i++));
+        for (String text : request.getInstructions()) {
+            if (++textsSeen == failOnText) throw new IllegalStateException("rate limited on text " + textsSeen);
+            out.add(new Embedding(vector(text, sharedPart), i++));
+        }
         return new EmbeddingResponse(out);
     }
 
@@ -51,8 +60,12 @@ public class FakeEmbeddingModel implements EmbeddingModel {
     }
 
     public static float[] vector(String text) {
+        return vector(text, true);
+    }
+
+    public static float[] vector(String text, boolean sharedPart) {
         float[] v = new float[DIMENSIONS];
-        v[0] = 0.5f;   // every text shares a little with every other, as with a real model: unrelated texts score low, never exactly 0
+        if (sharedPart) v[0] = 0.5f;   // every text shares a little with every other, as with a real model: unrelated texts score low, never exactly 0
         for (String raw : text.toLowerCase(Locale.ROOT).split("[^a-z0-9]+")) {
             String word = stem(raw);
             if (word.isEmpty() || SMALL.contains(word)) continue;

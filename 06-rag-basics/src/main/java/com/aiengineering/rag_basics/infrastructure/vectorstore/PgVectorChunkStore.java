@@ -7,10 +7,12 @@ import com.aiengineering.rag_basics.domain.port.ChunkStore;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * <b>Adapter</b>: chunks in Postgres with the pgvector extension, through Spring AI's {@code PgVectorStore}.
@@ -23,6 +25,8 @@ import java.util.List;
  *       An HNSW index makes the search approximate but fast on large tables.</li>
  *   <li><b>Listing</b> is plain SQL on the same table, because {@code VectorStore} has no "list what you hold": it reads {@code source}
  *       and {@code index} back out of the metadata column.</li>
+ *   <li><b>Database errors</b> are turned into one fixed sentence here. A driver's own message names the host, the table and the SQL,
+ *       which a caller of the API has no business reading.</li>
  *   <li><b>Survives a restart</b> and is shared by every instance of the app, unlike the in-memory store.</li>
  * </ul>
  */
@@ -50,29 +54,45 @@ public class PgVectorChunkStore implements ChunkStore {
 
     @Override
     public void add(List<StoredChunk> chunks) {
-        vectors.add(chunks.stream().map(ChunkDocuments::toDocument).toList());
+        database(() -> {
+            vectors.add(chunks.stream().map(ChunkDocuments::toDocument).toList());
+            return null;
+        });
     }
 
     @Override
     public List<Scored> nearest(String question, int k) {
-        return ChunkDocuments.nearest(vectors, question, k);
+        return database(() -> ChunkDocuments.nearest(vectors, question, k));
     }
 
     @Override
     public List<DocumentInfo> documents() {
-        return jdbc.query("SELECT metadata->>'source' AS source, count(*) AS chunks, coalesce(sum(length(content)), 0) AS characters FROM " + table
+        return database(() -> jdbc.query("SELECT metadata->>'source' AS source, count(*) AS chunks, coalesce(sum(length(content)), 0) AS characters FROM " + table
                         + " WHERE metadata->>'source' IS NOT NULL GROUP BY 1 ORDER BY 1",
-                (row, n) -> new DocumentInfo(row.getString("source"), row.getInt("chunks"), row.getInt("characters")));
+                (row, n) -> new DocumentInfo(row.getString("source"), row.getInt("chunks"), row.getInt("characters"))));
     }
 
     @Override
     public List<StoredChunk> chunks(String source) {
-        return jdbc.query("SELECT id::text AS id, content, (metadata->>'index')::int AS idx FROM " + table + " WHERE metadata->>'source' = ? ORDER BY idx, id",
-                (row, n) -> new StoredChunk(row.getString("id"), source, row.getInt("idx"), row.getString("content")), source);
+        return database(() -> jdbc.query("SELECT id::text AS id, content, (metadata->>'index')::int AS idx FROM " + table + " WHERE metadata->>'source' = ? ORDER BY idx, id",
+                (row, n) -> new StoredChunk(row.getString("id"), source, row.getInt("idx"), row.getString("content")), source));
     }
 
     @Override
     public void remove(List<String> ids) {
-        if (!ids.isEmpty()) vectors.delete(ids);
+        if (ids.isEmpty()) return;
+        database(() -> {
+            vectors.delete(ids);
+            return null;
+        });
+    }
+
+    /** Runs one piece of database work. An embedding failure inside it passes through unchanged; only a database failure is reworded. */
+    private static <T> T database(Supplier<T> work) {
+        try {
+            return work.get();
+        } catch (DataAccessException hidden) {
+            throw new IllegalStateException("The vector database could not be reached or refused the request. Is Postgres running?");
+        }
     }
 }

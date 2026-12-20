@@ -21,8 +21,9 @@ import java.util.TreeMap;
  *   <li><b>Why it exists</b>: no Docker and no database, so the module can be tried and tested anywhere. Everything is lost on restart.</li>
  *   <li><b>The same search</b> as pgvector, done in Java: embed the question, cosine against every stored vector, sort. Fine for hundreds
  *       of chunks; a database index is what makes it work for millions.</li>
- *   <li><b>The side list</b>: {@code SimpleVectorStore} cannot list what it holds, so this class remembers which chunks it added. Both are
- *       changed under one lock, so they cannot drift apart.</li>
+ *   <li><b>The side list</b>: {@code SimpleVectorStore} cannot list what it holds, so this class remembers which chunks it added. A chunk is
+ *       put on the list only after its vector is stored, and an add that fails half-way is undone, so the two cannot drift apart.</li>
+ *   <li><b>One embedding call per chunk</b>: unlike pgvector, which sends all the chunks of a document in one request.</li>
  * </ul>
  */
 @Component
@@ -42,8 +43,14 @@ public class InMemoryChunkStore implements ChunkStore {
 
     @Override
     public void add(List<StoredChunk> chunks) {
-        // Embedding is the slow part and happens outside the lock, in vectors.add; only the bookkeeping is locked.
-        vectors.add(chunks.stream().map(ChunkDocuments::toDocument).toList());
+        // SimpleVectorStore embeds and stores one chunk at a time. If the model fails on chunk 20 of 50, the first 19 are already in:
+        // they are taken out again, so a failed add leaves nothing behind that the side list does not know about.
+        try {
+            vectors.add(chunks.stream().map(ChunkDocuments::toDocument).toList());
+        } catch (RuntimeException failed) {
+            vectors.delete(chunks.stream().map(StoredChunk::id).toList());
+            throw failed;
+        }
         synchronized (held) {
             for (StoredChunk c : chunks) held.put(c.id(), c);
         }

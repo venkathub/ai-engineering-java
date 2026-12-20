@@ -23,10 +23,19 @@ public final class Inputs {
 
     private Inputs() {}
 
+    /** Control characters other than line break and tab (a NUL above all: Postgres cannot store one) are rejected before anything is paid for. */
+    private static final Pattern CONTROL = Pattern.compile("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]");
+
     public static String text(String raw) {
         if (raw == null || raw.isBlank()) throw new IllegalArgumentException("Text must not be empty.");
         if (raw.length() > TEXT_MAX) throw new IllegalArgumentException("Text is limited to " + TEXT_MAX + " characters, this one has " + raw.length() + ".");
+        if (CONTROL.matcher(raw).find()) throw new IllegalArgumentException("Text must not contain control characters (line breaks and tabs are fine).");
         return raw.strip();
+    }
+
+    /** Text that came out of a file: a parser may leave stray control characters (a form feed between pages), which are turned into spaces. */
+    public static String extractedText(String raw) {
+        return text(raw == null ? null : CONTROL.matcher(raw).replaceAll(" "));
     }
 
     public static String question(String raw) {

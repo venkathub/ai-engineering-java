@@ -28,6 +28,8 @@ import java.util.UUID;
  *       single embedding is paid for.</li>
  *   <li><b>Ingesting a source again replaces it</b>: the new chunks are stored first and the old ones removed after. If embedding fails,
  *       the old version is still complete. For a moment both versions exist; a question asked in that moment can retrieve either.</li>
+ *   <li><b>One ingest at a time</b>: two requests for the same source would otherwise both see the old version, both add theirs, and
+ *       leave the source holding two copies. Simple and enough here; a busy service would lock per source or use a database transaction.</li>
  *   <li><b>Limits</b>: the number of documents and of chunks per document is capped, because every chunk is one embedding to pay for
  *       and one row to search.</li>
  * </ul>
@@ -65,7 +67,7 @@ public class IngestionService {
         String source = Inputs.sourceFromFilename(filename);
         ChunkOptions options = Inputs.chunking(chunkSize, overlap, defaults.chunkSize(), defaults.overlap());
         if (content == null || content.length == 0) throw new IllegalArgumentException("The file is empty.");
-        return ingest(source, Inputs.text(extractor.extract(content, filename)), options);
+        return ingest(source, Inputs.extractedText(extractor.extract(content, filename)), options);
     }
 
     /** The built-in documents, with the default chunking. */
@@ -76,7 +78,8 @@ public class IngestionService {
         return done;
     }
 
-    private Ingested ingest(String source, String text, ChunkOptions options) {
+    /** One ingest at a time: "is this source new, is there room" and the write that follows must not interleave with another ingest. */
+    private synchronized Ingested ingest(String source, String text, ChunkOptions options) {
         List<Chunk> pieces = splitter.split(text, options);
         if (pieces.size() > defaults.maxChunksPerDocument()) {
             throw new IllegalArgumentException("This text makes " + pieces.size() + " chunks; a document is limited to " + defaults.maxChunksPerDocument()
