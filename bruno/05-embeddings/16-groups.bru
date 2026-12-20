@@ -1,0 +1,30 @@
+meta {
+  name: Group near-duplicates by a threshold
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{host}}:8085/groups
+  body: json
+  auth: none
+}
+
+body:json {
+  {"texts": ["How do I reset my password?", "I forgot my password, how can I change it?", "Where can I download my invoice?", "I need a copy of my bill", "Do you ship to Canada?", "What is your refund policy?"], "threshold": 0.5}
+}
+
+assert {
+  res.status: eq 200
+  res.body.groups[0][1]: contains forgot my password
+  res.body.groups[1][1]: contains copy of my bill
+  res.body.groups[3][0]: contains refund
+  res.body.matrix[0][0]: gt 0.99
+  res.body.closest.cosine: gt 0.7
+  res.body.pairs[1].cosine: gt 0.5
+  res.body.threshold: eq 0.5
+}
+
+docs {
+  One embedding call for six texts. At 0.5 the two password questions (0.77) and the two invoice questions (0.53) pair up; the other two stay alone. At the default 0.6 only the password pair would remain: the threshold decides.
+}

@@ -1,0 +1,26 @@
+meta {
+  name: The larger model: 3072 dimensions
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{host}}:8085/vector
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "How do I get my money back?", "model": "text-embedding-3-large"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.model: eq text-embedding-3-large
+  res.body.dimensions: eq 3072
+  res.body.cached: eq false
+}
+
+docs {
+  One embedding call to text-embedding-3-large. A different model is a different space: this vector cannot be compared with the ones above.
+}

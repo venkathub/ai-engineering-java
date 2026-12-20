@@ -1,0 +1,24 @@
+meta {
+  name: A size larger than the model has is refused (free)
+  type: http
+  seq: 29
+}
+
+post {
+  url: {{host}}:8085/vector
+  body: json
+  auth: none
+}
+
+body:json {
+  {"text": "hello", "dimensions": 5000}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains Dimensions must be
+}
+
+docs {
+  Free. A vector can be shortened, never lengthened.
+}

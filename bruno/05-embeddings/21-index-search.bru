@@ -1,0 +1,29 @@
+meta {
+  name: Index: search by meaning
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{host}}:8085/index/faq/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"query": "How do I get my money back?", "topK": 2}
+}
+
+assert {
+  res.status: eq 200
+  res.body.hits[0].text: contains refund
+  res.body.hits[0].score: gt 0.25
+  res.body.hits[1].score: isNumber
+  res.body.hits[2]: isUndefined
+  res.body.scanned: eq 6
+  res.body.topK: eq 2
+}
+
+docs {
+  Querying embeds only the question (cached here, so no model call) and compares it with all six stored vectors. scanned = 6 is the brute-force cost a vector database avoids with an index structure.
+}

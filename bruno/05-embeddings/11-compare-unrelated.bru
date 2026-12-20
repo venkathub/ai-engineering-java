@@ -1,0 +1,25 @@
+meta {
+  name: Unrelated texts score near zero
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{host}}:8085/compare
+  body: json
+  auth: none
+}
+
+body:json {
+  {"a": "How do I get my money back?", "b": "Tomatoes need a lot of sun"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.cosine: lt 0.2
+  res.body.keywordOverlap: eq 0
+}
+
+docs {
+  One embedding call. Measured cosine 0.04. Compare with 0.33 in the request before: the gap between the two is what ranking uses.
+}

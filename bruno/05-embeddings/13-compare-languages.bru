@@ -1,0 +1,25 @@
+meta {
+  name: Two languages, one meaning
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{host}}:8085/compare
+  body: json
+  auth: none
+}
+
+body:json {
+  {"a": "Where is the train station?", "b": "Wo ist der Bahnhof?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.cosine: gt 0.5
+  res.body.keywordOverlap: eq 0
+}
+
+docs {
+  One embedding call. Measured cosine 0.67 with no shared word: the model places the same meaning close together across languages.
+}

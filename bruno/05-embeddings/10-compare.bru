@@ -1,0 +1,29 @@
+meta {
+  name: Same meaning, no shared word
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{host}}:8085/compare
+  body: json
+  auth: none
+}
+
+body:json {
+  {"a": "How do I get my money back?", "b": "Our refund policy allows returns within 30 days"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.keywordOverlap: eq 0
+  res.body.cosine: gt 0.25
+  res.body.euclidean: gt 1
+  res.body.dot: gt 0.25
+  res.body.cacheHits: eq 1
+  res.body.dimensions: eq 1536
+}
+
+docs {
+  One embedding call for the one new text (the question is cached). Measured cosine 0.33 with zero shared words. Scores are relative: 0.33 is the best match in this FAQ, not a weak one.
+}

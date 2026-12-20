@@ -1,0 +1,30 @@
+meta {
+  name: Shorter vectors against the full size
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{host}}:8085/dimensions
+  body: json
+  auth: none
+}
+
+body:json {
+  {"query": "How do I get my money back?", "texts": ["Our refund policy allows returns within 30 days", "Reset your password from the login page", "Orders ship within two business days", "You can cancel your subscription at any time", "Invoices are available under Billing", "Our offices are open Monday to Friday"], "sizes": [64, 256]}
+}
+
+assert {
+  res.status: eq 200
+  res.body.fullDimensions: eq 1536
+  res.body.rows[0].dimensions: eq 64
+  res.body.rows[0].bytesPerVector: eq 256
+  res.body.rows[1].dimensions: eq 256
+  res.body.rows[2].dimensions: eq 1536
+  res.body.rows[2].sameOrderAsFull: eq true
+  res.body.rows[1].sameTopAsFull: eq true
+}
+
+docs {
+  Two embedding calls (64 and 256; the full size is cached). The refund text stays first at every size while the scores rise as the vector gets shorter, so a threshold chosen at one size does not carry over.
+}

@@ -12,22 +12,32 @@ spring:
     name: 05-embeddings
   ai:
     model:
-      chat: anthropic          # WHICH provider answers chat (two starters are on the classpath)
       embedding: openai        # WHICH provider makes embeddings (Anthropic has no embeddings API)
-    anthropic:
-      api-key: ${ANTHROPIC_API_KEY:missing}
-      chat:
-        options:
-          model: claude-sonnet-5-5
-          max-tokens: 1024
+      chat: none               # this module never generates text: an embedding call returns numbers
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
     openai:
       api-key: ${OPENAI_API_KEY:missing}
       embedding:
         options:
           model: text-embedding-3-small
+app:
+  embeddings:
+    model: text-embedding-3-small                                        # used when a request names none
+    models: text-embedding-3-small:1536,text-embedding-3-large:3072      # the only models a request may choose, with their vector sizes
+    cache-max-entries: 1000                                              # vectors kept in memory; the least recently used is dropped
+    max-indexes: 20
+    max-items-per-index: 500
+lab:
+  security:
+    api-key: ${LAB_API_KEY:}           # empty = no key needed. When set, send it in the X-Lab-Key header.
+    rate-limit-per-minute: 120         # per client address; 0 turns the limit off
+    open-get-paths: /settings          # readable without the key: model names and limits only, so the page can fill its model list
 logging:
   # LEARNING MODE: follow one request end to end by searching the console for its trace id (shown as [xxxxxxxx]).
-  # Lines: trace.http (request in/out) | trace.observation (indented AI layers + timings) | SimpleLoggerAdvisor (full prompt/response) | our own steps.
   # Turn down for production: set com.aiengineering/org.springframework.ai to INFO. NEVER enable HTTP wire logging of provider clients: it prints the API key.
   pattern:
     level: "%5p [%X{traceId:-}]"

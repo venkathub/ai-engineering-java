@@ -1,0 +1,25 @@
+meta {
+  name: Pitfall: negation barely moves the vector
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{host}}:8085/compare
+  body: json
+  auth: none
+}
+
+body:json {
+  {"a": "The food was good", "b": "The food was not good"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.cosine: gt 0.6
+  res.body.keywordOverlap: eq 0.8
+}
+
+docs {
+  One embedding call. Measured cosine 0.75 for two sentences that say the opposite: an embedding captures the topic much more than the claim. Never use similarity alone to decide whether two texts agree.
+}

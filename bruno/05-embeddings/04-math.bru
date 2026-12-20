@@ -1,0 +1,27 @@
+meta {
+  name: Geometry by hand (free)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{host}}:8085/math
+  body: json
+  auth: none
+}
+
+body:json {
+  {"a": [3, 4], "b": [6, 8]}
+}
+
+assert {
+  res.status: eq 200
+  res.body.cosine: eq 1
+  res.body.dot: eq 50
+  res.body.euclidean: eq 5
+  res.body.normB: eq 10
+}
+
+docs {
+  Free. No model. Same direction, twice the length: cosine stays 1 while dot (50) and distance (5) change. Cosine ignores length, the other two do not.
+}

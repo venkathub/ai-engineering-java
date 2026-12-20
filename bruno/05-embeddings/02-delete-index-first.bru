@@ -1,0 +1,21 @@
+meta {
+  name: Start clean: delete index faq (free)
+  type: http
+  seq: 2
+}
+
+delete {
+  url: {{host}}:8085/index/faq
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.index: eq faq
+  res.body.removedItems: isNumber
+}
+
+docs {
+  Free. Removes the index this folder builds. Deleting an index that does not exist is not an error.
+}

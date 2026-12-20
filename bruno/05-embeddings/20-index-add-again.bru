@@ -1,0 +1,27 @@
+meta {
+  name: Index: the same texts again are skipped (no model call)
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{host}}:8085/index/faq/items
+  body: json
+  auth: none
+}
+
+body:json {
+  {"texts": ["Our refund policy allows returns within 30 days", "Reset your password from the login page"]}
+}
+
+assert {
+  res.status: eq 200
+  res.body.added: eq 0
+  res.body.skippedDuplicates: eq 2
+  res.body.items: eq 6
+  res.body.inputTokens: eq 0
+}
+
+docs {
+  No model call. Texts the index already holds are not embedded again and not stored twice.
+}

@@ -1,0 +1,21 @@
+meta {
+  name: Start clean: empty the cache (free)
+  type: http
+  seq: 1
+}
+
+delete {
+  url: {{host}}:8085/cache
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.entries: eq 0
+  res.body.hits: eq 0
+}
+
+docs {
+  Free. Empties the vector cache so the token and cache numbers in this folder are the same on every run.
+}

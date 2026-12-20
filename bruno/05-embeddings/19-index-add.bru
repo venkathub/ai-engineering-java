@@ -1,0 +1,29 @@
+meta {
+  name: Index: add six texts
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{host}}:8085/index/faq/items
+  body: json
+  auth: none
+}
+
+body:json {
+  {"texts": ["Our refund policy allows returns within 30 days", "Reset your password from the login page", "Orders ship within two business days", "You can cancel your subscription at any time", "Invoices are available under Billing", "Our offices are open Monday to Friday"]}
+}
+
+assert {
+  res.status: eq 200
+  res.body.index: eq faq
+  res.body.added: eq 6
+  res.body.items: eq 6
+  res.body.model: eq text-embedding-3-small
+  res.body.dimensions: eq 1536
+  res.body.cacheHits: eq 6
+}
+
+docs {
+  Indexing. The six vectors are already cached from the ranking, so this run sends nothing to the model; on a cold cache it is one embedding call for all six. The index remembers its model and size.
+}

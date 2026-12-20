@@ -1,0 +1,21 @@
+meta {
+  name: Index: list all (no model call)
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{host}}:8085/index
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[0].name: isString
+  res.body[0].items: isNumber
+}
+
+docs {
+  No model call; needs the index built by the requests above. Every index with its model, size and item count. Indexes are shared by all callers of this lab app.
+}

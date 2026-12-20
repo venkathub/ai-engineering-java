@@ -1,0 +1,24 @@
+meta {
+  name: Index: vectors of another model are refused
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{host}}:8085/index/faq/items
+  body: json
+  auth: none
+}
+
+body:json {
+  {"texts": ["Gift cards never expire"], "model": "text-embedding-3-large"}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains cannot be compared
+}
+
+docs {
+  Free. A 400 before any model call. Changing the embedding model means deleting the index and embedding every text again.
+}

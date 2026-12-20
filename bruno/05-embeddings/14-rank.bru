@@ -1,0 +1,30 @@
+meta {
+  name: Rank texts by meaning
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{host}}:8085/rank
+  body: json
+  auth: none
+}
+
+body:json {
+  {"query": "How do I get my money back?", "texts": ["Our refund policy allows returns within 30 days", "Reset your password from the login page", "Orders ship within two business days", "You can cancel your subscription at any time", "Invoices are available under Billing", "Our offices are open Monday to Friday"]}
+}
+
+assert {
+  res.status: eq 200
+  res.body.results[0].text: contains refund
+  res.body.results[0].rank: eq 1
+  res.body.results[0].keywordOverlap: eq 0
+  res.body.results[5].rank: eq 6
+  res.body.providerCalls: eq 1
+  res.body.cacheHits: eq 2
+  res.body.measure: eq cosine
+}
+
+docs {
+  One embedding call carries the five texts not yet cached. The refund text comes first although it shares no word with the question.
+}
