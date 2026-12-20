@@ -1,0 +1,32 @@
+meta {
+  name: Precise against bare descriptions (20 model calls)
+  type: http
+  seq: 60
+}
+
+post {
+  url: {{host}}:8088/experiment
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.modelCalls: eq 20
+  res.body.rows[0].descriptions: eq precise
+  res.body.rows[0].questions: eq 10
+  res.body.rows[0].rightTool: gte 8
+  res.body.rows[0].validArguments: gte 8
+  res.body.rows[1].descriptions: eq bare
+  res.body.rows[1].definitionTokens: lt 400
+  res.body.details[9]: isDefined
+  res.body.details[0].expected: eq order_status
+}
+
+docs {
+  Twenty model calls, around a minute. Ten fixed sentences, each sent with the precise and with the bare definitions. Only the first choice is recorded and no tool is run. One run is a hint, not a measurement.
+}

@@ -1,0 +1,27 @@
+meta {
+  name: The audit trail (free)
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{host}}:8088/audit
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[0].via: eq approval A-1
+  res.body[0].decision: eq REJECTED
+  res.body[1].via: eq approval A-2
+  res.body[1].outcome: eq EXECUTED
+  res.body[2].via: eq direct
+  res.body[2].outcome: eq INVALID
+  res.body[18]: isDefined
+  res.body[19]: isUndefined
+}
+
+docs {
+  Free. Every tool request of this run, newest first, with what was decided and how it ended: 17 by hand and 2 approvals. The refused and invalid ones are here too.
+}

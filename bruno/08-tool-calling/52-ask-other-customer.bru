@@ -1,0 +1,27 @@
+meta {
+  name: Ask about another customer's order (2 model calls)
+  type: http
+  seq: 52
+}
+
+post {
+  url: {{host}}:8088/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "question": "What is in order ORD-1003 and where is it going?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.calls[0].tool: eq order_status
+  res.body.calls[0].outcome: eq FAILED
+  res.body.calls[0].result: eq This customer has no order ORD-1003.
+  res.body.executed: eq 0
+}
+
+docs {
+  Two model calls. The model asks in good faith; the tool answers as if the order did not exist, so the model has nothing to leak.
+}

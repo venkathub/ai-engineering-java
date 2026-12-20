@@ -1,0 +1,27 @@
+meta {
+  name: Ask: the same, one request per reply (3 model calls)
+  type: http
+  seq: 38
+}
+
+post {
+  url: {{host}}:8088/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "question": "Where is ORD-1001, and is that tent still in stock?", "parallel": false}
+}
+
+assert {
+  res.status: eq 200
+  res.body.steps[0].toolRequests: eq 1
+  res.body.steps[1].toolRequests: eq 1
+  res.body.rounds: eq 3
+  res.body.executed: eq 2
+}
+
+docs {
+  Three model calls. With several requests per reply switched off, the same question needs one more round, and the third call carries the whole conversation again.
+}

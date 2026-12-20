@@ -1,0 +1,23 @@
+meta {
+  name: Spring AI's loop without a question (free, 400)
+  type: http
+  seq: 59
+}
+
+post {
+  url: {{host}}:8088/ask/springai
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1"}
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  Free.
+}

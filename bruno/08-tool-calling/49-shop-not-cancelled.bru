@@ -1,0 +1,21 @@
+meta {
+  name: The order is still there (free)
+  type: http
+  seq: 49
+}
+
+get {
+  url: {{host}}:8088/shop?customer=C-1
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.orders[1].id: eq ORD-1002
+  res.body.orders[1].status: eq PROCESSING
+}
+
+docs {
+  Free. What the model said and what happened agree: nothing was cancelled.
+}

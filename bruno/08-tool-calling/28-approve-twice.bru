@@ -1,0 +1,20 @@
+meta {
+  name: Approve it again (free, 400)
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{host}}:8088/approvals/A-2/approve
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains cannot be decided again
+}
+
+docs {
+  Free. A request can be decided once, so two clicks do not run the call twice.
+}

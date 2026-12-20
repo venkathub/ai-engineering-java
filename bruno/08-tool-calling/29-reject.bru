@@ -1,0 +1,21 @@
+meta {
+  name: Reject the other one
+  type: http
+  seq: 29
+}
+
+post {
+  url: {{host}}:8088/approvals/A-1/reject
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq REJECTED
+  res.body.result: contains Nothing was changed
+}
+
+docs {
+  No model call. The refund is dropped.
+}

@@ -1,0 +1,24 @@
+meta {
+  name: A customer that does not exist (free, 400)
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-7", "tool": "find_orders", "arguments": {}}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains no customer C-7
+}
+
+docs {
+  Free. The customer is checked before anything else.
+}

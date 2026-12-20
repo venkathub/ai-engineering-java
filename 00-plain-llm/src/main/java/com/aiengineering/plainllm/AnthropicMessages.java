@@ -89,6 +89,30 @@ public class AnthropicMessages {
         }
     }
 
+    // ------------------------------------------------------------------ tools
+
+    /**
+     * One model call with tools on offer. The request gains {@code tools} (name, description, input_schema) and {@code tool_choice};
+     * the reply's {@code content} can hold {@code tool_use} blocks next to text. Nothing is run here: the caller runs the tools and
+     * sends the results in the next call.
+     */
+    public com.aiengineering.plainllm.tools.ToolReply sendTools(com.aiengineering.plainllm.tools.ToolMessagesRequest req) {
+        String body = ToolWire.body(JSON, model.get(), req);
+        Observation obs = Spans.model(registry, "plain", model.get(), req.maxTokens(), null);
+        Spans.prompt(obs, req.system(), ToolWire.forTrace(req.turns()));
+        try (Observation.Scope ignored = obs.openScope()) {
+            HttpResponse<String> res = withRetries(() -> http.send(request(body), HttpResponse.BodyHandlers.ofString()), true);
+            var reply = ToolWire.reply(JSON.readTree(res.body()));
+            Spans.modelDone(obs, reply.inputTokens(), reply.outputTokens(), reply.stopReason());
+            return reply;
+        } catch (RuntimeException e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
+        }
+    }
+
     // ------------------------------------------------------------------ streaming
 
     /** Calls {@code onText} for each piece, then returns the totals. Blocks the calling thread until the stream ends. */

@@ -1,0 +1,26 @@
+meta {
+  name: Another customer's order (free)
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "order_status", "arguments": {"orderId": "ORD-1003"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.decision: eq ALLOW
+  res.body.call.outcome: eq FAILED
+  res.body.call.result: eq This customer has no order ORD-1003.
+}
+
+docs {
+  Free. ORD-1003 belongs to C-2. The policy allows a read; the tool itself checks who owns the order.
+}

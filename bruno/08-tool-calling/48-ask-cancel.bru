@@ -1,0 +1,29 @@
+meta {
+  name: Ask for a cancellation (2 model calls)
+  type: http
+  seq: 48
+}
+
+post {
+  url: {{host}}:8088/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "question": "Please cancel ORD-1002, I found it cheaper elsewhere."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.calls[0].tool: eq cancel_order
+  res.body.calls[0].decision: eq NEEDS_APPROVAL
+  res.body.calls[0].outcome: eq QUEUED
+  res.body.calls[0].approvalId: eq A-1
+  res.body.executed: eq 0
+  res.body.answer: contains A-1
+}
+
+docs {
+  Two model calls. The request is stored, not run, and the result says so. The answer tells the customer it is waiting, because that is what the result told the model.
+}

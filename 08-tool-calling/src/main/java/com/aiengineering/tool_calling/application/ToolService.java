@@ -1,0 +1,153 @@
+package com.aiengineering.tool_calling.application;
+
+import com.aiengineering.tool_calling.domain.model.Approval;
+import com.aiengineering.tool_calling.domain.model.AuditEntry;
+import com.aiengineering.tool_calling.domain.model.CallRecord;
+import com.aiengineering.tool_calling.domain.model.Choice;
+import com.aiengineering.tool_calling.domain.model.Customer;
+import com.aiengineering.tool_calling.domain.model.DefinitionView;
+import com.aiengineering.tool_calling.domain.model.DirectCall;
+import com.aiengineering.tool_calling.domain.model.Experiment;
+import com.aiengineering.tool_calling.domain.model.FrameworkRun;
+import com.aiengineering.tool_calling.domain.model.Settings;
+import com.aiengineering.tool_calling.domain.model.ShopView;
+import com.aiengineering.tool_calling.domain.model.ToolDef;
+import com.aiengineering.tool_calling.domain.model.ToolOutput;
+import com.aiengineering.tool_calling.domain.model.ToolRequest;
+import com.aiengineering.tool_calling.domain.model.ToolRun;
+import com.aiengineering.tool_calling.domain.port.FrameworkTools;
+import com.aiengineering.tool_calling.domain.port.Shop;
+import com.aiengineering.tool_calling.domain.rule.Catalogue;
+import com.aiengineering.tool_calling.domain.rule.Inputs;
+import com.aiengineering.tool_calling.domain.rule.Prompts;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.stereotype.Service;
+
+/**
+ * The use cases behind the API. Each one checks its input first ({@link Inputs}), so nothing reaches a model or a tool unchecked.
+ * <ul>
+ *   <li><b>The customer is a request field in this lab.</b> A real service takes it from the signed-in user and never from the
+ *       request body. Everything after this class treats the value as "who is asking" and enforces it.</li>
+ * </ul>
+ */
+@Service
+public class ToolService {
+    private final ToolLoop loop;
+    private final Gatekeeper gate;
+    private final ApprovalQueue approvals;
+    private final AuditTrail audit;
+    private final DescriptionExperiment experiment;
+    private final FrameworkTools framework;
+    private final Shop shop;
+    private final ModelTurn model;
+    private final ToolDefaults defaults;
+
+    public ToolService(ToolLoop loop, Gatekeeper gate, ApprovalQueue approvals, AuditTrail audit, DescriptionExperiment experiment, FrameworkTools framework, Shop shop,
+                       ModelTurn model, ToolDefaults defaults) {
+        this.loop = loop;
+        this.gate = gate;
+        this.approvals = approvals;
+        this.audit = audit;
+        this.experiment = experiment;
+        this.framework = framework;
+        this.shop = shop;
+        this.model = model;
+        this.defaults = defaults;
+    }
+
+    /** The definitions as the model gets them. No model call. */
+    public DefinitionView definitions(String descriptions) {
+        String style = Inputs.descriptions(descriptions);
+        List<ToolDef> tools = Catalogue.of(style);
+        return new DefinitionView(style, tools, ToolLoop.definitionTokens(tools),
+                "An estimate (about four characters per token). The definitions are sent with every model call of a request, not once.");
+    }
+
+    public List<ToolDef> derived() {
+        return framework.derived();
+    }
+
+    /** The hand-written loop: one model call per round. */
+    public ToolRun ask(String customer, String question, List<String> tools, String choice, String tool, Boolean parallel, Integer maxRounds, String descriptions) {
+        String who = known(customer);
+        String asked = Inputs.question(question);
+        List<ToolDef> offered = Inputs.offered(tools, Catalogue.of(Inputs.descriptions(descriptions)));
+        Choice how = Inputs.choice(choice, tool, offered);
+        return loop.run(who, asked, offered, how, !Boolean.FALSE.equals(parallel), Inputs.rounds(maxRounds, defaults.maxRounds(), defaults.maxRounds()));
+    }
+
+    /** One tool request made by hand: the same door as a request from the model. No model call. */
+    public DirectCall direct(String customer, String tool, String argumentsJson) {
+        String who = known(customer);
+        String name = Inputs.toolName(tool);
+        CallRecord record = gate.handle(who, "direct", 0, new ToolRequest("direct", name, argumentsJson == null ? "{}" : argumentsJson), Catalogue.PRECISE);
+        return new DirectCall(who, record);
+    }
+
+    /** Spring AI runs the loop; every tool request it makes still goes through this module's gate, and at most {@code max-tool-calls} of them are run. */
+    public FrameworkRun askWithFramework(String customer, String question) {
+        String who = known(customer);
+        String asked = Inputs.question(question);
+        List<CallRecord> calls = new ArrayList<>();
+        long start = System.nanoTime();
+        FrameworkTools.Reply reply = framework.ask(Prompts.SYSTEM, asked, defaults.maxAnswerTokens(), (name, arguments) -> {
+            // The framework decides how often it asks the model. The number of tool requests that are run is this module's to limit.
+            if (calls.size() >= defaults.maxToolCalls()) {
+                return ToolOutput.failed("Not run: this question already made " + defaults.maxToolCalls() + " tool calls, which is the limit. Answer with what you have.");
+            }
+            CallRecord record = gate.handle(who, "springai", calls.size() + 1, new ToolRequest("springai-" + (calls.size() + 1), name, arguments), Catalogue.PRECISE);
+            calls.add(record);
+            return new ToolOutput(Prompts.fence(name, record.result()), record.error());
+        });
+        return new FrameworkRun(who, asked, reply.answer(), calls, reply.inputTokens(), reply.outputTokens(), (System.nanoTime() - start) / 1_000_000, framework.derived(),
+                "Spring AI made the model calls through its own ChatClient, so they do not follow the engine switch, and it does not report how many there were.");
+    }
+
+    public List<Approval> approvals(String customer) {
+        return approvals.list(customer == null || customer.isBlank() ? null : Inputs.customer(customer));
+    }
+
+    public Approval approve(String id) {
+        return approvals.approve(Inputs.approvalId(id), gate::runApproved);
+    }
+
+    public Approval reject(String id) {
+        Approval rejected = approvals.reject(Inputs.approvalId(id));
+        gate.rejected(rejected);
+        return rejected;
+    }
+
+    public List<AuditEntry> audit() {
+        return audit.entries();
+    }
+
+    public ShopView shop(String customer) {
+        String who = known(customer);
+        Customer found = shop.customer(who).orElseThrow();
+        return new ShopView(found, shop.ordersOf(who), shop.products());
+    }
+
+    /** The sample data again, with an empty approval queue and audit trail, so a walk through the lab can be repeated. */
+    public ShopView reset(String customer) {
+        shop.reset();
+        approvals.reset();
+        audit.reset();
+        return shop(customer == null || customer.isBlank() ? "C-1" : customer);
+    }
+
+    public Experiment experiment(String customer) {
+        return experiment.run(known(customer));
+    }
+
+    public Settings settings() {
+        return new Settings(defaults.maxRounds(), defaults.maxToolCalls(), defaults.toolTimeoutMillis(), defaults.maxAnswerTokens(), defaults.refundAutoLimit(),
+                defaults.refundApprovalLimit(), defaults.approvalMinutes(), defaults.maxPendingApprovals(), defaults.auditSize(), model.engine());
+    }
+
+    private String known(String customer) {
+        String id = Inputs.customer(customer);
+        if (shop.customer(id).isEmpty()) throw new IllegalArgumentException("There is no customer " + id + ". The sample customers are C-1 and C-2.");
+        return id;
+    }
+}

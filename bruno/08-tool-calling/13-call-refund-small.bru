@@ -1,0 +1,26 @@
+meta {
+  name: A refund under the automatic limit (free)
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "refund_order", "arguments": {"orderId": "ORD-1005", "amountEuros": 15, "reason": "arrived scratched"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.decision: eq ALLOW
+  res.body.call.outcome: eq EXECUTED
+  res.body.call.result: contains 15.00 euros refunded
+}
+
+docs {
+  Free. Up to 20 euros per order the policy allows a refund at once.
+}

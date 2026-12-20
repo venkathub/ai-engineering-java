@@ -1,0 +1,23 @@
+meta {
+  name: The bare definitions (free)
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{host}}:8088/tools?descriptions=bare
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.descriptions: eq bare
+  res.body.tools[6]: isDefined
+  res.body.tools[0].name: eq order_status
+  res.body.estimatedTokens: lt 400
+}
+
+docs {
+  Free. The same seven tools with two-word descriptions and types only. Much shorter, and the model has to guess the form of an order id.
+}

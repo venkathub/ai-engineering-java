@@ -11,16 +11,35 @@ spring:
   application:
     name: 08-tool-calling
   ai:
+    model:
+      chat: anthropic
+      embedding: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
     anthropic:
-      api-key: ${ANTHROPIC_API_KEY:missing}   # WHERE: export ANTHROPIC_API_KEY in IntelliJ run config
-      chat:
-        options:
-          model: claude-sonnet-5-5            # WHICH model: change here, not in code
-          max-tokens: 1024                    # WHY: caps cost + latency per call
+      api-key: ${ANTHROPIC_API_KEY:missing}
+app:
+  tools:
+    max-rounds: 5                      # model calls per question (1 to 8): the loop stops here even if the model keeps asking for tools
+    max-tool-calls: 8                  # tool requests per question (1 to 20); further ones are answered "not run"
+    tool-timeout-ms: 2000              # how long a tool waits for an outside service (the carrier)
+    max-answer-tokens: 600             # cap on the length, and so the cost, of one model reply
+    refund-auto-limit: 20              # euros per order refunded at once
+    refund-approval-limit: 200         # euros per order a person may approve; above this the request is refused
+    approval-minutes: 15               # a request nobody decided expires
+    max-pending-approvals: 50          # so a model in a loop cannot fill the queue
+    audit-size: 200                    # the newest entries kept in memory
+lab:
+  security:
+    api-key: ${LAB_API_KEY:}           # empty = no key needed. When set, send it in the X-Lab-Key header.
+    rate-limit-per-minute: 120         # per client address; 0 turns the limit off
+    open-get-paths: /engine,/settings  # readable without the key (GET only); everything else except the page and tooling is guarded
 logging:
   # LEARNING MODE: follow one request end to end by searching the console for its trace id (shown as [xxxxxxxx]).
-  # Lines: trace.http (request in/out) | trace.observation (indented AI layers + timings) | SimpleLoggerAdvisor (full prompt/response) | our own steps.
-  # Turn down for production: set com.aiengineering/org.springframework.ai to INFO. NEVER enable HTTP wire logging of provider clients: it prints the API key.
+  # NEVER enable HTTP wire logging of provider clients: it prints the API key.
   pattern:
     level: "%5p [%X{traceId:-}]"
   level:

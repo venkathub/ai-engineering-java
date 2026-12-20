@@ -1,0 +1,24 @@
+meta {
+  name: Force a tool that is not on offer (free, 400)
+  type: http
+  seq: 44
+}
+
+post {
+  url: {{host}}:8088/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "question": "Hi", "choice": "tool", "tool": "cancel_order", "tools": ["find_orders"]}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains on offer
+}
+
+docs {
+  Free. Refused before any model is called.
+}

@@ -1,0 +1,25 @@
+meta {
+  name: A tool that does not exist (free)
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "delete_account", "arguments": {}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.outcome: eq INVALID
+  res.body.call.result: contains no tool named delete_account
+}
+
+docs {
+  Free. A model can invent a tool name. The name is looked up in a fixed list and nothing is run.
+}

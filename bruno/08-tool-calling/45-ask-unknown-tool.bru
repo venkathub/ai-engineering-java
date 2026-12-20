@@ -1,0 +1,24 @@
+meta {
+  name: Offer a tool that does not exist (free, 400)
+  type: http
+  seq: 45
+}
+
+post {
+  url: {{host}}:8088/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "question": "Hi", "tools": ["format_disk"]}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains no tool named format_disk
+}
+
+docs {
+  Free.
+}

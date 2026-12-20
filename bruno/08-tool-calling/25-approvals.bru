@@ -1,0 +1,26 @@
+meta {
+  name: The requests waiting for a person (free)
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{host}}:8088/approvals?customer=C-1
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[1]: isDefined
+  res.body[2]: isUndefined
+  res.body[0].id: eq A-2
+  res.body[0].status: eq PENDING
+  res.body[0].tool: eq cancel_order
+  res.body[0].arguments: contains ORD-1002
+  res.body[1].id: eq A-1
+}
+
+docs {
+  Free. Newest first. Each request holds the exact call that will run if a person approves.
+}

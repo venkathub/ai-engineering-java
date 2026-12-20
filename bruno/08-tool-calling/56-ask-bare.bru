@@ -1,0 +1,26 @@
+meta {
+  name: Ask with the bare definitions (2 model calls)
+  type: http
+  seq: 56
+}
+
+post {
+  url: {{host}}:8088/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "question": "Where is ORD-1001?", "descriptions": "bare"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.definitionTokens: lt 400
+  res.body.rounds: gte 2
+  res.body.inputTokens: lt 3500
+}
+
+docs {
+  Usually two model calls. An easy question still works with two-word descriptions, for fewer tokens. The experiment below asks the harder ones.
+}

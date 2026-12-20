@@ -1,0 +1,24 @@
+meta {
+  name: Ask for more rounds than allowed (free, 400)
+  type: http
+  seq: 47
+}
+
+post {
+  url: {{host}}:8088/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "question": "Hi", "maxRounds": 9}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains 1 to 5
+}
+
+docs {
+  Free. A caller can lower the limit, not raise it.
+}

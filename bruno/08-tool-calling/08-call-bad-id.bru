@@ -1,0 +1,27 @@
+meta {
+  name: An order id in the wrong form (free)
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "order_status", "arguments": {"orderId": "1001"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.outcome: eq INVALID
+  res.body.call.error: eq true
+  res.body.call.problem: contains expected form
+  res.body.call.result: contains The call was not run
+}
+
+docs {
+  Free. The schema asks for ORD- and four digits. The tool is not run and the policy is not asked. The result tells the model what was wrong, so it can try again.
+}

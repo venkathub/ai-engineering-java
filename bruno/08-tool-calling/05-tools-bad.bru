@@ -1,0 +1,20 @@
+meta {
+  name: Unknown description style (free, 400)
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{host}}:8088/tools?descriptions=vague
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains precise
+}
+
+docs {
+  Free. The error names the two styles that exist.
+}

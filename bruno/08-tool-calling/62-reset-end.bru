@@ -1,0 +1,21 @@
+meta {
+  name: Leave the sample data as it was (free)
+  type: http
+  seq: 62
+}
+
+post {
+  url: {{host}}:8088/shop/reset
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.customer.id: eq C-1
+  res.body.orders[1].status: eq PROCESSING
+}
+
+docs {
+  Free.
+}

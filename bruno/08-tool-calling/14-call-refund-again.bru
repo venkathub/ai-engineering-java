@@ -1,0 +1,28 @@
+meta {
+  name: The same refund again waits for a person (free)
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "refund_order", "arguments": {"orderId": "ORD-1005", "amountEuros": 15, "reason": "arrived scratched"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.decision: eq NEEDS_APPROVAL
+  res.body.call.outcome: eq QUEUED
+  res.body.call.approvalId: eq A-1
+  res.body.call.reason: contains already has 15.00 euros refunded
+  res.body.call.result: contains Not done yet
+}
+
+docs {
+  Free. The limit counts per order, not per call: 15 + 15 is over 20. Otherwise many small refunds would pass a limit one by one.
+}

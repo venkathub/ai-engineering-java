@@ -1,0 +1,20 @@
+meta {
+  name: Another customer has none (free)
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{host}}:8088/approvals?customer=C-2
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[0]: isUndefined
+}
+
+docs {
+  Free.
+}

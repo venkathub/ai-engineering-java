@@ -13,6 +13,9 @@
 
   <dependencies>
     <dependency><groupId>com.aiengineering</groupId><artifactId>00-trace-logging</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.aiengineering</groupId><artifactId>00-lab-guards</artifactId><version>${project.version}</version></dependency>
+    <!-- Every model call of the hand-written loop goes out on whichever engine the switch selects (Spring AI, plain Java, official SDK). -->
+    <dependency><groupId>com.aiengineering</groupId><artifactId>00-llm-engines</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
     <dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-starter-model-anthropic</artifactId></dependency>

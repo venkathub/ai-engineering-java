@@ -1,0 +1,28 @@
+meta {
+  name: Ask with Spring AI's loop (model calls inside the framework)
+  type: http
+  seq: 57
+}
+
+post {
+  url: {{host}}:8088/ask/springai
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "question": "The headlamp from ORD-1005 arrived scratched. Please give me 10 euros back."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer: isString
+  res.body.calls[0]: isDefined
+  res.body.derived[4]: isDefined
+  res.body.inputTokens: gt 1000
+  res.body.note: contains engine switch
+}
+
+docs {
+  Usually two or three model calls, made by Spring AI: one call of chatClient.prompt().tools(...).call() runs the whole loop. Every tool request it makes still goes through this module's gate.
+}

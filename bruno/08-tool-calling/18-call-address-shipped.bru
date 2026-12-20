@@ -1,0 +1,26 @@
+meta {
+  name: An address change after shipping (free)
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "change_address", "arguments": {"orderId": "ORD-1001", "address": "Fjordveien 12, Bergen"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.decision: eq ALLOW
+  res.body.call.outcome: eq FAILED
+  res.body.call.result: contains ORD-1001 is SHIPPED
+}
+
+docs {
+  Free. The policy allows address changes; the tool knows the business rule. Both layers are needed.
+}

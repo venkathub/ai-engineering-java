@@ -1,0 +1,25 @@
+meta {
+  name: The same pending request is stored once (free)
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "cancel_order", "arguments": {"orderId": "ORD-1002", "reason": "found it cheaper"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.outcome: eq QUEUED
+  res.body.call.approvalId: eq A-2
+}
+
+docs {
+  Free. A model sometimes asks twice. The same pending call of the same customer gets the same request id.
+}
