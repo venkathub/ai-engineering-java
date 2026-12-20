@@ -1,0 +1,27 @@
+meta {
+  name: Ask for a fact that exists only in the documents
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{host}}:8086/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": "What does a tracking code look like?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.modelCalled: eq true
+  res.body.answer: contains NW
+  res.body.citations[0].source: eq shipping
+  res.body.unknownCitations[0]: isUndefined
+}
+
+docs {
+  One embedding call and one chat call. The tracking code format is invented, so a right answer can only come from the retrieved chunk. Its score was 0.28, just above the threshold: a short question about one sentence of a long chunk scores low.
+}

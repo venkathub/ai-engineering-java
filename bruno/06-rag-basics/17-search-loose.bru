@@ -1,0 +1,28 @@
+meta {
+  name: Retrieval with top K 2 and no threshold
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{host}}:8086/search
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": "Can I pay with bitcoin?", "topK": 2, "threshold": 0}
+}
+
+assert {
+  res.status: eq 200
+  res.body.topK: eq 2
+  res.body.used: eq 2
+  res.body.hits[1].used: eq true
+  res.body.hits[0].score: lt 0.3
+  res.body.hits[2]: isUndefined
+}
+
+docs {
+  One embedding call. With threshold 0 everything returned counts as used, although the best score is only about 0.20 and no chunk mentions bitcoin. This is why a threshold matters.
+}

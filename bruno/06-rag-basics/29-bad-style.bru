@@ -1,0 +1,24 @@
+meta {
+  name: Unknown prompt style (free)
+  type: http
+  seq: 29
+}
+
+post {
+  url: {{host}}:8086/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": "q", "style": "loose"}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains Unknown style
+}
+
+docs {
+  Free. The style is guarded or naive.
+}

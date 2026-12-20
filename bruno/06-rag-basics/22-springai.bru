@@ -1,0 +1,28 @@
+meta {
+  name: The same through the Spring AI advisor
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{host}}:8086/ask/springai
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": "What does a tracking code look like?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.modelCalled: eq true
+  res.body.answer: contains NW
+  res.body.hits[0].source: eq shipping
+  res.body.prompt.user: contains Context information is below
+  res.body.inputTokens: gt 100
+}
+
+docs {
+  One embedding call and one chat call (262 input tokens measured). QuestionAnswerAdvisor retrieves and builds the prompt with its own template: no system prompt, no numbered passages, no citation rule.
+}

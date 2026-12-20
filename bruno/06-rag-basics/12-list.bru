@@ -1,0 +1,23 @@
+meta {
+  name: List documents (free)
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{host}}:8086/documents
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body: isArray
+  res.body[3].source: isString
+  res.body[0].chunks: gte 1
+  res.body[0].characters: gt 100
+}
+
+docs {
+  Free. One line per source, with its chunk count. Guarded by the access key all the same: the list says what people put in.
+}

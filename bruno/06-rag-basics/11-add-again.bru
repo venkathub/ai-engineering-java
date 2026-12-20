@@ -1,0 +1,26 @@
+meta {
+  name: Ingest the same source again: it is replaced
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{host}}:8086/documents
+  body: json
+  auth: none
+}
+
+body:json {
+  {"source": "gift-wrapping", "text": "Gift wrapping at Northwind Outfitters.\n\nGift wrapping costs 3 euros per item and can be added at checkout. The wrapping paper is recycled.\n\nA gift message of up to 200 characters is free. Wrapped items can still be returned, but the wrapping fee is not refunded.", "chunkSize": 150, "overlap": 20}
+}
+
+assert {
+  res.status: eq 200
+  res.body.chunks: gte 2
+  res.body.replacedChunks: eq 1
+  res.body.chunkSize: eq 150
+}
+
+docs {
+  One embedding call. The new chunks are stored first and the old one removed afterwards, so a failed embedding call leaves the old version in place.
+}

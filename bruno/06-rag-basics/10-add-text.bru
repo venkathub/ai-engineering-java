@@ -1,0 +1,28 @@
+meta {
+  name: Ingest a text
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{host}}:8086/documents
+  body: json
+  auth: none
+}
+
+body:json {
+  {"source": "gift-wrapping", "text": "Gift wrapping at Northwind Outfitters.\n\nGift wrapping costs 3 euros per item and can be added at checkout. The wrapping paper is recycled.\n\nA gift message of up to 200 characters is free. Wrapped items can still be returned, but the wrapping fee is not refunded."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.source: eq gift-wrapping
+  res.body.characters: eq 262
+  res.body.chunks: eq 1
+  res.body.replacedChunks: eq 0
+  res.body.chunkSize: eq 500
+}
+
+docs {
+  One embedding call. 262 characters fit in one chunk of 500.
+}

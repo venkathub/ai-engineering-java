@@ -1,0 +1,21 @@
+meta {
+  name: Start clean: delete refund-policy (free)
+  type: http
+  seq: 2
+}
+
+delete {
+  url: {{host}}:8086/documents/refund-policy
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.source: eq refund-policy
+  res.body.removedChunks: isNumber
+}
+
+docs {
+  Free. Removes what this folder adds, so every run starts from the same state. Deleting a source that is not there is not an error.
+}

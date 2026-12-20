@@ -21,25 +21,47 @@ spring:
   ai:
     model:
       chat: anthropic
-      embedding: openai
+      embedding: openai                  # Anthropic has no embeddings API
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
     anthropic:
       api-key: ${ANTHROPIC_API_KEY:missing}
-      chat:
-        options:
-          model: claude-sonnet-5-5
-          max-tokens: 1024
     openai:
       api-key: ${OPENAI_API_KEY:missing}
       embedding:
         options:
-          model: text-embedding-3-small   # 1536 dimensions - must match pgvector dimensions below
+          model: text-embedding-3-small   # 1536 numbers per vector: must match 'dimensions' below, and must not change while chunks are stored
     vectorstore:
+      type: ${app.rag.store}              # Spring AI creates its pgvector store only for 'pgvector'; with 'memory' the app defines a SimpleVectorStore itself
       pgvector:
-        table-name: rag_basics_store      # own table so modules do not mix data
+        table-name: rag_basics_chunks     # own table so modules do not mix data (the earlier skeleton used rag_basics_store; that table is left alone)
         initialize-schema: true           # learning convenience; use migrations in production
         dimensions: 1536
         distance-type: COSINE_DISTANCE
         index-type: HNSW
+app:
+  rag:
+    store: ${RAG_STORE:pgvector}         # pgvector = Postgres (survives a restart; needs docker compose -f infra/docker-compose.yml up -d) | memory = this JVM only, no Docker
+    chunk-size: 500                      # characters per chunk (100 to 2000); a request can override it
+    overlap: 50                          # characters repeated from the previous chunk (0 to half the chunk size)
+    top-k: 4                             # how many of the closest chunks are fetched (1 to 10)
+    threshold: 0.25                      # minimum cosine similarity for a chunk to go into the prompt (0 to 1)
+    max-documents: 50
+    max-chunks-per-document: 100         # every chunk is one embedding to pay for
+    max-answer-tokens: 500               # cap on the length, and so the cost, of one answer
+    db-health:                           # is the database part of /actuator/health? Only when the store uses it (looked up by store name below).
+      pgvector: true
+      memory: false
+lab:
+  provider-switch:
+    gateways: true
+  security:
+    api-key: ${LAB_API_KEY:}           # empty = no key needed. When set, send it in the X-Lab-Key header.
+    rate-limit-per-minute: 120         # per client address; 0 turns the limit off
+    open-get-paths: /engine,/settings  # readable without the key (GET only); everything else except the page and tooling is guarded
 logging:
   # LEARNING MODE: follow one request end to end by searching the console for its trace id (shown as [xxxxxxxx]).
   # Lines: trace.http (request in/out) | trace.observation (indented AI layers + timings) | SimpleLoggerAdvisor (full prompt/response) | our own steps.
@@ -51,6 +73,9 @@ logging:
     com.aiengineering: DEBUG
     org.springframework.ai: DEBUG
 management:
+  health:
+    db:
+      enabled: ${app.rag.db-health.${app.rag.store}}   # with the in-memory store there is no database to report on
   endpoints:
     web:
       exposure:

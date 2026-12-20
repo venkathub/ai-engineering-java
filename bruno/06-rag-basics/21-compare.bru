@@ -1,0 +1,30 @@
+meta {
+  name: The same question with and without the documents
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{host}}:8086/compare
+  body: json
+  auth: none
+}
+
+body:json {
+  {"question": "How long do I have to return an item?"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.withoutRag.answer: isString
+  res.body.withoutRag.prompt.user: eq How long do I have to return an item?
+  res.body.withoutRag.inputTokens: lt 100
+  res.body.withRag.modelCalled: eq true
+  res.body.withRag.answer: contains 45
+  res.body.withRag.citations[0].source: eq refund-policy
+  res.body.withRag.inputTokens: gt 200
+}
+
+docs {
+  One embedding call and two chat calls. Without the documents the model said it cannot know this shop and named typical ranges; with them it answered 45 days and cited the source.
+}

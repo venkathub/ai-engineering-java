@@ -1,0 +1,20 @@
+meta {
+  name: A source name with a dot (free)
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{host}}:8086/documents/notes.js
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains Source name
+}
+
+docs {
+  Free. Source names are letters, digits, underscore and hyphen only. They are part of the URL, so a name must never look like a file.
+}
