@@ -1,0 +1,20 @@
+meta {
+  name: Approve a request that does not exist (free, 400)
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{host}}:8088/approvals/A-99/approve
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: eq There is no approval request A-99.
+}
+
+docs {
+  Free.
+}

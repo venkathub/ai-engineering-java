@@ -1,0 +1,25 @@
+meta {
+  name: An argument the tool does not have (free)
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "order_status", "arguments": {"orderId": "ORD-1003", "customerId": "C-2"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.outcome: eq INVALID
+  res.body.call.problem: contains customerId is not an argument
+}
+
+docs {
+  Free. No tool takes a customer. The model cannot ask as somebody else by adding a field.
+}

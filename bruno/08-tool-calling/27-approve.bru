@@ -1,0 +1,22 @@
+meta {
+  name: Approve: the stored call runs
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{host}}:8088/approvals/A-2/approve
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq APPROVED
+  res.body.result: eq Order ORD-1002 is now CANCELLED.
+  res.body.decidedAt: isString
+}
+
+docs {
+  No model call, and it changes an order. Approving is an HTTP call, not a tool: the model has no way to reach it.
+}

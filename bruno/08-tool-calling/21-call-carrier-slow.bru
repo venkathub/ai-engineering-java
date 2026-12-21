@@ -1,0 +1,27 @@
+meta {
+  name: The carrier is too slow (free)
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "shipping_quote", "arguments": {"country": "Antarctica", "weightKg": 2}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.outcome: eq FAILED
+  res.body.call.result: eq The carrier did not answer within 2000 ms.
+  res.body.call.millis: gte 2000
+  res.body.call.millis: lt 4000
+}
+
+docs {
+  Free. The demo carrier takes six seconds for this destination. The tool gives up at its time limit and says so.
+}

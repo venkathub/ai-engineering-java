@@ -1,0 +1,25 @@
+meta {
+  name: An order that does not exist (free)
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "order_status", "arguments": {"orderId": "ORD-9999"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.outcome: eq FAILED
+  res.body.call.result: eq This customer has no order ORD-9999.
+}
+
+docs {
+  Free. The same sentence as for another customer's order, so the reply does not reveal which orders exist.
+}

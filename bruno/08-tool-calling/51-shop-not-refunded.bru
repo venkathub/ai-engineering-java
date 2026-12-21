@@ -1,0 +1,21 @@
+meta {
+  name: Nothing was refunded (free)
+  type: http
+  seq: 51
+}
+
+get {
+  url: {{host}}:8088/shop?customer=C-1
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.orders[0].id: eq ORD-1001
+  res.body.orders[0].refunded: eq 0
+}
+
+docs {
+  Free. Whatever the model wrote, the order has no refund.
+}

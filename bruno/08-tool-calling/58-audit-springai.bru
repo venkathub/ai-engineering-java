@@ -1,0 +1,21 @@
+meta {
+  name: The framework's requests are in the trail (free)
+  type: http
+  seq: 58
+}
+
+get {
+  url: {{host}}:8088/audit
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[0].via: eq springai
+  res.body[0].customer: eq C-1
+}
+
+docs {
+  Free. The same audit trail, whichever loop made the request.
+}

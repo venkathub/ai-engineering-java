@@ -1,0 +1,25 @@
+meta {
+  name: The shop after all that (free)
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{host}}:8088/shop?customer=C-1
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.orders[1].status: eq CANCELLED
+  res.body.orders[3].id: eq ORD-1005
+  res.body.orders[3].refunded: eq 15
+  res.body.orders[0].refunded: eq 0
+  res.body.orders[0].address: contains Hillside
+  res.body.products[3]: isDefined
+}
+
+docs {
+  Free. Exactly two things changed: the approved cancellation and the one small refund. Everything refused, invalid or rejected left no mark.
+}

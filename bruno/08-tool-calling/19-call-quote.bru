@@ -1,0 +1,25 @@
+meta {
+  name: A shipping quote (free)
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "shipping_quote", "arguments": {"country": "Norway", "weightKg": 2}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.outcome: eq EXECUTED
+  res.body.call.result: contains 11.70 euros
+}
+
+docs {
+  Free. The one tool that calls an outside service: a made-up carrier.
+}

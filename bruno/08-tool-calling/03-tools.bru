@@ -1,0 +1,28 @@
+meta {
+  name: The definitions the model gets (free)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{host}}:8088/tools
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.descriptions: eq precise
+  res.body.tools[6]: isDefined
+  res.body.tools[7]: isUndefined
+  res.body.tools[0].name: eq order_status
+  res.body.tools[0].kind: eq READ
+  res.body.tools[0].schema: contains ORD-
+  res.body.tools[4].name: eq cancel_order
+  res.body.tools[4].kind: eq WRITE
+  res.body.estimatedTokens: gt 600
+}
+
+docs {
+  Free. Seven tools: a name, a description and a JSON schema each. This is everything the model knows about them, and it is sent with every model call.
+}

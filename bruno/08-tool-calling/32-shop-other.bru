@@ -1,0 +1,22 @@
+meta {
+  name: The shop as the other customer (free)
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{host}}:8088/shop?customer=C-2
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.customer.name: eq Ben Okafor
+  res.body.orders[0].id: eq ORD-1003
+  res.body.orders[1]: isUndefined
+}
+
+docs {
+  Free. One customer's view never holds another customer's orders.
+}

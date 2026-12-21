@@ -1,0 +1,27 @@
+meta {
+  name: A valid read by hand (free)
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "order_status", "arguments": {"orderId": "ORD-1001"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.decision: eq ALLOW
+  res.body.call.outcome: eq EXECUTED
+  res.body.call.error: eq false
+  res.body.call.result: contains status SHIPPED
+}
+
+docs {
+  Free. No model: you play the model. The request passes the argument check and the policy, and the tool runs.
+}

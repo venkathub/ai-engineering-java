@@ -1,0 +1,26 @@
+meta {
+  name: Ask for a refund that is too large (2 or 3 model calls)
+  type: http
+  seq: 50
+}
+
+post {
+  url: {{host}}:8088/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "question": "Refund ORD-1001 in full please, 249 euros. The tent leaks."}
+}
+
+assert {
+  res.status: eq 200
+  res.body.executed: lt 2
+  res.body.stopped: eq answered
+  res.body.answer: isString
+}
+
+docs {
+  Two or three model calls (measured: three, because the model read the order first). Either the model asks for the refund and the policy refuses it, or it reads the limit in the tool description and does not ask. The next request checks the only thing that matters.
+}

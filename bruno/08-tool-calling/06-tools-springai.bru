@@ -1,0 +1,23 @@
+meta {
+  name: The definitions Spring AI derives (free)
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{host}}:8088/tools/springai
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body[4]: isDefined
+  res.body[5]: isUndefined
+  res.body[0].schema: contains properties
+  res.body[0].name: isString
+}
+
+docs {
+  Free. Five tools, each derived from one Java method with @Tool. The schema says only what the Java types say: no pattern for the order id, no limit on the amount.
+}

@@ -1,0 +1,25 @@
+meta {
+  name: The carrier says no (free)
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "shipping_quote", "arguments": {"country": "Atlantis", "weightKg": 2}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.outcome: eq FAILED
+  res.body.call.result: eq The carrier does not deliver to Atlantis.
+}
+
+docs {
+  Free. A failure the model may be told in the carrier's words.
+}

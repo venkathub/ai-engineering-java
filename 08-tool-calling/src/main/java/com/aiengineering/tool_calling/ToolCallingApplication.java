@@ -4,16 +4,15 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
- * <b>08 - Tool Calling</b> - application entry point.
+ * <b>08 - Tool calling</b> - application entry point.
  *
  * <ul>
  *   <li><b>What</b>: the Spring Boot bootstrap class for this module.</li>
- *   <li><b>Why</b>: each module is an independent runnable app so you can study one topic in isolation.</li>
- *   <li><b>When</b>: run it from IntelliJ (green arrow next to main) after reading the module README.</li>
- *   <li><b>Where</b>: listens on http://localhost:8088 (see application.yml).</li>
- *   <li><b>Who</b>: you, the learner; in an enterprise this would be one microservice owned by one team.</li>
- *   <li><b>How</b>: {@code @SpringBootApplication} turns on component scanning and auto-configuration,
- *       which wires Spring AI beans (ChatClient.Builder, EmbeddingModel, VectorStore...) from application.yml.</li>
+ *   <li><b>Why</b>: each module is an independent runnable app, so one topic can be studied in isolation.</li>
+ *   <li><b>When</b>: after module 07. Until now the model only wrote text; here it asks the application to look things up and to change things.</li>
+ *   <li><b>Where</b>: listens on http://localhost:8088 (see application.yml). Needs no database: the shop is kept in memory.</li>
+ *   <li><b>How</b>: {@code @SpringBootApplication} turns on component scanning and auto-configuration, which wires the Spring AI
+ *       beans (ChatModel, ChatClient.Builder) from application.yml.</li>
  * </ul>
  */
 @SpringBootApplication

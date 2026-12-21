@@ -1,0 +1,19 @@
+meta {
+  name: The shop without a customer (free, 400)
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{host}}:8088/shop
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  Free. There is no way to read orders without saying whose.
+}

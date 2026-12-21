@@ -1,0 +1,26 @@
+meta {
+  name: The owner sees the order (free)
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-2", "tool": "order_status", "arguments": {"orderId": "ORD-1003"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.customer: eq C-2
+  res.body.call.outcome: eq EXECUTED
+  res.body.call.result: contains Ridgeline 3 tent
+}
+
+docs {
+  Free. The same request as C-2.
+}

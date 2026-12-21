@@ -32,6 +32,11 @@ def kv(body):
     return {k.strip(): v.strip() for k, v in (l.split(":", 1) for l in body.splitlines() if ":" in l)}
 
 
+def pairs(body):
+    """Like kv, but keeps every line: an assert block may test one field twice (gte and lt)."""
+    return [(k.strip(), v.strip()) for k, v in (l.split(":", 1) for l in body.splitlines() if ":" in l)]
+
+
 def parse_value(s):
     s = s.strip()
     if s in ("true", "false"):
@@ -111,7 +116,7 @@ def run(path, host, port):
         parsed = raw
     res = {"status": status, "responseTime": ms, "body": parsed}
     results = []
-    for k, v in kv(b.get("assert", "")).items():
+    for k, v in pairs(b.get("assert", "")):
         actual = lookup(k, res)
         results.append((k, v, check(v, actual), "undefined" if actual is UNDEF else repr(actual)[:60]))
     return meta.get("name", path.stem), status, ms, results, ("docs" in b and "free" in b["docs"].lower()), text

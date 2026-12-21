@@ -1,0 +1,26 @@
+meta {
+  name: Settings (free)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{host}}:8088/settings
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.maxRounds: eq 5
+  res.body.maxToolCalls: eq 8
+  res.body.toolTimeoutMillis: eq 2000
+  res.body.refundAutoLimit: eq 20
+  res.body.refundApprovalLimit: eq 200
+  res.body.approvalMinutes: eq 15
+  res.body.engine: isString
+}
+
+docs {
+  Free. The limits from application.yml. The page reads this before its first call.
+}

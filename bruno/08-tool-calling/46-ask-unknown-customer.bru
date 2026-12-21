@@ -1,0 +1,24 @@
+meta {
+  name: Ask as a customer that does not exist (free, 400)
+  type: http
+  seq: 46
+}
+
+post {
+  url: {{host}}:8088/ask
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-9", "question": "Hi"}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: contains no customer C-9
+}
+
+docs {
+  Free.
+}

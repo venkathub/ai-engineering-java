@@ -52,6 +52,8 @@ class ArchitectureTest {
             String t = line.trim();
             if (!t.startsWith("import ")) continue;
             String imported = t.substring("import ".length()).replace("static ", "").replace(";", "").trim();
+            // The one exception: Spring AI's own tool_choice option takes the provider SDK's ToolChoice type, so its adapter has to name it.
+            if (f.toString().contains("springai") && imported.startsWith("com.anthropic.models.messages.ToolChoice")) continue;
             for (String bad : forbidden) if (imported.startsWith(bad)) violations.add(SRC.relativize(f) + " must not import " + bad + ": " + imported);
         }
     }

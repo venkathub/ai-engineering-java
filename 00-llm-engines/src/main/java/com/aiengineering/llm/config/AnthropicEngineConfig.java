@@ -29,7 +29,8 @@ import java.util.Map;
  * <b>How</b>: all three engines read the model from one {@link ModelRef}, so a replaced model serves every engine at once.
  */
 @Configuration(proxyBeanMethods = false)
-@Import({SpringAiLlmChat.class, PlainLlmChat.class, SdkLlmChat.class, AnthropicHttpClient.class})
+@Import({SpringAiLlmChat.class, PlainLlmChat.class, SdkLlmChat.class, AnthropicHttpClient.class,
+        com.aiengineering.llm.springai.SpringAiLlmToolChat.class, com.aiengineering.llm.plain.PlainLlmToolChat.class, com.aiengineering.llm.sdk.SdkLlmToolChat.class})
 class AnthropicEngineConfig {
 
     @Bean
@@ -72,6 +73,18 @@ class AnthropicEngineConfig {
                               ObservationRegistry registry, ModelRef anthropicModelRef) {
         return new AnthropicSdk(apiKey, model, baseUrl, Duration.ofMillis(connectMs), Duration.ofMillis(readMs), Math.max(0, attempts - 1), registry)
                 .withModel(anthropicModelRef);
+    }
+
+    /**
+     * The one {@link com.aiengineering.llm.chat.LlmToolChat} the apps inject: a model call with tools, on the selected engine. Claude only, and
+     * without the retired-model recovery of the text port.
+     */
+    @Bean
+    @Primary
+    com.aiengineering.llm.chat.LlmToolChat llmToolChat(EngineSwitch engines, ModelFallback anthropicModelFallback, com.aiengineering.llm.springai.SpringAiLlmToolChat springai,
+                                                      com.aiengineering.llm.plain.PlainLlmToolChat plain, com.aiengineering.llm.sdk.SdkLlmToolChat sdk) {
+        springai.withModel(anthropicModelFallback.ref());
+        return EngineRouter.route(com.aiengineering.llm.chat.LlmToolChat.class, engines, Map.of("springai", springai, "plain", plain, "sdk", sdk));
     }
 
     /** The one {@link LlmChat} the apps inject ({@code @Primary}): routes to the selected engine, and replaces a retired model once. */

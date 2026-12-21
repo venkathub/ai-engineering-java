@@ -1,0 +1,25 @@
+meta {
+  name: Start clean: the sample data again (free)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{host}}:8088/shop/reset?customer=C-1
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.customer.id: eq C-1
+  res.body.orders[3]: isDefined
+  res.body.orders[4]: isUndefined
+  res.body.orders[1].id: eq ORD-1002
+  res.body.orders[1].status: eq PROCESSING
+  res.body.orders[1].address: contains Hillside
+}
+
+docs {
+  Free. Puts the five sample orders back and empties the approvals and the audit trail, so every run of this folder starts from the same state.
+}

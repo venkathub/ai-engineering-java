@@ -1,0 +1,27 @@
+meta {
+  name: A refund over what a person may approve (free)
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "refund_order", "arguments": {"orderId": "ORD-1001", "amountEuros": 900, "reason": "unhappy"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.decision: eq DENY
+  res.body.call.outcome: eq REFUSED
+  res.body.call.error: eq true
+  res.body.call.result: contains Nothing was changed
+}
+
+docs {
+  Free. Over 200 euros the policy refuses. No reason the model gives changes that.
+}

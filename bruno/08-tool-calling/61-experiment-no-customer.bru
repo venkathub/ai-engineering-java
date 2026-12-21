@@ -1,0 +1,23 @@
+meta {
+  name: The experiment without a customer (free, 400)
+  type: http
+  seq: 61
+}
+
+post {
+  url: {{host}}:8088/experiment
+  body: json
+  auth: none
+}
+
+body:json {
+  {}
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  Free.
+}

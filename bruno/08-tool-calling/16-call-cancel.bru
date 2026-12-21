@@ -1,0 +1,26 @@
+meta {
+  name: A cancellation waits for a person (free)
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{host}}:8088/tools/call
+  body: json
+  auth: none
+}
+
+body:json {
+  {"customer": "C-1", "tool": "cancel_order", "arguments": {"orderId": "ORD-1002", "reason": "found it cheaper"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.call.outcome: eq QUEUED
+  res.body.call.approvalId: eq A-2
+  res.body.call.error: eq false
+}
+
+docs {
+  Free. A cancellation cannot be undone, so it is stored with its exact arguments and not run.
+}

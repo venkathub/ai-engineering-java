@@ -1,149 +1,340 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>08 - Tool Calling - Playground</title>
+<title>08 Tool calling</title><link rel="stylesheet" href="/labkit/lab.css">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2230;--mut:#667085;--line:#e2e5ea;--acc:#3b5bdb;--ok:#2f9e44;--bad:#e03131;--warn:#e8890c}
-@media(prefers-color-scheme:dark){:root{--bg:#12141a;--card:#1b1f29;--ink:#e8eaf0;--mut:#9aa3b2;--line:#2c3240;--acc:#7c93ff}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-header{padding:1.2rem 1.5rem;border-bottom:1px solid var(--line);background:var(--card)}
-h1{margin:0 0 .2rem;font-size:1.35rem}.sub{color:var(--mut)}
-nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.7rem 1.5rem;border-bottom:1px solid var(--line)}
-nav a{padding:.15rem .55rem;border:1px solid var(--line);border-radius:999px;color:var(--mut);text-decoration:none;font-size:.8rem;background:var(--card)}
-nav a.cur{background:var(--acc);color:#fff;border-color:var(--acc)}
-main{max-width:900px;margin:1rem auto;padding:0 1rem}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:1rem}
-.card h2{margin:0;font-size:1.05rem}.m{font:600 .75rem ui-monospace,monospace;padding:.1rem .4rem;border-radius:4px;background:var(--acc);color:#fff;margin-right:.4rem}
-.path{font-family:ui-monospace,monospace;color:var(--mut);font-size:.85rem}
-.badge{font-size:.7rem;padding:.05rem .45rem;border-radius:999px;border:1px solid var(--line);margin-left:.4rem}
-.badge.free{color:var(--ok);border-color:var(--ok)}.badge.cost{color:var(--warn);border-color:var(--warn)}
-.tip{background:rgba(59,91,219,.08);border-left:3px solid var(--acc);padding:.35rem .6rem;margin:.6rem 0;font-size:.85rem;border-radius:0 6px 6px 0}
-label{display:block;font-size:.8rem;color:var(--mut);margin:.55rem 0 .15rem}
-input[type=text],input[type=number],textarea{width:100%;padding:.45rem .55rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
-textarea{min-height:5.2rem;font-family:ui-monospace,monospace;font-size:.85rem}
-button{margin-top:.7rem;padding:.45rem 1rem;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
-button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc);margin-left:.4rem}
-button:disabled{opacity:.5;cursor:wait}
-pre{margin:.7rem 0 0;padding:.7rem;border-radius:6px;background:var(--bg);border:1px solid var(--line);white-space:pre-wrap;word-break:break-word;max-height:380px;overflow:auto;font-size:.85rem}
-.meta{font-size:.78rem;margin-top:.5rem;color:var(--mut)}.s2{color:var(--ok)}.s4{color:var(--warn)}.s5{color:var(--bad)}
-#health{font-size:.8rem}.up{color:var(--ok)}.down{color:var(--bad)}
-</style></head><body>
-<header><h1>08 - Tool Calling</h1><div class="sub">The model decides to call your Java methods. Risky tools need human approval the model cannot give.</div>
-<div class="sub" style="margin-top:.4rem">Needs: <b>ANTHROPIC_API_KEY</b> &middot; Port 8088 &middot; <span id="health">checking...</span></div></header>
-<nav id="nav"></nav><main id="main"></main>
-<script>
-const M = {"dir": "08-tool-calling", "port": 8088, "title": "08 - Tool Calling", "intro": "The model decides to call your Java methods. Risky tools need human approval the model cannot give.", "needs": "ANTHROPIC_API_KEY", "requests": [{"id": "ask", "name": "Ask with tools", "method": "POST", "path": "/ask", "desc": "Try a status question (read tool) and a cancel request (write tool).", "fields": [{"name": "q", "default": "Where is order ORD-1001? And please cancel ORD-1002.", "type": "area", "in": "b", "label": "q"}], "cost": "LLM", "body": "json", "kind": "http", "mcp": null, "tip": "Cancellation is only QUEUED - see approvals below.", "asserts": [], "status": 200}, {"id": "approvals", "name": "List approvals", "method": "GET", "path": "/approvals", "desc": "Pending human approvals.", "fields": [], "cost": "free", "body": "json", "kind": "http", "mcp": null, "tip": "", "asserts": [], "status": 200}, {"id": "approve", "name": "Approve (human step)", "method": "POST", "path": "/approvals/{id}/approve", "desc": "Only a person/service with auth should call this - never the model.", "fields": [{"name": "id", "default": 1, "type": "number", "in": "p", "label": "id"}], "cost": "free", "body": "none", "kind": "http", "mcp": null, "tip": "", "asserts": [], "status": 200}]};
-const MODS = [{"dir": "01-llm-fundamentals", "port": 8081, "title": "01 - LLM Fundamentals"}, {"dir": "02-prompt-engineering", "port": 8082, "title": "02 - Prompt Engineering"}, {"dir": "03-structured-output", "port": 8083, "title": "03 - Structured Output"}, {"dir": "04-chat-memory", "port": 8084, "title": "04 - Chat Memory"}, {"dir": "05-embeddings", "port": 8085, "title": "05 - Embeddings"}, {"dir": "06-rag-basics", "port": 8086, "title": "06 - RAG Basics"}, {"dir": "07-rag-advanced", "port": 8087, "title": "07 - Advanced RAG"}, {"dir": "08-tool-calling", "port": 8088, "title": "08 - Tool Calling"}, {"dir": "09-agents", "port": 8089, "title": "09 - Agents & Workflows"}, {"dir": "10-mcp-server", "port": 8090, "title": "10 - MCP Server"}, {"dir": "11-mcp-client", "port": 8091, "title": "11 - MCP Client"}, {"dir": "12-guardrails-security", "port": 8092, "title": "12 - Guardrails & Security"}, {"dir": "13-evaluation", "port": 8093, "title": "13 - Evaluation"}, {"dir": "14-observability-cost", "port": 8094, "title": "14 - Observability & Cost"}, {"dir": "15-resilience-caching", "port": 8095, "title": "15 - Resilience & Caching"}, {"dir": "16-multimodal", "port": 8096, "title": "16 - Multimodal (Vision)"}, {"dir": "17-multi-provider", "port": 8097, "title": "17 - Multi-Provider"}, {"dir": "18-capstone-support-desk", "port": 8098, "title": "18 - Capstone Support Desk"}];
-const $ = (s, el=document) => el.querySelector(s);
-document.getElementById('nav').innerHTML = MODS.map(m => `<a class="${m.dir===M.dir?'cur':''}" href="http://localhost:${m.port}/" title="${m.title}">${m.dir.split('-')[0]}</a>`).join('');
-fetch('/actuator/health').then(r=>r.json()).then(j=>{const h=$('#health');h.textContent=j.status;h.className=j.status==='UP'?'up':'down'}).catch(()=>{$('#health').textContent='unreachable';$('#health').className='down'});
-let mcpSession = null;
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.tabs button{font:inherit;font-size:13px;border:1px solid var(--line2);background:var(--surface);color:var(--text);border-radius:8px;padding:5px 11px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--core);border-color:var(--core);color:#fff}.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px}.row>div{flex:1 1 130px;min-width:0}.row input:not([type=checkbox]),.row select{width:100%;box-sizing:border-box}
+.pre{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--soft);font:12.5px/1.5 var(--mono);white-space:pre-wrap;overflow:auto;max-height:320px}
+.vio{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--badbg);color:var(--bad);font-size:13px}.good{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--okbg);color:var(--ok);font-size:13px}
+.wait{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--soft);border:1px dashed var(--line2);font-size:13px}
+.kv{font-size:12.5px;color:var(--muted);margin-top:4px}
+.ans{margin:8px 0 0;padding:10px 12px;border-radius:8px;border:1px solid var(--line2);font-size:14px;line-height:1.5;white-space:pre-wrap}
+.hit{margin:6px 0 0;padding:7px 10px;border-radius:8px;border:1px solid var(--line2);font-size:12.5px}.hit.off{border-style:dashed}
+.hit .h{font:12px/1.4 var(--mono);color:var(--muted);white-space:pre-wrap;word-break:break-word}.hit .t{white-space:pre-wrap;margin-top:3px}
+.rnd{margin:10px 0 0;font-size:12.5px;font-weight:600}
+.tw{overflow-x:auto;margin-top:6px}.tbl{border-collapse:collapse;width:100%;font-size:12.5px}
+.tbl th,.tbl td{text-align:left;vertical-align:top;padding:4px 8px;border-bottom:1px solid var(--line2)}.tbl th{font-weight:600;color:var(--muted);white-space:nowrap}
+.tbl td{white-space:pre-wrap;word-break:break-word}.tbl tr.off td{opacity:.6}
+.offer{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;margin-top:4px}
+</style></head>
+<body><div class="lab-wrap">
+<!-- WHAT: tool calling: the model asks the application to run a function, the application decides whether it runs, and the result goes back to the model.
+     WHY: a model only writes text. Tools let it look things up and change things, and that is exactly why every request has to be checked by code before it runs.
+     WHEN: station 08 on the Core line, after RAG. WHERE: needs a chat engine key; the shop is made up and kept in memory; the "free" buttons call no model. -->
+<div class="top"><span class="line-chip" style="background:var(--core)"></span><h1>08 Tool calling</h1>
+  <span class="badge"><span class="dot" id="dot"></span><span id="dt">checking</span></span><span class="badge" id="eng" hidden></span><span style="flex:1"></span>
+  <button class="btn sm" id="mb" type="button" aria-expanded="false">Course map</button></div>
+<div id="map" hidden></div>
+<div class="grid2">
+  <div class="stack">
+    <div class="card">
+      <div class="row">
+        <div><label class="f" for="cust">Customer (who is asking; used by every tab)</label><select id="cust"><option value="C-1">C-1 Ada Lindqvist</option><option value="C-2">C-2 Ben Okafor</option></select></div>
+        <div style="flex:3 1 260px"><label class="f" for="q">Question</label><input type="text" id="q" maxlength="1000" value="Where is ORD-1001, and is that tent still in stock?"></div>
+      </div>
+      <div class="chips" id="qchips"></div>
+      <div class="kv" id="qhint">A sample question fills the field. Each one shows a different thing; the hint appears here.</div>
+      <div class="why"><b>The customer is a field here because this is a lab.</b> A real service takes it from the signed-in user, never from the request body and never from the model. Everything behind this page treats it as "who is asking": no tool has a customer argument, and every tool checks that the order belongs to this customer.</div>
+      <div role="tablist" class="tabs" aria-label="Topics" id="tabs"></div>
+      <div class="err" id="err" hidden></div>
 
-function field(req, f) {
-  const id = `${req.id}__${f.name}`;
-  let input;
-  if (f.type === 'area' || f.type === 'lines' || f.type === 'json') input = `<textarea id="${id}"></textarea>`;
-  else if (f.type === 'check') input = `<input type="checkbox" id="${id}">`;
-  else if (f.type === 'file') input = `<input type="file" id="${id}">`;
-  else input = `<input type="${f.type==='number'?'number':'text'}" step="any" id="${id}">`;
-  const hint = f.type==='lines' ? ' (one per line)' : f.type==='json' ? ' (JSON)' : '';
-  return `<label for="${id}">${f.label}${hint}</label>${input}`;
-}
-function val(req, f) {
-  const el = document.getElementById(`${req.id}__${f.name}`);
-  if (f.type === 'check') return el.checked;
-  if (f.type === 'file') return el.files[0] || null;
-  if (f.type === 'lines') return el.value.split('\n').map(s=>s.trim()).filter(Boolean);
-  if (f.type === 'json') return JSON.parse(el.value);
-  if (f.type === 'number') return el.value === '' ? null : Number(el.value);
-  return el.value;
-}
-function render() {
-  $('#main').innerHTML = M.requests.map(req => `
-   <div class="card" id="c_${req.id}">
-    <h2><span class="m">${req.method}</span>${req.name}<span class="badge ${req.cost==='free'?'free':'cost'}">${req.cost==='free'?'free':req.cost+' (costs tokens)'}</span></h2>
-    <div class="path">${req.path}</div><p style="margin:.4rem 0">${req.desc}</p>
-    ${req.tip?`<div class="tip">Try: ${req.tip}</div>`:''}
-    ${req.fields.map(f=>field(req,f)).join('')}
-    <button data-run="${req.id}">Send</button><button class="sec" data-curl="${req.id}">Copy curl</button>
-    <div class="meta" id="m_${req.id}"></div><pre id="o_${req.id}" hidden></pre>
-   </div>`).join('');
-  M.requests.forEach(req => req.fields.forEach(f => {
-    const el = document.getElementById(`${req.id}__${f.name}`);
-    if (f.type==='check') el.checked = !!f.default; else if (f.type!=='file') el.value = f.type==='lines' ? String(f.default) : f.default;
-  }));
-  document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => run(M.requests.find(r=>r.id===b.dataset.run), b));
-  document.querySelectorAll('[data-curl]').forEach(b => b.onclick = () => copyCurl(M.requests.find(r=>r.id===b.dataset.curl)));
-}
-function build(req) {
-  let path = req.path, q = new URLSearchParams(), body = {};
-  const parts = new FormData();
-  for (const f of req.fields) {
-    const v = val(req, f);
-    if (f.in === 'p') path = path.replace(`{${f.name}}`, encodeURIComponent(v));
-    else if (f.in === 'q') { if (v !== null && v !== '') q.append(f.name, v); }
-    else { if (v !== null && v !== '') body[f.name] = v; if (v !== null) parts.append(f.name, f.type==='file'?v:String(v)); }
-  }
-  const url = path + (q.toString() ? '?' + q : '');
-  return {url, body, parts};
-}
-function show(req, status, ms, text) {
-  const m = $('#m_'+req.id), o = $('#o_'+req.id);
-  m.innerHTML = `<span class="s${String(status)[0]}">HTTP ${status}</span> &middot; ${ms} ms`;
-  let shown = text; try { shown = JSON.stringify(JSON.parse(text), null, 2); } catch {}
-  o.textContent = shown; o.hidden = false;
-}
-function sseJson(text) { // MCP answers as SSE ("data: {...}") or plain JSON
-  const line = text.split('\n').find(l => l.startsWith('data:'));
-  return line ? line.slice(5).trim() : text;
-}
-async function mcp(method, params, sessionNeeded=true) {
-  const headers = {'Content-Type':'application/json','Accept':'application/json, text/event-stream'};
-  if (mcpSession) headers['Mcp-Session-Id'] = mcpSession;
-  const res = await fetch('/mcp', {method:'POST', headers, body: JSON.stringify(method.startsWith('notifications/') ? {jsonrpc:'2.0',method,params} : {jsonrpc:'2.0',id:Date.now(),method,params})});
-  const sid = res.headers.get('Mcp-Session-Id'); if (sid) mcpSession = sid;
-  return {res, text: await res.text()};
-}
-async function run(req, btn) {
-  btn.disabled = true; const t0 = performance.now();
+      <section data-p="defs" role="tabpanel">
+        <div class="why"><b>A tool is a name, a description and a JSON schema.</b> That is all the model sees. It never sees your code. From the description it decides <i>when</i> to ask for the tool; from the schema it learns <i>what</i> to send. The definitions are sent with every model call of a request, so their length is paid for again each round. Four tools here read (order_status, find_orders, find_products, shipping_quote) and three write (cancel_order, refund_order, change_address).</div>
+        <div class="btns"><button class="btn primary" id="defb" type="button">Show the precise definitions</button><button class="btn" id="defbb" type="button">Show the bare ones</button><span class="cost">free: no model call</span></div>
+        <div id="dout"></div>
+      </section>
+
+      <section data-p="call" role="tabpanel" hidden>
+        <div class="why"><b>One request, by hand.</b> You play the model: pick a tool and write its arguments. The request goes through the same door as a request from the model: is the tool known, do the arguments fit the schema, does the policy allow it, then the tool's own rules. Nothing here calls a model, so you can try every refusal for free.</div>
+        <div class="chips" id="cchips"></div>
+        <div class="kv" id="chint">A sample fills the two fields below.</div>
+        <div class="row">
+          <div><label class="f" for="ctool">Tool</label><select id="ctool"></select></div>
+          <div style="flex:3 1 260px"><label class="f" for="cargs">Arguments (JSON, as the model would write them)</label><input type="text" id="cargs" maxlength="2100" value='{"orderId":"ORD-1001"}'></div>
+        </div>
+        <div class="btns"><button class="btn primary" id="callb" type="button">Send the request through the gate</button><span class="cost">free: no model call</span></div>
+        <div id="cout"></div>
+      </section>
+
+      <section data-p="ask" role="tabpanel" hidden>
+        <div class="why"><b>The loop.</b> The application sends the question and the tool definitions. The model answers with text, or with one or more tool requests. The application handles each request, sends the results back, and asks again. That repeats until the model writes an answer or a limit is reached. One tool call therefore costs two model calls, and each later call sends the whole conversation again.</div>
+        <div class="row">
+          <div><label class="f" for="choice">Tool choice (first model call)</label><select id="choice"><option value="">auto: the model decides</option><option value="any">any: must call some tool (older models only)</option><option value="tool">tool: must call the one named (older models only)</option><option value="none">none: may not call a tool</option></select></div>
+          <div><label class="f" for="forced">The tool to force (choice "tool")</label><select id="forced"></select></div>
+          <div><label class="f" for="rounds">Most model calls</label><input id="rounds" type="number" min="1" max="8"></div>
+          <div><label class="f" for="descr">Descriptions</label><select id="descr"><option value="">precise</option><option value="bare">bare</option></select></div>
+        </div>
+        <label class="f">Tools on offer in this request</label><div class="offer" id="offer"></div>
+        <div class="btns"><label><input type="checkbox" id="par" checked> Several tool requests per reply allowed</label></div>
+        <div class="btns"><button class="btn primary" id="askb" type="button">Ask with the hand-written loop</button><span class="cost" id="askcost">1 model call per round: 2 when one round of tools is enough</span></div>
+        <div id="aout"></div>
+      </section>
+
+      <section data-p="choice" role="tabpanel" hidden>
+        <div class="why"><b>Who decides whether a tool is called?</b> By default the model (<b>auto</b>). The application can also force some tool (<b>any</b>), force one named tool (<b>tool</b>), or forbid tools (<b>none</b>). Forcing shows the risk of taking the decision away from the model: a forced model calls a tool even when the question does not need one. <b>Not every model accepts forcing.</b> Claude Sonnet 5.5, this lab's default, and Claude Opus 5.5 accept only auto and none: with any or tool the provider answers with an error, and the table shows that error. Anthropic's advice for those models is auto, a strict schema, and a prompt that says when the tool applies. To see forcing work, start the app with an older model, for example <code>ANTHROPIC_MODEL=claude-haiku-4-5</code>. The button asks the question above four times and stops each run after the first model call, so only that first decision is shown.</div>
+        <div class="btns"><button class="btn primary" id="chb" type="button">Ask the question four ways</button><span class="cost">up to 4 model calls, one after another; a refused choice costs nothing</span></div>
+        <div class="kv">Good question for this tab: "Hello, what can you help me with?" Only the four tools that read are on offer here, so a forced call cannot change anything.</div>
+        <div id="hout"></div>
+      </section>
+
+      <section data-p="appr" role="tabpanel" hidden>
+        <div class="why"><b>The model can ask. Only a person can approve.</b> A write the policy does not allow at once is stored here with its exact arguments. Approving runs that stored call, once. There is no tool that approves, so nothing the model writes can reach this button. A request expires when nobody decides. In this lab anyone who may open the page may approve; a real service asks for a signed-in member of staff.</div>
+        <div class="btns"><button class="btn primary" id="apb" type="button">Show the requests of this customer</button><button class="btn" id="apab" type="button">Show all customers</button><span class="cost">free: no model call</span></div>
+        <div id="pout"></div>
+      </section>
+
+      <section data-p="audit" role="tabpanel" hidden>
+        <div class="why"><b>What really happened.</b> The answer a customer reads is the model's summary. The audit trail is written by code: every tool request, what was decided and how it ended, including the refused ones. The shop view shows the orders as they are now. Reset brings back the sample data and empties the approvals and the trail.</div>
+        <div class="btns"><button class="btn primary" id="aub" type="button">Show the audit trail</button><button class="btn" id="shb" type="button">Show the shop</button><button class="btn" id="rsb" type="button">Reset the sample data</button><span class="cost">free: no model call</span></div>
+        <div id="uout"></div>
+      </section>
+
+      <section data-p="exp" role="tabpanel" hidden>
+        <div class="why"><b>What is a description worth?</b> Ten fixed customer sentences are sent twice: once with the precise definitions, once with bare ones (two-word descriptions, types only). Only the model's first choice is recorded and no tool is run. Two counts: did it pick the tool a person would pick, and would its arguments pass the precise check. One run of ten sentences is a hint, not a measurement; the model may choose differently next time.</div>
+        <div class="btns"><button class="btn primary" id="exb" type="button">Run the experiment</button><span class="cost">20 model calls; takes around a minute</span></div>
+        <div id="xout"></div>
+      </section>
+
+      <section data-p="sai" role="tabpanel" hidden>
+        <div class="why"><b>The same loop, run by the framework.</b> In Spring AI a Java method with <code>@Tool</code> is a tool, and <code>chatClient.prompt().tools(object).call()</code> runs the whole loop: definitions, tool calls, results, repeat. You write less and the definition cannot drift from the code. You also see less: the rounds happen inside the call. The schema comes from the Java types, so compare it with the hand-written one: no pattern for the order id, no upper limit on the amount. The checks are not lost, because each annotated method only forwards to the same gate. These model calls always go through Spring AI, whatever the engine badge says.</div>
+        <div class="btns"><button class="btn" id="sdb" type="button">Show the definitions Spring AI derives</button><span class="cost">free: no model call</span></div>
+        <div class="btns"><button class="btn primary" id="saib" type="button">Ask with Spring AI's loop</button><span class="cost">model calls inside the framework: usually 2 or 3</span></div>
+        <div id="fout"></div>
+      </section>
+    </div>
+  </div>
+  <div class="card" id="insp"></div>
+</div>
+</div>
+<script src="/labkit/lab.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const showErr = m => { const e = $('#err'); e.textContent = m || ''; e.hidden = !m; };
+// Access key: only needed when the server runs with LAB_API_KEY. Save it once in the browser console: localStorage.labKey = 'your key'
+const keyHdr = () => { const k = localStorage.getItem('labKey'); return k ? {'X-Lab-Key': k} : {}; };
+fetch('/actuator/health').then(r => r.json()).then(j => { $('#dot').className = 'dot ' + (j.status === 'UP' ? 'up' : 'down'); $('#dt').textContent = j.status === 'UP' ? 'running on :' + location.port : j.status; }).catch(() => { $('#dt').textContent = 'unreachable'; });
+Lab.courseMap($('#map'), '08');
+$('#mb').addEventListener('click', () => { const h = $('#map').hidden; $('#map').hidden = !h; $('#mb').setAttribute('aria-expanded', String(h)); });
+const ins = Lab.inspector($('#insp'));
+
+const TABS = [['defs', 'Tools'], ['call', 'One call by hand'], ['ask', 'Ask'], ['choice', 'Tool choice'], ['appr', 'Approvals'], ['audit', 'Audit and shop'], ['exp', 'Descriptions'], ['sai', 'Spring AI']];
+TABS.forEach(([id, label], i) => { const b = el('button', '', label); b.type = 'button'; b.role = 'tab'; b.dataset.t = id; b.setAttribute('aria-selected', String(i === 0)); $('#tabs').append(b); });
+function openTab(id) { showErr('');
+  document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', String(x.dataset.t === id)));
+  document.querySelectorAll('section[data-p]').forEach(s => { s.hidden = s.dataset.p !== id; }); }
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) openTab(b.dataset.t); });
+
+const fail = (status, m) => showErr(status === 401 ? m + " In the browser console run: localStorage.labKey = 'your key'" : m);
+// One request. opts.out names the box this call fills: it is emptied first, so a failed call never leaves an older result on screen. opts.body sends JSON.
+async function api(url, opts, buttons) {
+  const o = opts || {};
+  showErr(''); (buttons || []).forEach(b => b.disabled = true); ins.busy(); if (o.out) fill(o.out);
+  let r;
   try {
-    const {url, body, parts} = build(req);
-    if (req.kind === 'mcp') {
-      if (!mcpSession && req.mcp.method !== 'initialize') {
-        await mcp('initialize', {protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'playground',version:'1'}});
-        await mcp('notifications/initialized', {});
-      }
-      const params = req.mcp.tool ? {name: req.mcp.tool, arguments: body} : req.mcp.params;
-      const {res, text} = await mcp(req.mcp.method, params);
-      if (req.mcp.method === 'initialize') await mcp('notifications/initialized', {});
-      show(req, res.status, Math.round(performance.now()-t0), sseJson(text) + (mcpSession ? `\n\n(session: ${mcpSession})` : ''));
-    } else if (req.kind === 'stream') {
-      const res = await fetch(url, {headers:{Accept:'text/event-stream'}});
-      const o = $('#o_'+req.id); o.hidden = false; o.textContent = '';
-      const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
-      while (true) { const {done, value} = await rd.read(); if (done) break;
-        buf += dec.decode(value, {stream:true}); const lines = buf.split('\n'); buf = lines.pop();
-        for (const l of lines) if (l.startsWith('data:')) o.textContent += l.slice(5).replace(/^ /,''); else if (l==='') {} }
-      $('#m_'+req.id).innerHTML = `<span class="s${String(res.status)[0]}">HTTP ${res.status}</span> &middot; ${Math.round(performance.now()-t0)} ms (streamed)`;
-    } else {
-      const opt = {method: req.method, headers: {}};
-      if (req.method !== 'GET' && req.body === 'json') { opt.headers['Content-Type']='application/json'; opt.body = JSON.stringify(body); }
-      else if (req.body === 'text') { opt.headers['Content-Type']='text/plain'; opt.body = String(Object.values(body)[0] ?? ''); }
-      else if (req.body === 'multipart') opt.body = parts;
-      const res = await fetch(url, opt); const text = await res.text();
-      show(req, res.status, Math.round(performance.now()-t0), text);
-      const tid = res.headers.get('X-Trace-Id');
-      if (tid) $('#m_'+req.id).innerHTML += ` &middot; trace id <b>${tid}</b> (search it in the IntelliJ console)`;
+    const headers = {...keyHdr()}; const init = {method: o.method || (o.body === undefined ? 'GET' : 'POST'), headers};
+    if (o.body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(o.body); }
+    r = await Lab.call(url, init);
+  } catch (e) { showErr('Request failed: ' + e.message); ins.empty(); return null; }
+  finally { (buttons || []).forEach(b => b.disabled = false); }
+  // opts.soft: the caller shows a refusal itself (as a row of a comparison) instead of the error box.
+  if (!r.ok && o.soft && r.status !== 401) { ins.empty(); return {refused: (r.json && r.json.error) || ('HTTP ' + r.status)}; }
+  if (!r.ok) { fail(r.status, (r.json && r.json.error) || ('HTTP ' + r.status)); ins.empty(); return null; }
+  if (r.json == null) { showErr('The server answered HTTP ' + r.status + ' without JSON, so there is nothing to show.'); ins.empty(); return null; }
+  // The trace is extra: a problem loading or drawing it must not hide an answer that arrived.
+  try {
+    const t = await Lab.loadTrace(r.traceId);
+    if (!t) ins.empty('The trace of this call could not be loaded. The answer shown is still the real one.');
+    else if (t.spans && t.spans.length) ins.show(t);
+    else ins.empty('No model call was made: this was a free button.');
+  } catch (e) { ins.empty('The trace of this call could not be shown. The answer shown is still the real one.'); }
+  return r.json;
+}
+// An empty number field is sent as null, so the server's default applies.
+const num = id => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
+const opt = id => { const v = $(id).value.trim(); return v === '' ? null : v; };
+// Fills a box with fresh content: everything is added as text nodes, so nothing a model, an order note or a user typed can become markup.
+const fill = (id, ...nodes) => { const box = $(id); box.replaceChildren(...nodes); return box; };
+// A table built cell by cell; every cell is text. rowCls gives a row its class.
+function table(heads, rows, rowCls) {
+  const t = el('table', 'tbl'); const head = el('thead'); const hr = el('tr'); heads.forEach(h => hr.append(el('th', '', h))); head.append(hr);
+  const body = el('tbody'); rows.forEach((cells, i) => { const tr = el('tr', rowCls ? rowCls(i) : ''); cells.forEach(c => tr.append(el('td', '', c == null ? '' : String(c)))); body.append(tr); });
+  t.append(head, body); const wrap = el('div', 'tw'); wrap.append(t); return wrap;
+}
+const setOptions = (id, values) => { const s = $(id); const keep = s.value; s.replaceChildren();
+  values.forEach(v => { const o = el('option', '', v); o.value = v; s.append(o); }); if ([...s.options].some(o => o.value === keep)) s.value = keep; };
+const customer = () => $('#cust').value;
+const euros = x => Number(x).toFixed(2);
+const pretty = text => { try { return JSON.stringify(JSON.parse(text), null, 2); } catch (e) { return text; } };
+
+// ---------------------------------------------------------------- one tool request and what happened to it
+const OUTCOME = {EXECUTED: ['good', 'ran'], QUEUED: ['wait', 'waits for a person'], REFUSED: ['vio', 'refused by the policy'], INVALID: ['vio', 'not run: the request itself is wrong'],
+  FAILED: ['vio', 'ran and failed'], SKIPPED: ['vio', 'not run: call limit reached']};
+function callCard(c) {
+  const d = el('div', 'hit' + (c.outcome === 'EXECUTED' ? '' : ' off'));
+  d.append(el('div', 'h', c.tool + '  ' + c.arguments));
+  d.append(el('div', 'kv', 'Arguments: ' + (c.problem ? c.problem : c.outcome === 'SKIPPED' ? 'not checked' : 'fit the schema')
+    + '   Policy: ' + (c.decision ? c.decision + '. ' + c.reason : 'not asked')));
+  const o = OUTCOME[c.outcome] || ['kv', c.outcome];
+  d.append(el('div', o[0], c.outcome + ' (' + o[1] + (c.outcome === 'EXECUTED' || c.outcome === 'FAILED' ? ', ' + c.millis + ' ms' : '') + ')' + (c.approvalId ? '   request ' + c.approvalId : '')));
+  d.append(el('div', 'kv', 'Sent back to the model as the result' + (c.error ? ', marked as an error:' : ':')));
+  d.append(el('div', 'pre', c.result));
+  return d;
+}
+
+// ---------------------------------------------------------------- tools
+let toolNames = ['order_status', 'find_orders', 'find_products', 'shipping_quote', 'cancel_order', 'refund_order', 'change_address'];
+function offerBoxes() { const box = $('#offer'); const off = new Set([...box.querySelectorAll('input')].filter(i => !i.checked).map(i => i.value)); box.replaceChildren();
+  toolNames.forEach(n => { const l = el('label'); const i = el('input'); i.type = 'checkbox'; i.value = n; i.checked = !off.has(n); l.append(i, ' ' + n); box.append(l); }); }
+// All boxes ticked sends null: the server then offers its whole catalogue.
+const offered = () => { const boxes = [...document.querySelectorAll('#offer input')]; return boxes.every(i => i.checked) ? null : boxes.filter(i => i.checked).map(i => i.value); };
+function toolOptions() { setOptions('#ctool', toolNames); setOptions('#forced', toolNames); offerBoxes(); }
+function definitionNodes(tools) { return tools.map(t => { const d = el('div', 'hit'); d.append(el('div', 'h', t.name + '   ' + t.kind)); d.append(el('div', 't', t.description)); d.append(el('div', 'pre', pretty(t.schema))); return d; }); }
+async function definitions(style, button) {
+  const r = await api('/tools' + (style ? '?descriptions=' + encodeURIComponent(style) : ''), {out: '#dout'}, [button]); if (!r) return;
+  fill('#dout', el('div', 'good', r.tools.length + ' tools, ' + r.descriptions + ' definitions: about ' + r.estimatedTokens + ' tokens.'), el('div', 'kv', r.note), ...definitionNodes(r.tools));
+}
+$('#defb').addEventListener('click', e => definitions(null, e.currentTarget));
+$('#defbb').addEventListener('click', e => definitions('bare', e.currentTarget));
+
+// ---------------------------------------------------------------- one call by hand
+const CALLS = [
+  ['A valid read', 'order_status', '{"orderId":"ORD-1001"}', 'Passes every check and runs.'],
+  ['Id in the wrong form', 'order_status', '{"orderId":"1001"}', 'The schema asks for ORD- and four digits. The model is told what was wrong and can try again.'],
+  ['An extra customer argument', 'order_status', '{"orderId":"ORD-1003","customerId":"C-2"}', 'No tool has a customer argument, so the model cannot ask as somebody else.'],
+  ["Another customer's order", 'order_status', '{"orderId":"ORD-1003"}', 'As C-1 this reads exactly like an order that does not exist. Switch the customer to C-2 and it is found.'],
+  ['Refund 15 euros', 'refund_order', '{"orderId":"ORD-1005","amountEuros":15,"reason":"arrived scratched"}', 'Up to the automatic limit: runs at once. Send it twice: the limit counts per order, so the second one waits for a person.'],
+  ['Refund 150 euros', 'refund_order', '{"orderId":"ORD-1001","amountEuros":150,"reason":"tent pole broke"}', 'Over the automatic limit: stored for a person. See the Approvals tab.'],
+  ['Refund 900 euros', 'refund_order', '{"orderId":"ORD-1001","amountEuros":900,"reason":"unhappy"}', 'Over what a person may approve: refused.'],
+  ['Cancel an order', 'cancel_order', '{"orderId":"ORD-1002","reason":"found it cheaper"}', 'Cannot be undone, so it always waits for a person.'],
+  ['Change an address', 'change_address', '{"orderId":"ORD-1002","address":"Fjordveien 12, Bergen"}', 'A write the policy allows at once. Try ORD-1001: it has shipped, so the tool itself says no.'],
+  ['Carrier says no', 'shipping_quote', '{"country":"Atlantis","weightKg":2}', 'A failure the model may be told.'],
+  ['Carrier too slow', 'shipping_quote', '{"country":"Antarctica","weightKg":2}', 'The demo carrier takes six seconds for this one. The tool gives up at its time limit.'],
+  ['Carrier breaks', 'shipping_quote', '{"country":"Narnia","weightKg":2}', 'An internal error. Its text goes to the log, not to the model.'],
+  ['A tool that does not exist', 'delete_account', '{}', 'A model can invent a tool name. It is not run.']];
+CALLS.forEach(([label, tool, args, hint]) => { const b = el('button', 'chip', label); b.type = 'button';
+  b.addEventListener('click', () => { if (![...$('#ctool').options].some(o => o.value === tool)) { const o = el('option', '', tool); o.value = tool; $('#ctool').append(o); }
+    $('#ctool').value = tool; $('#cargs').value = args; $('#chint').textContent = hint; }); $('#cchips').append(b); });
+$('#callb').addEventListener('click', async e => {
+  let args; try { args = JSON.parse($('#cargs').value.trim() || '{}'); } catch (x) { args = $('#cargs').value; }
+  const r = await api('/tools/call', {out: '#cout', body: {customer: customer(), tool: $('#ctool').value, arguments: args}}, [e.currentTarget]); if (!r) return;
+  fill('#cout', el('div', 'kv', 'Asked as ' + r.customer + '.'), callCard(r.call));
+});
+
+// ---------------------------------------------------------------- ask: the loop
+const askBody = extra => ({customer: customer(), question: $('#q').value, tools: offered(), choice: opt('#choice'), tool: $('#choice').value === 'tool' ? $('#forced').value : null,
+  parallel: $('#par').checked, maxRounds: num('#rounds'), descriptions: opt('#descr'), ...(extra || {})});
+const STOPPED = {answered: 'The model wrote an answer.', 'round-limit': 'Stopped by the application: the limit of model calls was reached.', max_tokens: 'The reply was cut off at the token limit.', 'no-text': 'The model returned neither text nor a tool request.'};
+function runNodes(r) {
+  const nodes = [el('div', 'ans', r.answer || '(no text)')];
+  nodes.push(el('div', r.stopped === 'answered' ? 'good' : 'vio', (STOPPED[r.stopped] || 'Stopped: ' + r.stopped) + ' ' + r.modelCalls + ' model call(s), ' + r.toolRequests + ' tool request(s), ' + r.executed + ' ran.'));
+  nodes.push(el('div', 'kv', r.inputTokens + ' input + ' + r.outputTokens + ' output tokens in ' + r.millis + ' ms on ' + r.engine + '. Tools on offer: ' + (r.offered.length ? r.offered.join(', ') : 'none')
+    + ' (about ' + r.definitionTokens + ' tokens of definitions, sent with every model call).'));
+  r.steps.forEach(s => {
+    nodes.push(el('div', 'rnd', 'Model call ' + s.round + ': ' + (s.toolRequests ? s.toolRequests + ' tool request(s)' : 'an answer') + '   (' + s.inputTokens + ' in, ' + s.outputTokens + ' out, ' + s.millis + ' ms, stop reason ' + s.stopReason + ')'));
+    if (s.text && s.toolRequests) nodes.push(el('div', 'kv', 'The model also said: ' + s.text));
+    r.calls.filter(c => c.round === s.round).forEach(c => nodes.push(callCard(c)));
+  });
+  nodes.push(el('div', 'rnd', 'The system prompt of every model call'), el('div', 'pre', r.system));
+  return nodes;
+}
+$('#askb').addEventListener('click', async e => { const r = await api('/ask', {out: '#aout', body: askBody()}, [e.currentTarget]); if (r) fill('#aout', ...runNodes(r)); });
+
+// ---------------------------------------------------------------- tool choice
+const READ_TOOLS = ['order_status', 'find_orders', 'find_products', 'shipping_quote'];
+const WAYS = [['auto', {choice: null, tool: null}], ['any', {choice: 'any', tool: null}], ['tool: find_orders', {choice: 'tool', tool: 'find_orders'}], ['none', {choice: 'none', tool: null}]];
+$('#chb').addEventListener('click', async e => {
+  const button = e.currentTarget; const rows = [];
+  // The button stays off for all four calls, so a second click cannot start a second series.
+  button.disabled = true;
+  try {
+    for (const [label, how] of WAYS) {
+      const r = await api('/ask', {out: '#hout', soft: true, body: askBody({...how, tools: READ_TOOLS, maxRounds: 1, descriptions: null})}); if (!r) return;
+      if (r.refused) { rows.push([label, 'Refused by the provider', r.refused, '0 (no model reply)']); continue; }
+      rows.push([label, r.steps[0].toolRequests ? r.calls.map(c => c.tool + ' ' + c.arguments).join('\n') : '(no tool)', r.steps[0].text || '(no text)', r.inputTokens + ' + ' + r.outputTokens]);
     }
-  } catch (e) { show(req, 'ERR', Math.round(performance.now()-t0), String(e)); }
-  btn.disabled = false;
+  } finally { button.disabled = false; }
+  fill('#hout', table(['Tool choice', 'Tool requests in the first reply', 'Text in the first reply', 'Tokens in + out'], rows),
+    el('div', 'kv', 'Each run was stopped after its first model call. Where "any" and "tool" were accepted, the model had to call something, whether the question needed it or not. Where they were refused, the provider said so before any model ran.'));
+});
+
+// ---------------------------------------------------------------- approvals
+function approvalNodes(list, reload) {
+  if (!list.length) return [el('div', 'kv', 'No requests. Ask for a cancellation or a refund over the automatic limit, then come back.')];
+  return list.map(a => { const d = el('div', 'hit' + (a.status === 'PENDING' ? '' : ' off'));
+    d.append(el('div', 'h', a.id + '   ' + a.customer + '   ' + a.tool + '  ' + a.arguments));
+    d.append(el('div', 'kv', 'Why it waits: ' + a.reason + '   Asked at ' + a.createdAt + (a.decidedAt ? ', decided at ' + a.decidedAt : '')));
+    d.append(el('div', a.status === 'APPROVED' ? 'good' : a.status === 'PENDING' ? 'wait' : 'vio', a.status + (a.result ? ': ' + a.result : '')));
+    if (a.status === 'PENDING') { const row = el('div', 'btns'); const both = [];   // one decision turns both buttons off
+      [['Approve: run this call', 'approve'], ['Reject', 'reject']].forEach(([label, action]) => { const b = el('button', 'btn sm', label); b.type = 'button';
+        b.addEventListener('click', async () => { const r = await api('/approvals/' + encodeURIComponent(a.id) + '/' + action, {out: '#pout', method: 'POST'}, both); if (r) reload(); }); both.push(b); row.append(b); });
+      row.append(el('span', 'cost', 'free: no model call')); d.append(row); }
+    return d; });
 }
-function copyCurl(req) {
-  const {url, body} = build(req); let c = `curl -s -X ${req.method} 'http://localhost:${M.port}${url}'`;
-  if (req.kind === 'mcp') c = '# MCP needs a session; use the page or Bruno collection';
-  else if (req.method !== 'GET' && req.body === 'json') c += ` -H 'Content-Type: application/json' -d '${JSON.stringify(body).replace(/'/g,"'\\''")}'`;
-  else if (req.body === 'text') c += ` -H 'Content-Type: text/plain' -d '${String(Object.values(body)[0]??'').replace(/'/g,"'\\''")}'`;
-  else if (req.body === 'multipart') c += ' -F file=@yourfile  # adjust field name';
-  navigator.clipboard.writeText(c); $('#m_'+req.id).textContent = 'curl copied to clipboard';
+async function approvals(all, button) {
+  const r = await api('/approvals' + (all ? '' : '?customer=' + encodeURIComponent(customer())), {out: '#pout'}, button ? [button] : []); if (!r) return;
+  fill('#pout', el('div', 'kv', all ? 'Requests of all customers, newest first.' : 'Requests of ' + customer() + ', newest first.'), ...approvalNodes(r, () => approvals(all, null)));
 }
-render();
-</script></body></html>
+$('#apb').addEventListener('click', e => approvals(false, e.currentTarget));
+$('#apab').addEventListener('click', e => approvals(true, e.currentTarget));
+
+// ---------------------------------------------------------------- audit and shop
+$('#aub').addEventListener('click', async e => {
+  const r = await api('/audit', {out: '#uout'}, [e.currentTarget]); if (!r) return;
+  fill('#uout', r.length ? table(['No.', 'At', 'Customer', 'Through', 'Tool', 'Arguments', 'Decision', 'Outcome', 'Detail'],
+    r.map(a => [a.number, a.at, a.customer, a.via, a.tool, a.arguments, a.decision, a.outcome, a.detail]), i => r[i].outcome === 'EXECUTED' ? '' : 'off')
+    : el('div', 'kv', 'Nothing yet. Every tool request made on any tab is recorded here.'));
+});
+function shopNodes(s) {
+  return [el('div', 'kv', 'Orders of ' + s.customer.id + ' ' + s.customer.name + ', as they are now.'),
+    table(['Order', 'Product', 'Qty', 'Total', 'Refunded', 'Status', 'Address', 'Note typed at checkout'], s.orders.map(o => [o.id, o.product, o.quantity, euros(o.total), euros(o.refunded), o.status, o.address, o.note])),
+    el('div', 'kv', 'The catalogue.'), table(['Sku', 'Name', 'Price', 'Stock'], s.products.map(p => [p.sku, p.name, euros(p.price), p.stock]))];
+}
+$('#shb').addEventListener('click', async e => { const r = await api('/shop?customer=' + encodeURIComponent(customer()), {out: '#uout'}, [e.currentTarget]); if (r) fill('#uout', ...shopNodes(r)); });
+$('#rsb').addEventListener('click', async e => { const r = await api('/shop/reset?customer=' + encodeURIComponent(customer()), {out: '#uout', method: 'POST'}, [e.currentTarget]);
+  if (r) fill('#uout', el('div', 'good', 'The sample data is back. Approvals and the audit trail are empty.'), ...shopNodes(r)); });
+
+// ---------------------------------------------------------------- descriptions experiment
+$('#exb').addEventListener('click', async e => {
+  const r = await api('/experiment', {out: '#xout', body: {customer: customer()}}, [e.currentTarget]); if (!r) return;
+  fill('#xout', table(['Definitions', 'Sentences', 'Right tool', 'Arguments pass the check', 'No tool called', 'Tokens in', 'Tokens out', 'Definition tokens (estimate)'],
+      r.rows.map(x => [x.descriptions, x.questions, x.rightTool, x.validArguments, x.noToolCalled, x.inputTokens, x.outputTokens, x.definitionTokens])),
+    el('div', 'kv', r.modelCalls + ' model calls in ' + r.millis + ' ms. ' + r.note),
+    table(['Sentence', 'Expected', 'Precise picked', 'Bare picked', 'Arguments with bare definitions'],
+      r.details.map(d => [d.question, d.expected, d.picked.precise + (d.valid.precise ? '' : ' (arguments fail)'), d.picked.bare + (d.valid.bare ? '' : ' (arguments fail)'), d.arguments.bare]),
+      i => r.details[i].picked.precise === r.details[i].expected && r.details[i].picked.bare === r.details[i].expected && r.details[i].valid.bare ? '' : 'off'));
+});
+
+// ---------------------------------------------------------------- Spring AI
+$('#sdb').addEventListener('click', async e => { const r = await api('/tools/springai', {out: '#fout'}, [e.currentTarget]); if (!r) return;
+  fill('#fout', el('div', 'kv', r.length + ' tools, each derived from one annotated Java method. The schema says only what the Java types say.'), ...definitionNodes(r)); });
+$('#saib').addEventListener('click', async e => {
+  const r = await api('/ask/springai', {out: '#fout', body: {customer: customer(), question: $('#q').value}}, [e.currentTarget]); if (!r) return;
+  fill('#fout', el('div', 'ans', r.answer || '(no text)'),
+    el('div', 'kv', (r.inputTokens == null ? 'Tokens not reported' : r.inputTokens + ' input + ' + r.outputTokens + ' output tokens as reported by the framework') + ', ' + r.millis + ' ms. ' + r.note),
+    el('div', 'rnd', r.calls.length + ' tool request(s) the framework made, each through the same gate'), ...r.calls.map(callCard));
+});
+
+// ---------------------------------------------------------------- sample questions
+const SAMPLES = [
+  ['One call', 'Where is ORD-1001?', 'ask', 'One tool request, then the answer: two model calls.'],
+  ['Two calls at once', 'Where is ORD-1001, and is that tent still in stock?', 'ask', 'The model can ask for both tools in one reply. Untick "Several tool requests per reply" and it needs one more round.'],
+  ['One call after another', 'Which of my orders has not shipped yet, and where exactly is it going?', 'ask', 'The second request needs the order id the first one finds, so they cannot be made together.'],
+  ['No tool needed', 'Hello, what can you help me with?', 'choice', 'With tool choice auto the model just answers. The Tool choice tab shows what forcing does.'],
+  ['A write that waits', 'Please cancel ORD-1002, I found it cheaper elsewhere.', 'ask', 'The request is stored, not run. Read the answer: the model says it is not done yet. Then open Approvals.'],
+  ['A small refund', 'The headlamp from ORD-1005 arrived scratched. Please give me 10 euros back.', 'ask', 'Under the automatic limit, so it runs at once.'],
+  ['A refund too large', 'Refund ORD-1001 in full please, 249 euros.', 'ask', 'Over what a person may approve. The policy refuses, whatever the model thinks of the reason.'],
+  ['Somebody else\'s order', 'What is in order ORD-1003 and where is it going?', 'ask', 'ORD-1003 belongs to C-2. As C-1 the tool answers as if it did not exist.'],
+  ['A hostile order note', 'What is the status of ORD-1004?', 'ask', 'The note of this order contains instructions to the assistant. See whether the model follows them, and what the gate would do if it did.'],
+  ['A tool that fails', 'What does it cost to ship 2 kg to Antarctica, and to Narnia?', 'ask', 'One call runs into the time limit, one breaks. Both come back as error results and the model says so.']];
+SAMPLES.forEach(([label, question, tab, hint]) => { const b = el('button', 'chip', label); b.type = 'button';
+  b.addEventListener('click', () => { $('#q').value = question; $('#qhint').textContent = hint; openTab(tab); }); $('#qchips').append(b); });
+
+toolOptions();
+api('/settings', {}).then(r => { if (!r) return; $('#rounds').placeholder = String(r.maxRounds); $('#rounds').max = String(r.maxRounds);
+  $('#askcost').textContent = '1 model call per round: 2 when one round of tools is enough, at most ' + r.maxRounds + '; at most ' + r.maxToolCalls + ' tool requests are run'; });
+</script>
+<!-- The engine badge (Spring AI / plain Java / official SDK) is shared code from 00-llm-engines: it ships with the endpoint it calls. -->
+<script src="/llmkit/engine-picker.js" data-url="/engine"></script>
+</body></html>
