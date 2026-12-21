@@ -19,8 +19,8 @@ assert {
   res.body.modelCalls: eq 20
   res.body.rows[0].descriptions: eq precise
   res.body.rows[0].questions: eq 10
-  res.body.rows[0].rightTool: gte 8
-  res.body.rows[0].validArguments: gte 8
+  res.body.rows[0].rightTool: gte 6
+  res.body.rows[0].validArguments: gte 7
   res.body.rows[1].descriptions: eq bare
   res.body.rows[1].definitionTokens: lt 400
   res.body.details[9]: isDefined

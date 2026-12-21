@@ -31,6 +31,7 @@ app:
     refund-approval-limit: 200         # euros per order a person may approve; above this the request is refused
     approval-minutes: 15               # a request nobody decided expires
     max-pending-approvals: 50          # so a model in a loop cannot fill the queue
+    max-pending-per-customer: 5   # and of those, at most this many for one customer
     audit-size: 200                    # the newest entries kept in memory
 lab:
   security:

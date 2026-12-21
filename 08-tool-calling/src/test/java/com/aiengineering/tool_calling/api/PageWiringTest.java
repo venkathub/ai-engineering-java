@@ -120,7 +120,9 @@ class PageWiringTest {
                 .contains("const askBody = extra => ({customer: customer(), question: $('#q').value, tools: offered(), choice: opt('#choice'), tool: $('#choice').value === 'tool' ? $('#forced').value : null,")
                 .contains("parallel: $('#par').checked, maxRounds: num('#rounds'), descriptions: opt('#descr'), ...(extra || {})});")
                 .contains("api('/ask', {out: '#aout', body: askBody()}")
-                .contains("soft: true, body: askBody({...how, tools: null, maxRounds: 1, descriptions: null})")
+                .contains("soft: true, body: askBody({...how, tools: READ_TOOLS, maxRounds: 1, descriptions: null})")
+                .as("a forced choice can make the model call any tool on offer, so that tab offers only the ones that read")
+                .contains("const READ_TOOLS = ['order_status', 'find_orders', 'find_products', 'shipping_quote'];")
                 .contains("if (r.refused) { rows.push([label, 'Refused by the provider', r.refused, '0 (no model reply)']); continue; }")
                 .contains("button.disabled = true;").contains("} finally { button.disabled = false; }");
         assertThat(js).as("a call by hand: the arguments go as JSON, or as the text typed when that is not JSON, so the server's check can be seen")

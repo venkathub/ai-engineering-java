@@ -49,7 +49,7 @@ public class AnnotatedShopTools {
 
     @Tool(name = "refund_order", description = "Refunds part or all of what was paid for one order. Small amounts at once, larger ones after a person approves, very large ones are refused.")
     public String refundOrder(@ToolParam(description = "The order id, in the form ORD-1001.") String orderId,
-                              @ToolParam(description = "The amount in euros, as a number.") double amountEuros,
+                              @ToolParam(description = "The amount in euros, as a number.") Double amountEuros,
                               @ToolParam(description = "Why the refund is given.") String reason, ToolContext context) {
         return call(context, "refund_order", JSON.createObjectNode().put("orderId", orderId).put("amountEuros", amountEuros).put("reason", reason));
     }

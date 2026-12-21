@@ -191,6 +191,9 @@ public final class AnthropicSdk {
         } catch (AnthropicException e) {
             obs.error(e);
             throw new LlmHttpException(0, "Anthropic SDK call failed: " + scrub(e.getMessage()), e);
+        } catch (RuntimeException e) {   // a missing key, a request that could not be built: the trace must show the failure too
+            obs.error(e);
+            throw e;
         } finally {
             obs.stop();
         }

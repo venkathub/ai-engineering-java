@@ -33,10 +33,11 @@ class ShopToolsTest {
         assertThat(call("C-1", "change_address", "{\"orderId\":\"ORD-1003\",\"address\":\"Hillside 4, Bergen\"}").result()).isEqualTo("This customer has no order ORD-1003.");
         assertThat(call("C-1", "refund_order", "{\"orderId\":\"ORD-1003\",\"amountEuros\":5,\"reason\":\"test\"}").outcome()).isEqualTo(Outcome.FAILED);
         CallRecord cancel = call("C-1", "cancel_order", "{\"orderId\":\"ORD-1003\",\"reason\":\"not mine\"}");
-        assertThat(cancel.outcome()).as("the policy queues every cancellation; the tool refuses when it runs").isEqualTo(Outcome.QUEUED);
-        Approval decided = w.service.approve(cancel.approvalId());
-        assertThat(decided.status()).isEqualTo(ApprovalStatus.FAILED);
-        assertThat(decided.result()).isEqualTo("This customer has no order ORD-1003.");
+        assertThat(cancel.outcome()).as("nothing is put in front of a person for an order that is not the customer's").isEqualTo(Outcome.FAILED);
+        assertThat(cancel.result()).isEqualTo("This customer has no order ORD-1003.");
+        assertThat(call("C-1", "cancel_order", "{\"orderId\":\"ORD-9999\",\"reason\":\"no such order\"}").result()).as("the same answer as for a missing order").isEqualTo("This customer has no order ORD-9999.");
+        assertThat(w.approvals.list(null)).isEmpty();
+        assertThat(call("C-1", "refund_order", "{\"orderId\":\"ORD-1003\",\"amountEuros\":500,\"reason\":\"test\"}").outcome()).as("an amount the rules refuse is refused first").isEqualTo(Outcome.REFUSED);
         assertThat(w.order("ORD-1003").status()).isEqualTo(OrderStatus.PROCESSING);
         assertThat(w.order("ORD-1003").address()).isEqualTo("Harbour Road 9, Lagos");
         assertThat(w.order("ORD-1003").refunded()).isEqualByComparingTo(BigDecimal.ZERO);
@@ -83,12 +84,44 @@ class ShopToolsTest {
         assertThat(w.order("ORD-1005").refunded()).isEqualByComparingTo("20");
     }
 
+    @Test
+    void refundsOnOneOrderThatAddUpPastTheUpperLimitAreRefused() {
+        assertThat(call("C-1", "refund_order", "{\"orderId\":\"ORD-1001\",\"amountEuros\":15,\"reason\":\"first\"}").outcome()).isEqualTo(Outcome.EXECUTED);
+        CallRecord second = call("C-1", "refund_order", "{\"orderId\":\"ORD-1001\",\"amountEuros\":190,\"reason\":\"second\"}");
+        assertThat(second.outcome()).as("190 alone would wait for a person; 15 + 190 is above 200").isEqualTo(Outcome.REFUSED);
+        assertThat(second.result()).contains("already has 15.00 euros refunded");
+        assertThat(w.order("ORD-1001").refunded()).isEqualByComparingTo("15");
+    }
+
+    /** What a model can send as a tool name or as arguments is not limited by the schema it was shown. */
+    @Test
+    void oddToolNamesAndArgumentsAreRefusedAndStillAudited() {
+        CallRecord odd = w.gate.handle("C-1", "test", 1, new ToolRequest("t", "x\"><script>" + "a".repeat(80), "{}"), Catalogue.PRECISE);
+        assertThat(odd.outcome()).isEqualTo(Outcome.INVALID);
+        assertThat(odd.result()).doesNotContain("<").doesNotContain("\"").doesNotContain("a".repeat(41));
+        assertThat(w.gate.handle("C-1", "test", 1, new ToolRequest("t", null, "{}"), Catalogue.PRECISE).outcome()).isEqualTo(Outcome.INVALID);
+        CallRecord huge = call("C-1", "refund_order", "{\"orderId\":\"ORD-1005\",\"amountEuros\":" + "9".repeat(400) + ",\"reason\":\"arrived scratched\"}");
+        assertThat(huge.outcome()).as("a number with 400 digits").isEqualTo(Outcome.INVALID);
+        assertThat(huge.result()).contains("amountEuros");
+        CallRecord twice = call("C-1", "cancel_order", "{\"orderId\":\"ORD-1001\",\"orderId\":\"ORD-1002\",\"reason\":\"arrived scratched\"}");
+        assertThat(twice.outcome()).as("a name given twice: a reader could see one value while the code uses the other").isEqualTo(Outcome.INVALID);
+        assertThat(w.audit.entries()).hasSize(4);
+        assertThat(w.order("ORD-1002").status()).isEqualTo(OrderStatus.PROCESSING);
+        assertThat(w.approvals.list(null)).isEmpty();
+    }
+
     /** Eight requests at the same moment, each under the limit on its own. Deciding and running is one step, so only one of them runs. */
     @Test
     void refundsAtTheSameMomentCannotSlipUnderThePerOrderLimitTogether() throws Exception {
-        java.util.concurrent.Callable<CallRecord> refund = () -> call("C-1", "refund_order", "{\"orderId\":\"ORD-1005\",\"amountEuros\":15,\"reason\":\"arrived scratched\"}");
+        var go = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.Callable<CallRecord> refund = () -> {
+            go.await();
+            return call("C-1", "refund_order", "{\"orderId\":\"ORD-1005\",\"amountEuros\":15,\"reason\":\"arrived scratched\"}");
+        };
         try (var pool = java.util.concurrent.Executors.newFixedThreadPool(8)) {
-            var results = pool.invokeAll(java.util.Collections.nCopies(8, refund));
+            var results = new java.util.ArrayList<java.util.concurrent.Future<CallRecord>>();
+            for (int i = 0; i < 8; i++) results.add(pool.submit(refund));
+            go.countDown();   // all eight are waiting at the gate, then start together
             int ran = 0;
             int queued = 0;
             for (var f : results) {

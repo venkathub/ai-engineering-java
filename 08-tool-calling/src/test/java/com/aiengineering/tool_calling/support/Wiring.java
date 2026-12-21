@@ -29,13 +29,13 @@ public class Wiring {
     public final FakeFramework framework = new FakeFramework();
     /** Replace to make the carrier slow or broken. */
     public Carrier carrier = new DemoCarrier();
-    public final ToolDefaults defaults = new ToolDefaults(3, 4, 300, 600, new BigDecimal("20"), new BigDecimal("200"), 15, 3, 20);
+    public final ToolDefaults defaults = new ToolDefaults(3, 4, 300, 600, new BigDecimal("20"), new BigDecimal("200"), 15, 3, 3, 20);
     public final ShopTools tools = new ShopTools(shop, (country, kg) -> carrier.quote(country, kg), defaults);
     public final ToolRunner runner = new ToolRunner(tools);
     public final ArgumentCheck check = new ArgumentCheck();
     public final ToolPolicy policy = new ToolPolicy(shop, defaults);
     public final AuditTrail audit = new AuditTrail(20, clock);
-    public final ApprovalQueue approvals = new ApprovalQueue(15, 3, clock);
+    public final ApprovalQueue approvals = new ApprovalQueue(15, 3, 3, clock);
     public final Gatekeeper gate = new Gatekeeper(check, policy, runner, approvals, audit);
     public final ModelTurn turn = new ModelTurn(model);
     public final ToolLoop loop = new ToolLoop(turn, gate, defaults);

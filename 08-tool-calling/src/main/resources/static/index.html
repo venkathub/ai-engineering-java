@@ -74,7 +74,7 @@
       <section data-p="choice" role="tabpanel" hidden>
         <div class="why"><b>Who decides whether a tool is called?</b> By default the model (<b>auto</b>). The application can also force some tool (<b>any</b>), force one named tool (<b>tool</b>), or forbid tools (<b>none</b>). Forcing shows the risk of taking the decision away from the model: a forced model calls a tool even when the question does not need one. <b>Not every model accepts forcing.</b> Claude Sonnet 5.5, this lab's default, and Claude Opus 5.5 accept only auto and none: with any or tool the provider answers with an error, and the table shows that error. Anthropic's advice for those models is auto, a strict schema, and a prompt that says when the tool applies. To see forcing work, start the app with an older model, for example <code>ANTHROPIC_MODEL=claude-haiku-4-5</code>. The button asks the question above four times and stops each run after the first model call, so only that first decision is shown.</div>
         <div class="btns"><button class="btn primary" id="chb" type="button">Ask the question four ways</button><span class="cost">up to 4 model calls, one after another; a refused choice costs nothing</span></div>
-        <div class="kv">Good question for this tab: "Hello, what can you help me with?" A read tool may run when the model asks for one.</div>
+        <div class="kv">Good question for this tab: "Hello, what can you help me with?" Only the four tools that read are on offer here, so a forced call cannot change anything.</div>
         <div id="hout"></div>
       </section>
 
@@ -242,6 +242,7 @@ function runNodes(r) {
 $('#askb').addEventListener('click', async e => { const r = await api('/ask', {out: '#aout', body: askBody()}, [e.currentTarget]); if (r) fill('#aout', ...runNodes(r)); });
 
 // ---------------------------------------------------------------- tool choice
+const READ_TOOLS = ['order_status', 'find_orders', 'find_products', 'shipping_quote'];
 const WAYS = [['auto', {choice: null, tool: null}], ['any', {choice: 'any', tool: null}], ['tool: find_orders', {choice: 'tool', tool: 'find_orders'}], ['none', {choice: 'none', tool: null}]];
 $('#chb').addEventListener('click', async e => {
   const button = e.currentTarget; const rows = [];
@@ -249,7 +250,7 @@ $('#chb').addEventListener('click', async e => {
   button.disabled = true;
   try {
     for (const [label, how] of WAYS) {
-      const r = await api('/ask', {out: '#hout', soft: true, body: askBody({...how, tools: null, maxRounds: 1, descriptions: null})}); if (!r) return;
+      const r = await api('/ask', {out: '#hout', soft: true, body: askBody({...how, tools: READ_TOOLS, maxRounds: 1, descriptions: null})}); if (!r) return;
       if (r.refused) { rows.push([label, 'Refused by the provider', r.refused, '0 (no model reply)']); continue; }
       rows.push([label, r.steps[0].toolRequests ? r.calls.map(c => c.tool + ' ' + c.arguments).join('\n') : '(no tool)', r.steps[0].text || '(no text)', r.inputTokens + ' + ' + r.outputTokens]);
     }
@@ -265,9 +266,9 @@ function approvalNodes(list, reload) {
     d.append(el('div', 'h', a.id + '   ' + a.customer + '   ' + a.tool + '  ' + a.arguments));
     d.append(el('div', 'kv', 'Why it waits: ' + a.reason + '   Asked at ' + a.createdAt + (a.decidedAt ? ', decided at ' + a.decidedAt : '')));
     d.append(el('div', a.status === 'APPROVED' ? 'good' : a.status === 'PENDING' ? 'wait' : 'vio', a.status + (a.result ? ': ' + a.result : '')));
-    if (a.status === 'PENDING') { const row = el('div', 'btns');
+    if (a.status === 'PENDING') { const row = el('div', 'btns'); const both = [];   // one decision turns both buttons off
       [['Approve: run this call', 'approve'], ['Reject', 'reject']].forEach(([label, action]) => { const b = el('button', 'btn sm', label); b.type = 'button';
-        b.addEventListener('click', async () => { const r = await api('/approvals/' + encodeURIComponent(a.id) + '/' + action, {out: '#pout', method: 'POST'}, [b]); if (r) reload(); }); row.append(b); });
+        b.addEventListener('click', async () => { const r = await api('/approvals/' + encodeURIComponent(a.id) + '/' + action, {out: '#pout', method: 'POST'}, both); if (r) reload(); }); both.push(b); row.append(b); });
       row.append(el('span', 'cost', 'free: no model call')); d.append(row); }
     return d; });
 }

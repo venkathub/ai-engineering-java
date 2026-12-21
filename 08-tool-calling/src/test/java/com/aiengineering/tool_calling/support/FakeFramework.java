@@ -15,7 +15,7 @@ public class FakeFramework implements FrameworkTools {
     public int maxTokens;
 
     @Override
-    public Reply ask(String system, String question, int maxTokens, ToolGate gate) {
+    public Reply ask(String system, String question, int maxTokens, int maxModelCalls, ToolGate gate) {
         this.system = system;
         this.maxTokens = maxTokens;
         for (String[] r : requests) outputs.add(gate.call(r[0], r[1]));

@@ -81,8 +81,9 @@ class ToolServiceTest {
     void theFrameworksLoopCannotRunMoreToolsThanTheLimit() {
         for (int i = 0; i < 6; i++) w.framework.requests.add(new String[]{"find_orders", "{}"});
         FrameworkRun run = w.service.askWithFramework("C-1", "What did I buy?");
-        assertThat(run.calls()).hasSize(4);
-        assertThat(w.service.audit()).hasSize(4);
+        assertThat(run.calls()).as("the two that were not run are listed and audited too").hasSize(6);
+        assertThat(run.calls()).extracting(CallRecord::outcome).containsExactly(Outcome.EXECUTED, Outcome.EXECUTED, Outcome.EXECUTED, Outcome.EXECUTED, Outcome.SKIPPED, Outcome.SKIPPED);
+        assertThat(w.service.audit()).hasSize(6);
         assertThat(w.framework.outputs).hasSize(6);
         assertThat(w.framework.outputs.get(4).error()).isTrue();
         assertThat(w.framework.outputs.get(5).content()).contains("already made 4 tool calls");
@@ -141,6 +142,15 @@ class ToolServiceTest {
     }
 
     @Test
+    void aResetForAnUnknownCustomerChangesNothing() {
+        w.service.direct("C-1", "change_address", "{\"orderId\":\"ORD-1002\",\"address\":\"Fjordveien 12, Bergen\"}");
+        assertThatThrownBy(() -> w.service.reset("C-9")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no customer C-9");
+        assertThatThrownBy(() -> w.service.reset("bogus")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(w.order("ORD-1002").address()).isEqualTo("Fjordveien 12, Bergen");
+        assertThat(w.service.audit()).hasSize(1);
+    }
+
+    @Test
     void resetBringsBackTheSampleAndEmptiesTheQueueAndTheTrail() {
         w.service.direct("C-1", "change_address", "{\"orderId\":\"ORD-1002\",\"address\":\"Fjordveien 12, Bergen\"}");
         w.service.direct("C-1", "cancel_order", "{\"orderId\":\"ORD-1002\",\"reason\":\"moved away\"}");
@@ -157,13 +167,13 @@ class ToolServiceTest {
     void aWrongSettingStopsTheAppWithAMessageThatNamesTheProperty() {
         BigDecimal a = new BigDecimal("20");
         BigDecimal b = new BigDecimal("200");
-        assertThatThrownBy(() -> new ToolDefaults(0, 8, 2000, 600, a, b, 15, 50, 200)).hasMessageContaining("app.tools.max-rounds");
-        assertThatThrownBy(() -> new ToolDefaults(5, 99, 2000, 600, a, b, 15, 50, 200)).hasMessageContaining("app.tools.max-tool-calls");
-        assertThatThrownBy(() -> new ToolDefaults(5, 8, 5, 600, a, b, 15, 50, 200)).hasMessageContaining("app.tools.tool-timeout-ms");
-        assertThatThrownBy(() -> new ToolDefaults(5, 8, 2000, 5, a, b, 15, 50, 200)).hasMessageContaining("app.tools.max-answer-tokens");
-        assertThatThrownBy(() -> new ToolDefaults(5, 8, 2000, 600, b, a, 15, 50, 200)).hasMessageContaining("app.tools.refund-approval-limit");
-        assertThatThrownBy(() -> new ToolDefaults(5, 8, 2000, 600, a, b, 0, 50, 200)).hasMessageContaining("app.tools.approval-minutes");
-        assertThatThrownBy(() -> new ToolDefaults(5, 8, 2000, 600, a, b, 15, 0, 200)).hasMessageContaining("app.tools.max-pending-approvals");
-        assertThatThrownBy(() -> new ToolDefaults(5, 8, 2000, 600, a, b, 15, 50, 1)).hasMessageContaining("app.tools.audit-size");
+        assertThatThrownBy(() -> new ToolDefaults(0, 8, 2000, 600, a, b, 15, 50, 1, 200)).hasMessageContaining("app.tools.max-rounds");
+        assertThatThrownBy(() -> new ToolDefaults(5, 99, 2000, 600, a, b, 15, 50, 1, 200)).hasMessageContaining("app.tools.max-tool-calls");
+        assertThatThrownBy(() -> new ToolDefaults(5, 8, 5, 600, a, b, 15, 50, 1, 200)).hasMessageContaining("app.tools.tool-timeout-ms");
+        assertThatThrownBy(() -> new ToolDefaults(5, 8, 2000, 5, a, b, 15, 50, 1, 200)).hasMessageContaining("app.tools.max-answer-tokens");
+        assertThatThrownBy(() -> new ToolDefaults(5, 8, 2000, 600, b, a, 15, 50, 1, 200)).hasMessageContaining("app.tools.refund-approval-limit");
+        assertThatThrownBy(() -> new ToolDefaults(5, 8, 2000, 600, a, b, 0, 50, 1, 200)).hasMessageContaining("app.tools.approval-minutes");
+        assertThatThrownBy(() -> new ToolDefaults(5, 8, 2000, 600, a, b, 15, 0, 1, 200)).hasMessageContaining("app.tools.max-pending-approvals");
+        assertThatThrownBy(() -> new ToolDefaults(5, 8, 2000, 600, a, b, 15, 50, 1, 1)).hasMessageContaining("app.tools.audit-size");
     }
 }

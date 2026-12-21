@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
+import java.util.Map;
+import java.util.TreeMap;
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,7 +26,8 @@ import tools.jackson.databind.json.JsonMapper;
 public final class Arguments {
     private Arguments() {}
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** A name given twice is refused: one reader could see the first value while the code uses the last. */
+    private static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     public static final int MAX_LENGTH = 2_000;
 
     /** The arguments as a JSON object; null when the text is not one. */
@@ -35,6 +39,20 @@ public final class Arguments {
         } catch (JacksonException notJson) {
             return null;
         }
+    }
+
+    /**
+     * What a call would do, as one text: the names in order, the free-text {@code reason} left out. Two requests with the same
+     * identity ask for the same thing, however the JSON was spaced or ordered.
+     */
+    public static String identity(String arguments) {
+        JsonNode node = parse(arguments);
+        if (node == null) return arguments == null ? "" : arguments;
+        Map<String, String> sorted = new TreeMap<>();
+        for (String name : node.propertyNames()) {
+            if (!"reason".equals(name)) sorted.put(name, node.get(name).toString());
+        }
+        return sorted.toString();
     }
 
     /** Null when the arguments fit the schema; otherwise every problem in one sentence. */
@@ -79,7 +97,12 @@ public final class Arguments {
             case "number", "integer" -> {
                 if (!value.isNumber()) return "must be a number, not text";
                 if ("integer".equals(type) && !value.isIntegralNumber()) return "must be a whole number";
-                double number = value.asDouble();
+                double number;
+                try {
+                    number = value.asDouble();
+                } catch (RuntimeException tooLarge) {   // a whole number with hundreds of digits does not fit a double
+                    return "must be a finite number";
+                }
                 if (Double.isNaN(number) || Double.isInfinite(number)) return "must be a finite number";
                 if (rule.has("minimum") && number < rule.get("minimum").asDouble()) return "must be at least " + rule.get("minimum").asString();
                 if (rule.has("maximum") && number > rule.get("maximum").asDouble()) return "must be at most " + rule.get("maximum").asString();

@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
  * property names and Spring AI's auto-configuration fit together. Claude is a small HTTP server in this test that records every request
  * and answers from a script: no key, no network. That is also the only place where Spring AI's own tool loop really runs.
  */
-@SpringBootTest(properties = "spring.ai.anthropic.api-key=test-key")
+@SpringBootTest(properties = {"spring.ai.anthropic.api-key=test-key", "lab.anthropic.api-key=test-key", "app.llm.engine=springai"})
 class ApplicationStartsTest {
     static final JsonMapper JSON = new JsonMapper();
     static final List<String> BODIES = new ArrayList<>();
@@ -79,6 +79,8 @@ class ApplicationStartsTest {
     @DynamicPropertySource
     static void claude(DynamicPropertyRegistry r) {
         r.add("spring.ai.anthropic.base-url", () -> "http://127.0.0.1:" + CLAUDE.getAddress().getPort());
+        // The plain and SDK engines have their own address. Whatever engine the environment names, no test call may reach the real API.
+        r.add("lab.anthropic.base-url", () -> "http://127.0.0.1:" + CLAUDE.getAddress().getPort());
     }
 
     @AfterAll
@@ -155,6 +157,27 @@ class ApplicationStartsTest {
         assertThat(messages.path(1).path("content").toString()).contains("\"tool_use\"").contains("toolu_1");
         assertThat(messages.path(2).path("role").asString()).as("results go back as a user message").isEqualTo("user");
         assertThat(messages.path(2).path("content").toString()).contains("\"tool_result\"").contains("toolu_1").contains("status SHIPPED").contains("<tool_result tool=");
+    }
+
+    /** Spring AI's loop has no limit of its own. A model that never stops asking is stopped after max-rounds model calls. */
+    @Test
+    void springAisLoopIsStoppedWhenTheModelNeverStopsAsking() {
+        for (int i = 0; i < 12; i++) REPLIES.add(asks("toolu_" + i, "find_orders", "{}"));
+        FrameworkRun run = service.askWithFramework("C-1", "What did I buy?");
+        assertThat(BODIES).as("max-rounds is 5").hasSize(5);
+        assertThat(run.calls()).as("four rounds of tools ran; the fifth request was not run").hasSize(4);
+        assertThat(run.answer()).startsWith("Stopped without a final answer");
+    }
+
+    /** A Java double cannot be missing; the Double it is declared as can, and then the gate says so. */
+    @Test
+    void anArgumentTheModelLeftOutReachesTheGateOnTheSpringAiPath() {
+        REPLIES.add(asks("toolu_1", "refund_order", "{\"orderId\":\"ORD-1005\",\"reason\":\"scratched\"}"));
+        REPLIES.add(text("I need the amount."));
+        FrameworkRun run = service.askWithFramework("C-1", "Refund the headlamp.");
+        assertThat(run.calls()).extracting(CallRecord::outcome).containsExactly(Outcome.INVALID);
+        assertThat(run.calls().get(0).result()).contains("amountEuros is missing");
+        assertThat(service.audit()).hasSize(1);
     }
 
     @Test

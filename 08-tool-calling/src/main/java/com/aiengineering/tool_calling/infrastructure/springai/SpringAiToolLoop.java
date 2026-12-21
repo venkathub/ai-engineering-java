@@ -8,6 +8,8 @@ import com.aiengineering.tool_calling.domain.rule.Catalogue;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
@@ -22,8 +24,8 @@ import org.springframework.stereotype.Component;
  *       runs each tool the model asks for, sends the results and repeats until the model answers. This is the loop of
  *       {@code ToolLoop}, inside the framework.</li>
  *   <li><b>What you gain</b>: a few lines instead of a loop, and definitions that cannot drift from the code.</li>
- *   <li><b>What you give up</b>: the steps in between are not visible to the caller, there is no round or call limit of your own
- *       here, and the schema is only as strict as the Java types.</li>
+ *   <li><b>What you give up</b>: the steps in between are not visible to the caller, the schema is only as strict as the Java
+ *       types, and the loop has no limit unless you add one, as the advisor below does.</li>
  *   <li><b>What must not be given up</b>: the checks. They are in the gate the tools call, so they apply here too.</li>
  * </ul>
  */
@@ -36,9 +38,17 @@ public class SpringAiToolLoop implements FrameworkTools {
     }
 
     @Override
-    public Reply ask(String system, String question, int maxTokens, ToolGate gate) {
+    public Reply ask(String system, String question, int maxTokens, int maxModelCalls, ToolGate gate) {
+        // Spring AI's loop has no limit of its own: it asks the model again for as long as the model asks for tools. This advisor
+        // is that loop with one rule added: after maxModelCalls - 1 rounds of tools, the next tool request is not run and the
+        // reply is returned as it is.
+        AtomicInteger toolRounds = new AtomicInteger();
+        ToolCallingAdvisor loop = ToolCallingAdvisor.builder()
+                .toolExecutionEligibilityChecker(reply -> reply != null && reply.hasToolCalls() && toolRounds.incrementAndGet() < maxModelCalls)
+                .build();
         ChatResponse response = clients.getObject().build().prompt().system(system).user(question)
                 .options(ToolCallingChatOptions.builder().maxTokens(maxTokens))
+                .advisors(loop)
                 .tools(new AnnotatedShopTools()).toolContext(Map.of(AnnotatedShopTools.GATE, gate))
                 .call().chatResponse();
         String answer = response == null || response.getResult() == null || response.getResult().getOutput() == null ? "" : response.getResult().getOutput().getText();

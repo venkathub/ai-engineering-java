@@ -84,7 +84,7 @@ public class ToolLoop {
             List<ToolAnswer> answers = new ArrayList<>();
             for (ToolRequest request : reply.calls()) {
                 CallRecord record = calls.size() >= defaults.maxToolCalls()
-                        ? skipped(round, request)
+                        ? gate.skipped(customer, "loop", round, request, defaults.maxToolCalls())
                         : gate.handle(customer, "loop", round, request, offered);
                 calls.add(record);
                 answers.add(new ToolAnswer(request.id(), request.name(), Prompts.fence(request.name(), record.result()), record.error()));
@@ -99,11 +99,6 @@ public class ToolLoop {
         int executed = (int) calls.stream().filter(c -> c.outcome() == Outcome.EXECUTED).count();
         return new ToolRun(customer, question, answer, stopped, steps.size(), steps.size(), calls.size(), executed, in, out, (System.nanoTime() - start) / 1_000_000,
                 model.engine(), offered.stream().map(ToolDef::name).toList(), definitionTokens(offered), steps, calls, system);
-    }
-
-    private CallRecord skipped(int round, ToolRequest request) {
-        return new CallRecord(round, request.id(), request.name(), request.arguments(), null, null, null, Outcome.SKIPPED,
-                "Not run: this question already made " + defaults.maxToolCalls() + " tool calls, which is the limit. Answer with what you have.", true, 0, null);
     }
 
     public static int definitionTokens(List<ToolDef> tools) {

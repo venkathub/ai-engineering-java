@@ -22,6 +22,7 @@ import com.aiengineering.tool_calling.domain.rule.Inputs;
 import com.aiengineering.tool_calling.domain.rule.Prompts;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
 
 /**
@@ -42,6 +43,7 @@ public class ToolService {
     private final Shop shop;
     private final ModelTurn model;
     private final ToolDefaults defaults;
+    private final AtomicBoolean experimentRunning = new AtomicBoolean();
 
     public ToolService(ToolLoop loop, Gatekeeper gate, ApprovalQueue approvals, AuditTrail audit, DescriptionExperiment experiment, FrameworkTools framework, Shop shop,
                        ModelTurn model, ToolDefaults defaults) {
@@ -91,16 +93,21 @@ public class ToolService {
         String asked = Inputs.question(question);
         List<CallRecord> calls = new ArrayList<>();
         long start = System.nanoTime();
-        FrameworkTools.Reply reply = framework.ask(Prompts.SYSTEM, asked, defaults.maxAnswerTokens(), (name, arguments) -> {
+        FrameworkTools.Reply reply = framework.ask(Prompts.SYSTEM, asked, defaults.maxAnswerTokens(), defaults.maxRounds(), (name, arguments) -> {
             // The framework decides how often it asks the model. The number of tool requests that are run is this module's to limit.
             if (calls.size() >= defaults.maxToolCalls()) {
-                return ToolOutput.failed("Not run: this question already made " + defaults.maxToolCalls() + " tool calls, which is the limit. Answer with what you have.");
+                CallRecord skipped = gate.skipped(who, "springai", calls.size() + 1, new ToolRequest("springai-" + (calls.size() + 1), name, arguments), defaults.maxToolCalls());
+                calls.add(skipped);
+                return ToolOutput.failed(skipped.result());
             }
             CallRecord record = gate.handle(who, "springai", calls.size() + 1, new ToolRequest("springai-" + (calls.size() + 1), name, arguments), Catalogue.PRECISE);
             calls.add(record);
             return new ToolOutput(Prompts.fence(name, record.result()), record.error());
         });
-        return new FrameworkRun(who, asked, reply.answer(), calls, reply.inputTokens(), reply.outputTokens(), (System.nanoTime() - start) / 1_000_000, framework.derived(),
+        String answer = reply.answer() == null || reply.answer().isBlank()
+                ? "Stopped without a final answer: the limit of " + defaults.maxRounds() + " model calls was reached. What was done is listed in the tool calls."
+                : reply.answer();
+        return new FrameworkRun(who, asked, answer, calls, reply.inputTokens(), reply.outputTokens(), (System.nanoTime() - start) / 1_000_000, framework.derived(),
                 "Spring AI made the model calls through its own ChatClient, so they do not follow the engine switch, and it does not report how many there were.");
     }
 
@@ -109,7 +116,8 @@ public class ToolService {
     }
 
     public Approval approve(String id) {
-        return approvals.approve(Inputs.approvalId(id), gate::runApproved);
+        String approval = Inputs.approvalId(id);
+        return gate.oneWriteAtATime(() -> approvals.approve(approval, gate::runApproved));
     }
 
     public Approval reject(String id) {
@@ -130,19 +138,28 @@ public class ToolService {
 
     /** The sample data again, with an empty approval queue and audit trail, so a walk through the lab can be repeated. */
     public ShopView reset(String customer) {
+        String who = known(customer == null || customer.isBlank() ? "C-1" : customer);   // checked first: a bad request must not wipe anything
         shop.reset();
         approvals.reset();
         audit.reset();
-        return shop(customer == null || customer.isBlank() ? "C-1" : customer);
+        return shop(who);
     }
 
     public Experiment experiment(String customer) {
-        return experiment.run(known(customer));
+        String who = known(customer);
+        if (!experimentRunning.compareAndSet(false, true)) {
+            throw new IllegalArgumentException("An experiment is already running. It makes 20 model calls; wait for it to finish.");
+        }
+        try {
+            return experiment.run(who);
+        } finally {
+            experimentRunning.set(false);
+        }
     }
 
     public Settings settings() {
         return new Settings(defaults.maxRounds(), defaults.maxToolCalls(), defaults.toolTimeoutMillis(), defaults.maxAnswerTokens(), defaults.refundAutoLimit(),
-                defaults.refundApprovalLimit(), defaults.approvalMinutes(), defaults.maxPendingApprovals(), defaults.auditSize(), model.engine());
+                defaults.refundApprovalLimit(), defaults.approvalMinutes(), defaults.maxPendingApprovals(), defaults.maxPendingPerCustomer(), defaults.auditSize(), model.engine());
     }
 
     private String known(String customer) {

@@ -34,6 +34,37 @@ class ArgumentsTest {
     }
 
     @Test
+    void everyOrderToolPinsTheFormOfTheOrderIdAndFreeTextHasALength() {
+        for (String tool : new String[]{"order_status", "cancel_order", "refund_order", "change_address"}) {
+            assertThat(problem(tool, "{\"orderId\":\"1001\"}")).as(tool).contains("orderId does not have the expected form");
+            assertThat(problem(tool, "{\"orderId\":\"ORD-1001; DROP\"}")).as(tool).contains("orderId");
+        }
+        String longText = "x".repeat(600);
+        assertThat(problem("cancel_order", "{\"orderId\":\"ORD-1002\",\"reason\":\"" + longText + "\"}")).contains("reason must have at most");
+        assertThat(problem("change_address", "{\"orderId\":\"ORD-1002\",\"address\":\"" + longText + "\"}")).contains("address must have at most");
+        assertThat(problem("shipping_quote", "{\"country\":\"" + longText + "\",\"weightKg\":1}")).contains("country must have at most");
+    }
+
+    @Test
+    void numbersThatDoNotFitAndNamesGivenTwiceAreRefused() {
+        assertThat(problem("refund_order", "{\"orderId\":\"ORD-1005\",\"amountEuros\":" + "9".repeat(400) + ",\"reason\":\"x\"}")).contains("amountEuros must be a finite number");
+        assertThat(problem("refund_order", "{\"orderId\":\"ORD-1005\",\"amountEuros\":1e999999,\"reason\":\"x\"}")).contains("amountEuros");
+        assertThat(problem("order_status", "{\"orderId\":\"ORD-1001\",\"orderId\":\"ORD-1002\"}")).isEqualTo("The arguments must be one JSON object.");
+        assertThat(Arguments.problem("{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"integer\"},\"b\":{\"type\":\"boolean\"},\"o\":{\"type\":\"object\"}}}",
+                "{\"n\":1.5,\"b\":\"yes\",\"o\":{}}")).contains("n must be a whole number").contains("b must be true or false").contains("o has a type this check does not know");
+        assertThat(Arguments.problem("{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"integer\"},\"b\":{\"type\":\"boolean\"}}}", "{\"n\":3,\"b\":false}")).isNull();
+    }
+
+    @Test
+    void theIdentityOfACallIgnoresTheReasonTheSpacingAndTheOrderOfTheNames() {
+        String a = Arguments.identity("{\"orderId\":\"ORD-1002\",\"amountEuros\":30,\"reason\":\"one\"}");
+        assertThat(Arguments.identity("{ \"reason\":\"two\", \"amountEuros\" : 30, \"orderId\":\"ORD-1002\" }")).isEqualTo(a);
+        assertThat(Arguments.identity("{\"orderId\":\"ORD-1002\",\"amountEuros\":31,\"reason\":\"one\"}")).isNotEqualTo(a);
+        assertThat(Arguments.identity("not json")).isEqualTo("not json");
+        assertThat(Arguments.identity(null)).isEmpty();
+    }
+
+    @Test
     void aMissingRequiredArgumentIsNamed() {
         assertThat(problem("order_status", "{}")).isEqualTo("orderId is missing.");
         assertThat(problem("order_status", "{\"orderId\":null}")).isEqualTo("orderId is missing.");

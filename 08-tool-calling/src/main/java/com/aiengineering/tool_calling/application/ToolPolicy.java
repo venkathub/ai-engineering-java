@@ -2,6 +2,7 @@ package com.aiengineering.tool_calling.application;
 
 import com.aiengineering.tool_calling.domain.model.Decision;
 import com.aiengineering.tool_calling.domain.model.ToolDef;
+import com.aiengineering.tool_calling.domain.model.ToolKind;
 import com.aiengineering.tool_calling.domain.model.Verdict;
 import com.aiengineering.tool_calling.domain.port.Shop;
 import com.aiengineering.tool_calling.domain.rule.Policy;
@@ -27,6 +28,13 @@ public class ToolPolicy {
     }
 
     public Verdict decide(String customer, ToolDef tool, JsonNode arguments) {
+        if (tool != null && tool.kind() == ToolKind.WRITE && arguments.has("orderId")
+                && shop.order(arguments.path("orderId").asString()).filter(o -> o.customer().equals(customer)).isEmpty()) {
+            // Not this customer's order, or no such order. Nothing is put in front of a person for it: the tool gives its usual
+            // "no such order" answer, the same for both cases. An amount the rules refuse is still refused here.
+            Verdict byRule = Policy.decide(tool, arguments, defaults.refundAutoLimit(), defaults.refundApprovalLimit());
+            return byRule.decision() == Decision.DENY ? byRule : new Verdict(Decision.ALLOW, "Nothing to approve: the tool checks the order itself.");
+        }
         if (tool != null && tool.name().equals("refund_order")) {
             BigDecimal before = shop.order(arguments.path("orderId").asString()).filter(o -> o.customer().equals(customer)).map(o -> o.refunded()).orElse(BigDecimal.ZERO);
             if (before.signum() > 0) {

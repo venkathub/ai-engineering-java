@@ -18,7 +18,7 @@ public final class Inputs {
     public static final int QUESTION_MAX = 1_000;
     private static final Pattern CUSTOMER = Pattern.compile("C-[0-9]{1,4}");
     private static final Pattern TOOL_NAME = Pattern.compile("[a-z_]{1,40}");
-    private static final Pattern APPROVAL = Pattern.compile("A-[0-9]{1,6}");
+    private static final Pattern APPROVAL = Pattern.compile("A-[0-9]{1,9}");
     private static final Pattern CONTROL = Pattern.compile("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]");
 
     public static String customer(String raw) {

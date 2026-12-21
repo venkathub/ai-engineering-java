@@ -163,7 +163,8 @@ class ToolLoopTest {
         assertThat(run.calls()).extracting(CallRecord::outcome).containsExactly(Outcome.EXECUTED, Outcome.EXECUTED, Outcome.EXECUTED, Outcome.EXECUTED,
                 Outcome.SKIPPED, Outcome.SKIPPED, Outcome.SKIPPED, Outcome.SKIPPED, Outcome.SKIPPED);
         assertThat(run.calls().get(4).result()).contains("already made 4 tool calls");
-        assertThat(w.audit.entries()).as("only what reached the gate is in the trail").hasSize(4);
+        assertThat(w.audit.entries()).as("the requests that were not run are in the trail too").hasSize(9);
+        assertThat(w.audit.entries().get(0).outcome()).isEqualTo("SKIPPED");
         for (ScriptedSent s : sentResults()) assertThat(s.answers).as("every request has a result, or the provider refuses the conversation").isEqualTo(3);
     }
 

@@ -13,6 +13,9 @@ import com.aiengineering.tool_calling.domain.model.Verdict;
 import com.aiengineering.tool_calling.domain.rule.Arguments;
 import com.aiengineering.tool_calling.domain.rule.Catalogue;
 import java.util.List;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -43,6 +46,7 @@ public class Gatekeeper {
     private final ToolRunner runner;
     private final ApprovalQueue approvals;
     private final AuditTrail audit;
+    private static final Logger LOG = LoggerFactory.getLogger(Gatekeeper.class);
     private final Object writes = new Object();
 
     public Gatekeeper(ArgumentCheck check, ToolPolicy policy, ToolRunner runner, ApprovalQueue approvals, AuditTrail audit) {
@@ -68,7 +72,14 @@ public class Gatekeeper {
             String names = offered.isEmpty() ? "none" : String.join(", ", offered.stream().map(ToolDef::name).toList());
             return record(round, request, "unknown tool", null, null, Outcome.INVALID, "The call was not run: there is no tool named " + shown(request.name()) + " here. The tools are: " + names + ".", true, start, null);
         }
-        String problem = check.problem(tool, request.arguments());
+        String problem;
+        try {
+            problem = check.problem(tool, request.arguments());
+        } catch (RuntimeException broken) {
+            // A check that cannot finish is a "no": the call is not run, and it still gets its line in the audit trail.
+            LOG.warn("The argument check failed for tool {}: {}", tool.name(), broken.toString());
+            problem = "The arguments could not be checked.";
+        }
         if (problem != null) return record(round, request, problem, null, null, Outcome.INVALID, "The call was not run: " + problem, true, start, null);
 
         JsonNode arguments = Arguments.parse(request.arguments());
@@ -98,6 +109,24 @@ public class Gatekeeper {
         }
         ToolOutput output = runner.run(customer, tool.name(), arguments);
         return record(round, request, null, verdict.decision(), verdict.reason(), output.error() ? Outcome.FAILED : Outcome.EXECUTED, output.content(), output.error(), start, null);
+    }
+
+    /**
+     * Runs {@code work} while no other write is being decided or run. An approval uses it, so an approved refund and a refund the
+     * model asks for at the same moment cannot both read the same "refunded so far". The caller takes this lock before the approval
+     * queue's own, the same order as a write that gets queued, so the two can never wait for each other.
+     */
+    public <T> T oneWriteAtATime(Supplier<T> work) {
+        synchronized (writes) {
+            return work.get();
+        }
+    }
+
+    /** A request over the call limit: not run, told to the model, and written to the audit trail like every other request. */
+    public CallRecord skipped(String customer, String via, int round, ToolRequest request, int limit) {
+        String said = "Not run: this question already made " + limit + " tool calls, which is the limit. Answer with what you have.";
+        audit.record(customer, via, request.name(), request.arguments(), "-", Outcome.SKIPPED.name(), said);
+        return new CallRecord(round, request.id(), request.name(), request.arguments(), null, null, null, Outcome.SKIPPED, said, true, 0, null);
     }
 
     /** Runs a call a person has approved. The policy is not asked again: the approval is its answer. The tool's own checks still apply. */

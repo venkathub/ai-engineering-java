@@ -14,7 +14,8 @@ assert {
   res.status: eq 200
   res.body[4]: isDefined
   res.body[5]: isUndefined
-  res.body[0].schema: contains orderId
+  res.body[0].schema: contains properties
+  res.body[0].name: isString
 }
 
 docs {

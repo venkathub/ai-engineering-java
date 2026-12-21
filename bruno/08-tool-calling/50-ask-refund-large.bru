@@ -1,5 +1,5 @@
 meta {
-  name: Ask for a refund that is too large (2 model calls)
+  name: Ask for a refund that is too large (2 or 3 model calls)
   type: http
   seq: 50
 }
@@ -22,5 +22,5 @@ assert {
 }
 
 docs {
-  Usually two model calls. Either the model asks for the refund and the policy refuses it, or it reads the limit in the tool description and does not ask. The next request checks the only thing that matters.
+  Two or three model calls (measured: three, because the model read the order first). Either the model asks for the refund and the policy refuses it, or it reads the limit in the tool description and does not ask. The next request checks the only thing that matters.
 }

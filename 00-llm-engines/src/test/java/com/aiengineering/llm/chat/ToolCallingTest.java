@@ -1,6 +1,7 @@
 package com.aiengineering.llm.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.aiengineering.llm.plain.PlainLlmToolChat;
 import com.aiengineering.llm.sdk.SdkLlmToolChat;
@@ -85,8 +86,10 @@ class ToolCallingTest {
             assertThat(tool.path("input_schema").path("type").asString()).as(who).isEqualTo("object");
             assertThat(tool.path("input_schema").path("properties").path("orderId").path("type").asString()).as(who).isEqualTo("string");
             assertThat(tool.path("input_schema").path("required").path(0).asString()).as(who).isEqualTo("orderId");
-            assertThat(last().path("tool_choice").path("type").asString("auto")).as(who).isEqualTo("auto");
+            assertThat(last().path("tool_choice").path("type").asString()).as(who).isEqualTo("auto");
             assertThat(last().path("tool_choice").path("disable_parallel_tool_use").asBoolean(false)).as(who).isFalse();
+            assertThat(last().path("model").asString()).as(who).isEqualTo("claude-test");
+            assertThat(last().path("messages")).as(who).hasSize(1);
             assertThat(last().path("max_tokens").asInt()).as(who).isEqualTo(200);
             assertThat(last().path("system").toString()).as(who).contains("You help with orders.");
 
@@ -112,7 +115,12 @@ class ToolCallingTest {
             String who = engine.activeProvider();
             JsonNode messages = last().path("messages");
             assertThat(messages.size()).as(who).isEqualTo(3);
+            assertThat(last().path("max_tokens").asInt()).as(who + ": no figure in the request means the configured one, on every engine").isEqualTo(256);
+            assertThat(last().path("model").asString()).as(who).isEqualTo("claude-test");
             JsonNode asked = messages.path(1);
+            assertThat(asked.path("content").path(0).path("type").asString()).as(who + ": text comes before the tool requests").isEqualTo("text");
+            assertThat(messages.path(2).path("content").path(0).has("is_error") && messages.path(2).path("content").path(0).path("is_error").asBoolean())
+                    .as(who + ": a result that worked is not flagged").isFalse();
             assertThat(asked.path("role").asString()).as(who).isEqualTo("assistant");
             List<JsonNode> uses = new ArrayList<>();
             for (JsonNode block : asked.path("content")) if ("tool_use".equals(block.path("type").asString())) uses.add(block);
@@ -160,7 +168,41 @@ class ToolCallingTest {
             assertThat(last().path("tool_choice").path("name").asString()).as(who).isEqualTo("order_status");
             engine.complete(new ToolRequest(null, List.of(new ToolTurn.User("q")), List.of(STATUS), ToolChoice.NONE, null, true));
             assertThat(last().path("tool_choice").path("type").asString()).as(who).isEqualTo("none");
+            assertThat(last().path("tool_choice").has("disable_parallel_tool_use")).as(who + ": the switch means nothing when no tool may be called").isFalse();
+            engine.complete(new ToolRequest(null, List.of(new ToolTurn.User("q")), List.of(STATUS), ToolChoice.AUTO, null, false));
+            assertThat(last().path("tool_choice").path("type").asString()).as(who).isEqualTo("auto");
+            assertThat(last().path("tool_choice").path("disable_parallel_tool_use").asBoolean(false)).as(who + ": one call at a time with auto").isTrue();
+            engine.complete(new ToolRequest(null, List.of(new ToolTurn.User("q")), List.of(STATUS), ToolChoice.tool("order_status"), null, false));
+            assertThat(last().path("tool_choice").path("disable_parallel_tool_use").asBoolean(false)).as(who + ": one call at a time with a named tool").isTrue();
         }
+    }
+
+    /** A blank text next to tool requests must not travel as a text block: the provider refuses a block with only blanks. */
+    @Test
+    void anAssistantTurnWithOnlyBlanksAsTextSendsNoTextBlock() {
+        reply = ANSWERS;
+        List<ToolTurn> turns = List.of(new ToolTurn.User("q"), new ToolTurn.Assistant("\n  ", List.of(new ToolCall("toolu_1", "order_status", "{\"orderId\":\"ORD-1001\"}"))),
+                new ToolTurn.Results(List.of(new ToolResult("toolu_1", "order_status", "SHIPPED", false))));
+        for (LlmToolChat engine : engines()) {
+            engine.complete(new ToolRequest(null, turns, List.of(STATUS), null, null, true));
+            JsonNode content = last().path("messages").path(1).path("content");
+            assertThat(content).as(engine.activeProvider()).hasSize(1);
+            assertThat(content.path(0).path("type").asString()).as(engine.activeProvider()).isEqualTo("tool_use");
+        }
+    }
+
+    /** What is wrong with a request is found when it is built, the same way for every engine, and before any call is made. */
+    @Test
+    void aBadToolOrToolChoiceIsRefusedBeforeAnyEngineSeesIt() {
+        assertThatThrownBy(() -> new ToolSpec("t", "d", "not json")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("must be a JSON object");
+        assertThatThrownBy(() -> new ToolSpec("t", "d", "[1]")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ToolSpec("t", "d", null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ToolSpec(" ", "d", "{}")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("needs a name");
+        assertThat(new ToolSpec("t", null, "{}").description()).isEmpty();
+        assertThatThrownBy(() -> new ToolChoice("required", null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("auto, any, tool or none");
+        assertThatThrownBy(() -> ToolChoice.tool(null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("needs the name");
+        assertThat(new ToolChoice("any", "ignored").name()).isNull();
+        assertThat(bodies).isEmpty();
     }
 
     @Test

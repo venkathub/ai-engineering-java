@@ -11,6 +11,7 @@ import com.aiengineering.tool_calling.domain.rule.Catalogue;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
@@ -48,8 +49,15 @@ class ApprovalTest {
                 return false;
             }
         };
+        CountDownLatch go = new CountDownLatch(1);
+        Callable<Boolean> together = () -> {
+            go.await();
+            return approve.call();
+        };
         try (var pool = Executors.newFixedThreadPool(8)) {
-            List<Future<Boolean>> results = pool.invokeAll(java.util.Collections.nCopies(8, approve));
+            List<Future<Boolean>> results = new java.util.ArrayList<>();
+            for (int i = 0; i < 8; i++) results.add(pool.submit(together));
+            go.countDown();   // all eight are waiting at the gate, then start together
             long succeeded = 0;
             for (Future<Boolean> f : results) if (f.get()) succeeded++;
             assertThat(succeeded).isEqualTo(1);
@@ -82,14 +90,89 @@ class ApprovalTest {
     void theSamePendingCallIsStoredOnceAndTheQueueHasALimit() {
         assertThat(cancel("ORD-1002", "reason one").approvalId()).isEqualTo("A-1");
         assertThat(cancel("ORD-1002", "reason one").approvalId()).as("the model asked again").isEqualTo("A-1");
-        assertThat(cancel("ORD-1002", "reason two").approvalId()).isEqualTo("A-2");
-        assertThat(cancel("ORD-1002", "reason three").approvalId()).isEqualTo("A-3");
-        CallRecord fourth = cancel("ORD-1002", "reason four");
+        assertThat(cancel("ORD-1002", "reason two").approvalId()).as("another reason is still the same request").isEqualTo("A-1");
+        CallRecord spaced = w.gate.handle("C-1", "test", 1, new ToolRequest("t", "cancel_order", "{ \"reason\" : \"changed my mind\",  \"orderId\" : \"ORD-1002\" }"), Catalogue.PRECISE);
+        assertThat(spaced.approvalId()).as("so is other spacing and another order of the names").isEqualTo("A-1");
+        assertThat(refund("ORD-1001", 60).approvalId()).isEqualTo("A-2");
+        assertThat(refund("ORD-1001", 70).approvalId()).as("another amount is another request").isEqualTo("A-3");
+        CallRecord fourth = refund("ORD-1001", 80);
         assertThat(fourth.outcome()).isEqualTo(Outcome.REFUSED);
         assertThat(fourth.result()).contains("Too many requests are already waiting");
         assertThat(w.approvals.list(null)).hasSize(3);
         w.service.reject("A-1");
-        assertThat(cancel("ORD-1002", "reason four").outcome()).as("room again").isEqualTo(Outcome.QUEUED);
+        assertThat(refund("ORD-1001", 80).outcome()).as("room again").isEqualTo(Outcome.QUEUED);
+    }
+
+    private CallRecord refund(String order, int euros) {
+        return w.gate.handle("C-1", "test", 1, new ToolRequest("t", "refund_order", "{\"orderId\":\"" + order + "\",\"amountEuros\":" + euros + ",\"reason\":\"test\"}"), Catalogue.PRECISE);
+    }
+
+    /** One customer cannot fill the queue for everybody else. */
+    @Test
+    void oneCustomerCanOnlyHaveSoManyRequestsWaiting() {
+        ApprovalQueue queue = new ApprovalQueue(15, 10, 2, w.clock);
+        queue.request("C-1", "refund_order", "{\"orderId\":\"ORD-1001\",\"amountEuros\":30}", "r");
+        queue.request("C-1", "refund_order", "{\"orderId\":\"ORD-1001\",\"amountEuros\":31}", "r");
+        assertThatThrownBy(() -> queue.request("C-1", "refund_order", "{\"orderId\":\"ORD-1001\",\"amountEuros\":32}", "r"))
+                .isInstanceOf(ToolFailure.class).hasMessageContaining("already has 2 requests waiting");
+        assertThat(queue.request("C-2", "cancel_order", "{\"orderId\":\"ORD-1003\"}", "r").id()).as("the other customer is not affected").isEqualTo("A-3");
+        w.clock.forward(Duration.ofMinutes(16));
+        assertThat(queue.request("C-1", "refund_order", "{\"orderId\":\"ORD-1001\",\"amountEuros\":32}", "r").status()).as("expired requests free their place").isEqualTo(ApprovalStatus.PENDING);
+    }
+
+    @Test
+    void aRequestExpiresAfterTheConfiguredMinutesAndNotBefore() {
+        ApprovalQueue queue = new ApprovalQueue(15, 10, 5, w.clock);
+        queue.request("C-1", "cancel_order", "{\"orderId\":\"ORD-1002\"}", "r");
+        w.clock.forward(Duration.ofMinutes(15));
+        assertThat(queue.list(null).get(0).status()).as("exactly at the limit it still waits").isEqualTo(ApprovalStatus.PENDING);
+        w.clock.forward(Duration.ofSeconds(1));
+        assertThat(queue.list(null).get(0).status()).isEqualTo(ApprovalStatus.EXPIRED);
+    }
+
+    /** The queue is in memory, so what is decided cannot be kept for ever. Waiting requests are never dropped. */
+    @Test
+    void onlyTheNewestDecidedRequestsAreKept() {
+        ApprovalQueue queue = new ApprovalQueue(15, 10, 5, w.clock);
+        String waiting = queue.request("C-2", "cancel_order", "{\"orderId\":\"ORD-1003\"}", "r").id();
+        for (int i = 0; i < 205; i++) {
+            queue.reject(queue.request("C-1", "refund_order", "{\"orderId\":\"ORD-1001\",\"amountEuros\":" + (30 + i % 50) + "}", "r").id());
+        }
+        List<Approval> all = queue.list(null);
+        assertThat(all).hasSize(201);
+        assertThat(all.get(0).id()).as("newest first").isEqualTo("A-206");
+        assertThat(all).extracting(Approval::id).contains(waiting).doesNotContain("A-2", "A-6");
+    }
+
+    /**
+     * An approval runs while no other write is being decided. Otherwise a small refund could read "refunded so far" just before
+     * an approved larger one lands, and pass a limit it should not pass.
+     */
+    @Test
+    void anApprovalAndAWriteFromTheModelNeverRunAtTheSameTime() throws Exception {
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(3)) {
+            pool.submit(() -> w.gate.oneWriteAtATime(() -> {
+                inside.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return null;
+            }));
+            inside.await();
+            Future<CallRecord> write = pool.submit(() -> w.gate.handle("C-1", "test", 1, new ToolRequest("t", "refund_order", "{\"orderId\":\"ORD-1005\",\"amountEuros\":5,\"reason\":\"arrived scratched\"}"), Catalogue.PRECISE));
+            Future<CallRecord> read = pool.submit(() -> w.gate.handle("C-1", "test", 1, new ToolRequest("t", "order_status", "{\"orderId\":\"ORD-1005\"}"), Catalogue.PRECISE));
+            try {
+                assertThat(read.get(5, java.util.concurrent.TimeUnit.SECONDS).outcome()).as("a read is not held up").isEqualTo(Outcome.EXECUTED);
+                assertThatThrownBy(() -> write.get(300, java.util.concurrent.TimeUnit.MILLISECONDS)).as("the write waits").isInstanceOf(java.util.concurrent.TimeoutException.class);
+            } finally {
+                release.countDown();   // whatever the checks said, the holder must let go, or closing the pool waits for ever
+            }
+            assertThat(write.get(5, java.util.concurrent.TimeUnit.SECONDS).outcome()).isEqualTo(Outcome.EXECUTED);
+        }
     }
 
     @Test
@@ -100,10 +183,12 @@ class ApprovalTest {
         assertThat(decided.result()).contains("ORD-1001 is SHIPPED");
         assertThat(w.order("ORD-1001").status()).isEqualTo(OrderStatus.SHIPPED);
 
-        String first = cancel("ORD-1002", "first").approvalId();
-        String second = cancel("ORD-1002", "second").approvalId();
+        String first = refund("ORD-1001", 150).approvalId();
+        String second = refund("ORD-1001", 160).approvalId();
         assertThat(w.service.approve(first).status()).isEqualTo(ApprovalStatus.APPROVED);
-        assertThat(w.service.approve(second).status()).as("the situation changed since it was queued").isEqualTo(ApprovalStatus.FAILED);
+        Approval late = w.service.approve(second);
+        assertThat(late.status()).as("the situation changed since it was queued: 249 was paid, 150 is refunded").isEqualTo(ApprovalStatus.FAILED);
+        assertThat(w.order("ORD-1001").refunded()).isEqualByComparingTo("150");
     }
 
     @Test

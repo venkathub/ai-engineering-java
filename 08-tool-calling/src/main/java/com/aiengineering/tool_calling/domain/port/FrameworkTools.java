@@ -8,7 +8,8 @@ import java.util.List;
  * the framework calls the model, calls the gate for each tool request, and returns the final answer.
  */
 public interface FrameworkTools {
-    Reply ask(String system, String question, int maxTokens, ToolGate gate);
+    /** {@code maxModelCalls}: after that many model calls the framework stops, even if the model still asks for tools. */
+    Reply ask(String system, String question, int maxTokens, int maxModelCalls, ToolGate gate);
 
     /** The tools as the framework describes them to the model, derived from Java method signatures. */
     List<ToolDef> derived();
