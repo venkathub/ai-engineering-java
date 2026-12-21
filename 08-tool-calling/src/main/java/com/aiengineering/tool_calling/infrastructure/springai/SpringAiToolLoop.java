@@ -53,8 +53,11 @@ public class SpringAiToolLoop implements FrameworkTools {
                 .call().chatResponse();
         String answer = response == null || response.getResult() == null || response.getResult().getOutput() == null ? "" : response.getResult().getOutput().getText();
         var usage = response == null || response.getMetadata() == null ? null : response.getMetadata().getUsage();
+        // A last reply that still asks for a tool means the limit ended the loop. Its text, if any, was written on the way to the
+        // next tool, not as an answer.
+        boolean unfinished = response != null && response.hasToolCalls();
         return new Reply(answer == null ? "" : answer, usage == null || usage.getPromptTokens() == null ? null : usage.getPromptTokens().longValue(),
-                usage == null || usage.getCompletionTokens() == null ? null : usage.getCompletionTokens().longValue());
+                usage == null || usage.getCompletionTokens() == null ? null : usage.getCompletionTokens().longValue(), unfinished);
     }
 
     @Override

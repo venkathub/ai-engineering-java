@@ -14,5 +14,6 @@ public interface FrameworkTools {
     /** The tools as the framework describes them to the model, derived from Java method signatures. */
     List<ToolDef> derived();
 
-    record Reply(String answer, Long inputTokens, Long outputTokens) {}
+    /** {@code unfinished}: the model still asked for a tool when the limit stopped the loop, so {@code answer} is not a final answer. */
+    record Reply(String answer, Long inputTokens, Long outputTokens, boolean unfinished) {}
 }

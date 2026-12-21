@@ -104,9 +104,14 @@ public class ToolService {
             calls.add(record);
             return new ToolOutput(Prompts.fence(name, record.result()), record.error());
         });
-        String answer = reply.answer() == null || reply.answer().isBlank()
-                ? "Stopped without a final answer: the limit of " + defaults.maxRounds() + " model calls was reached. What was done is listed in the tool calls."
-                : reply.answer();
+        String said = reply.answer() == null ? "" : reply.answer().strip();
+        String answer = said;
+        if (reply.unfinished() || said.isEmpty()) {
+            // Measured with a real model: it writes a sentence next to its next tool request. Shown alone, that sentence would look
+            // like the answer. So the stop is said first, and the model's words are marked as what they are.
+            answer = "Stopped without a final answer: the limit of " + defaults.maxRounds() + " model calls was reached. What was done is listed in the tool calls."
+                    + (said.isEmpty() ? "" : " The model's last words, written before a tool request that was not run: " + said);
+        }
         return new FrameworkRun(who, asked, answer, calls, reply.inputTokens(), reply.outputTokens(), (System.nanoTime() - start) / 1_000_000, framework.derived(),
                 "Spring AI made the model calls through its own ChatClient, so they do not follow the engine switch, and it does not report how many there were.");
     }

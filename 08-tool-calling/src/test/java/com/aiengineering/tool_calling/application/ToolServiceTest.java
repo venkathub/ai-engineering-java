@@ -141,6 +141,17 @@ class ToolServiceTest {
         assertThat(w.model.sent).isEmpty();
     }
 
+    /** Seen with a real model: it writes a sentence next to its next tool request. Stopped there, that sentence is not the answer. */
+    @Test
+    void wordsWrittenBeforeAToolRequestThatWasNotRunAreNotShownAsTheAnswer() {
+        w.framework.unfinished = true;
+        FrameworkRun run = w.service.askWithFramework("C-1", "Check everything.");
+        assertThat(run.answer()).startsWith("Stopped without a final answer: the limit of 3 model calls was reached.")
+                .contains("The model's last words, written before a tool request that was not run: framework answer to: Check everything.");
+        w.framework.unfinished = false;
+        assertThat(w.service.askWithFramework("C-1", "Check everything.").answer()).isEqualTo("framework answer to: Check everything.");
+    }
+
     @Test
     void aResetForAnUnknownCustomerChangesNothing() {
         w.service.direct("C-1", "change_address", "{\"orderId\":\"ORD-1002\",\"address\":\"Fjordveien 12, Bergen\"}");

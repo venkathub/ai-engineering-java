@@ -13,13 +13,15 @@ public class FakeFramework implements FrameworkTools {
     public final List<ToolOutput> outputs = new ArrayList<>();
     public String system;
     public int maxTokens;
+    /** Set to play a loop that the limit stopped while the model still asked for a tool. */
+    public boolean unfinished;
 
     @Override
     public Reply ask(String system, String question, int maxTokens, int maxModelCalls, ToolGate gate) {
         this.system = system;
         this.maxTokens = maxTokens;
         for (String[] r : requests) outputs.add(gate.call(r[0], r[1]));
-        return new Reply("framework answer to: " + question, 321L, 45L);
+        return new Reply("framework answer to: " + question, 321L, 45L, unfinished);
     }
 
     @Override

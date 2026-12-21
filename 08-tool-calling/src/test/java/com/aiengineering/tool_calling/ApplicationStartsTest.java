@@ -167,6 +167,15 @@ class ApplicationStartsTest {
         assertThat(BODIES).as("max-rounds is 5").hasSize(5);
         assertThat(run.calls()).as("four rounds of tools ran; the fifth request was not run").hasSize(4);
         assertThat(run.answer()).startsWith("Stopped without a final answer");
+
+        BODIES.clear();
+        REPLIES.clear();
+        String wordsAndRequest = asks("toolu_x", "find_orders", "{}").replace("\"content\":[", "\"content\":[{\"type\":\"text\",\"text\":\"Next I will look again.\"},");
+        for (int i = 0; i < 12; i++) REPLIES.add(wordsAndRequest);
+        FrameworkRun talking = service.askWithFramework("C-1", "What did I buy?");
+        assertThat(BODIES).hasSize(5);
+        assertThat(talking.answer()).as("words written on the way to a tool are not an answer").startsWith("Stopped without a final answer")
+                .contains("The model's last words, written before a tool request that was not run: Next I will look again.");
     }
 
     /** A Java double cannot be missing; the Double it is declared as can, and then the gate says so. */
