@@ -17,7 +17,7 @@
   <dependencies>
     <dependency><groupId>com.aiengineering</groupId><artifactId>00-plain-llm</artifactId><version>${project.version}</version></dependency>
     <dependency>
-      <groupId>com.anthropic</groupId><artifactId>anthropic-java-core</artifactId><version>3.18.0</version>
+      <groupId>com.anthropic</groupId><artifactId>anthropic-java-core</artifactId><version>3.26.0</version>
       <exclusions>
         <!-- The SDK's JSON-schema generator (used only for its own structured-output helper, which this lab does not call) is pinned to 4.38.0.
              Spring AI needs 5.0.0 of the same library; keeping both breaks Spring AI's schema generation at runtime. -->
@@ -27,7 +27,7 @@
       </exclusions>
     </dependency>
     <dependency>
-      <groupId>com.openai</groupId><artifactId>openai-java-core</artifactId><version>4.101.0</version>
+      <groupId>com.openai</groupId><artifactId>openai-java-core</artifactId><version>4.119.0</version>
       <exclusions>
         <!-- Same reason as for the Anthropic SDK: its pinned jsonschema-generator would clash with Spring AI's. Not used here. -->
         <exclusion><groupId>com.github.victools</groupId><artifactId>jsonschema-generator</artifactId></exclusion>
